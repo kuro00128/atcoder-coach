@@ -178,6 +178,38 @@
   ],
   "weakness_logs": [
     {
+      "id": "wl-sub-abc202_e",
+      "date": "2026-12-09",
+      "problem_id": "abc202_e",
+      "title": "E. Count Descendants",
+      "difficulty": 1638,
+      "color": "青",
+      "url": "https://atcoder.jp/contests/abc202/tasks/abc202_e",
+      "status": "AC済",
+      "tags": [
+        "コーナーケース",
+        "実装バグ"
+      ],
+      "memo": "苦戦AC(2WA, #81092973→#81092995)：オイラーツアーDFSで `dist[depth[v]].push_back(in[v])` を `if (par != -1)` 内に書いたため根 `v=0` が抜け、`(U=1, D=0)` でWA。",
+      "prevention": "木DFSの根頂点（`v=0`）だけ処理が抜けないよう、`dep` は引数で渡して全頂点共通処理と親依存処理を分離する。"
+    },
+    {
+      "id": "wl-sub-abc487_e",
+      "date": "2026-12-09",
+      "problem_id": "abc487_e",
+      "title": "E. D//v//sible",
+      "difficulty": 1527,
+      "color": "水",
+      "url": "https://atcoder.jp/contests/abc487/tasks/abc487_e",
+      "status": "AC済",
+      "tags": [
+        "コーナーケース",
+        "実装バグ"
+      ],
+      "memo": "苦戦AC(2WA, #81313728→#81316063)：`INF (1LL<<60 ≈ 1.15e18)` で `2e18` 付近の答えを誤って `-1` 判定していた。自前二分探索の `(ok+ng)/2` も `bsearch` へ置き換え推奨。",
+      "prevention": "二分探索は必ず既存テンプレートの `bsearch` を使い、`INF (= 1.15e18)` と問題固有の上限（`2e18` 等）を混同しない。"
+    },
+    {
       "id": "wl-auto-abc126_f",
       "date": "2026-12-09",
       "problem_id": "abc126_f",
@@ -248,12 +280,14 @@
       "difficulty": 1723,
       "color": "青",
       "url": "https://atcoder.jp/contests/abc487/tasks/abc487_f",
-      "status": "Attempted",
+      "status": "復習中",
       "tags": [
-        "未分析"
+        "実装バグ",
+        "コーナーケース",
+        "考察漏れ"
       ],
-      "memo": "提出あり未AC。WA/TLE箇所または方針ミスを検証",
-      "prevention": ""
+      "memo": "未AC(#81320616)をコード確認：集計ループでの親スキップ(`nv==par`)漏れ、`d.size()<K`での範囲外アクセス、`dp[0]-dp[1]`の加減符号ミスを確認。",
+      "prevention": "木DPは冒頭で子リスト `ch` を1度だけ作って親除外を統一し、上位K個選択は必ず `min<ll>(K, d.size())` でガードする。"
     },
     {
       "id": "wl-init-3",
@@ -346,7 +380,7 @@
       "prevention": ""
     }
   ],
-  "updated_at_jst": "2026-12-09 15:46 JST",
+  "updated_at_jst": "2026-12-09 15:53 JST",
   "library_tasks": [
     {
       "id": "lib-s1",

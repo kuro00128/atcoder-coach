@@ -1,55 +1,5 @@
 [
   {
-    "id": "rq-abc487_f-81320616",
-    "detected_at": "2026-12-09 14:50 JST",
-    "submitted_at": "2026-12-05 22:40 JST",
-    "submitted_epoch": 1796478012,
-    "problem_id": "abc487_f",
-    "title": "F. Uninchet",
-    "difficulty": 1723,
-    "color": "青",
-    "problem_url": "https://atcoder.jp/contests/abc487/tasks/abc487_f",
-    "category": "未AC",
-    "reasons": [
-      "未AC (Attempted / 非AC 1回)"
-    ],
-    "wa_count": 1,
-    "elapsed_sec": 0,
-    "anchor_submission_id": 81320616,
-    "latest_non_ac_submission_id": 81320616,
-    "latest_non_ac_url": "https://atcoder.jp/contests/abc487/submissions/81320616",
-    "ac_submission_id": null,
-    "ac_url": null,
-    "status": "pending",
-    "reviewed_at": null,
-    "feedback": null
-  },
-  {
-    "id": "rq-abc487_e-81316063",
-    "detected_at": "2026-12-09 14:50 JST",
-    "submitted_at": "2026-12-05 22:25 JST",
-    "submitted_epoch": 1796477157,
-    "problem_id": "abc487_e",
-    "title": "E. D//v//sible",
-    "difficulty": 1527,
-    "color": "水",
-    "problem_url": "https://atcoder.jp/contests/abc487/tasks/abc487_e",
-    "category": "苦戦AC",
-    "reasons": [
-      "苦戦AC (非AC 2回)"
-    ],
-    "wa_count": 2,
-    "elapsed_sec": 1102,
-    "anchor_submission_id": 81316063,
-    "latest_non_ac_submission_id": 81313728,
-    "latest_non_ac_url": "https://atcoder.jp/contests/abc487/submissions/81313728",
-    "ac_submission_id": 81316063,
-    "ac_url": "https://atcoder.jp/contests/abc487/submissions/81316063",
-    "status": "pending",
-    "reviewed_at": null,
-    "feedback": null
-  },
-  {
     "id": "rq-abc486_f-81195872",
     "detected_at": "2026-12-09 14:50 JST",
     "submitted_at": "2026-11-30 12:26 JST",
@@ -120,31 +70,6 @@
     "latest_non_ac_url": null,
     "ac_submission_id": 81100573,
     "ac_url": "https://atcoder.jp/contests/arc152/submissions/81100573",
-    "status": "pending",
-    "reviewed_at": null,
-    "feedback": null
-  },
-  {
-    "id": "rq-abc202_e-81092995",
-    "detected_at": "2026-12-09 14:50 JST",
-    "submitted_at": "2026-11-26 20:49 JST",
-    "submitted_epoch": 1795693768,
-    "problem_id": "abc202_e",
-    "title": "E. Count Descendants",
-    "difficulty": 1638,
-    "color": "青",
-    "problem_url": "https://atcoder.jp/contests/abc202/tasks/abc202_e",
-    "category": "苦戦AC",
-    "reasons": [
-      "苦戦AC (非AC 2回)"
-    ],
-    "wa_count": 2,
-    "elapsed_sec": 340,
-    "anchor_submission_id": 81092995,
-    "latest_non_ac_submission_id": 81092973,
-    "latest_non_ac_url": "https://atcoder.jp/contests/abc202/submissions/81092973",
-    "ac_submission_id": 81092995,
-    "ac_url": "https://atcoder.jp/contests/abc202/submissions/81092995",
     "status": "pending",
     "reviewed_at": null,
     "feedback": null
@@ -319,5 +244,173 @@
       ]
     },
     "user_comments": []
+  },
+  {
+    "id": "rq-abc487_f-81320616",
+    "detected_at": "2026-12-09 14:50 JST",
+    "submitted_at": "2026-12-05 22:40 JST",
+    "submitted_epoch": 1796478012,
+    "problem_id": "abc487_f",
+    "title": "F. Uninchet",
+    "difficulty": 1723,
+    "color": "青",
+    "problem_url": "https://atcoder.jp/contests/abc487/tasks/abc487_f",
+    "category": "未AC",
+    "reasons": [
+      "未AC (Attempted / 非AC 1回)"
+    ],
+    "wa_count": 1,
+    "elapsed_sec": 0,
+    "anchor_submission_id": 81320616,
+    "latest_non_ac_submission_id": 81320616,
+    "latest_non_ac_url": "https://atcoder.jp/contests/abc487/submissions/81320616",
+    "ac_submission_id": null,
+    "ac_url": null,
+    "status": "reviewed",
+    "reviewed_at": "2026-12-09 15:53 JST",
+    "feedback": {
+      "cause_tags": [
+        "実装バグ",
+        "コーナーケース",
+        "考察漏れ"
+      ],
+      "comment_reply": "（提出コード内にユーザーコメントはありませんでした）",
+      "why_wa_tle": "未AC提出（#81320616）から明確なバグを3点特定しました。① 集計側の `for (auto nv : G[v])` に `if (nv == par) continue;` が抜けており、未計算の親 `dp[par]=INF` が `d`, `d2` に混入しています。② `rep(i, K) sum -= d[i];` で子の個数が `K` 未満の頂点（葉など）で範囲外アクセス（RE/UB）が起きます（`min<ll>(K, d.size())` が必須）。③ `sum`（`dp[nv][1]` の和）を `dp[nv][0]` に切り替える増分 `d = dp[nv][0] - dp[nv][1]` を引くのではなく足す（`sum += d[i]`）方向が逆になっており、木DPのコスト定義・状態遷移の再確認が必要です。",
+      "library_suggestion": "木DPの実装ミスを減らすため、DFS内で子リスト `vector<ll> ch;` を1回だけ作って（その時点で `nv == par` を除外）以降の処理はすべて `ch` だけを回す書き方にすると親混入バグが構造的に消えます。",
+      "one_line_lesson": "木DPは冒頭で子リスト `ch` を1度だけ作って親除外を統一し、上位K個選択は必ず `min<ll>(K, d.size())` でガードする。",
+      "similar_problems": [
+        {
+          "id": "abc380_f",
+          "title": "F. Exchange Game",
+          "difficulty": 1769,
+          "url": "https://atcoder.jp/contests/abc380/tasks/abc380_f"
+        },
+        {
+          "id": "abc438_f",
+          "title": "F. Sum of Mex",
+          "difficulty": 1852,
+          "url": "https://atcoder.jp/contests/abc438/tasks/abc438_f"
+        },
+        {
+          "id": "abc173_e",
+          "title": "E. Multiplication 4",
+          "difficulty": 1607,
+          "url": "https://atcoder.jp/contests/abc173/tasks/abc173_e"
+        }
+      ]
+    },
+    "user_comments": []
+  },
+  {
+    "id": "rq-abc487_e-81316063",
+    "detected_at": "2026-12-09 14:50 JST",
+    "submitted_at": "2026-12-05 22:25 JST",
+    "submitted_epoch": 1796477157,
+    "problem_id": "abc487_e",
+    "title": "E. D//v//sible",
+    "difficulty": 1527,
+    "color": "水",
+    "problem_url": "https://atcoder.jp/contests/abc487/tasks/abc487_e",
+    "category": "苦戦AC",
+    "reasons": [
+      "苦戦AC (非AC 2回)"
+    ],
+    "wa_count": 2,
+    "elapsed_sec": 1102,
+    "anchor_submission_id": 81316063,
+    "latest_non_ac_submission_id": 81313728,
+    "latest_non_ac_url": "https://atcoder.jp/contests/abc487/submissions/81313728",
+    "ac_submission_id": 81316063,
+    "ac_url": "https://atcoder.jp/contests/abc487/submissions/81316063",
+    "status": "reviewed",
+    "reviewed_at": "2026-12-09 15:53 JST",
+    "feedback": {
+      "cause_tags": [
+        "コーナーケース",
+        "実装バグ"
+      ],
+      "comment_reply": "（提出コード内にユーザーコメントはありませんでした）",
+      "why_wa_tle": "非AC（#81313728）とAC（#81316063）の差分から直接原因を特定しました。① 最大値判定に `if (V > INF)` を使っていましたが、テンプレートの `INF = 1LL << 60 ≈ 1.15e18` のため、`1.15e18 < V <= 2e18` の正当な答えを誤って `-1` 出力していました（AC版で `ok = 3e18`・判定 `> 2e18 + 10` に修正して解決）。② 二分探索を自前で書いて `ll mid = (ok + ng) / 2;` としており、`ok` が大きい別問題では `ok + ng` が `ll` オーバーフローする危険な形でした。",
+      "library_suggestion": "自前 `while (abs(ok - ng) > 1)` を書かず、既存テンプレートの **`bsearch(ok, ng, [&](ll V){ return !f(V); })`** を使いましょう。内部が `ok + (ng - ok) / 2` でオーバーフロー対策済みのため安全かつ3行短縮できます。",
+      "one_line_lesson": "二分探索は必ず既存テンプレートの `bsearch` を使い、`INF (= 1.15e18)` と問題固有の上限（`2e18` 等）を混同しない。",
+      "similar_problems": [
+        {
+          "id": "abc449_e",
+          "title": "E. A += v",
+          "difficulty": 1556,
+          "url": "https://atcoder.jp/contests/abc449/tasks/abc449_e"
+        },
+        {
+          "id": "abc173_e",
+          "title": "E. Multiplication 4",
+          "difficulty": 1607,
+          "url": "https://atcoder.jp/contests/abc173/tasks/abc173_e"
+        },
+        {
+          "id": "abc292_f",
+          "title": "F. Regular Triangle Inside a Rectangle",
+          "difficulty": 1522,
+          "url": "https://atcoder.jp/contests/abc292/tasks/abc292_f"
+        }
+      ]
+    },
+    "user_comments": []
+  },
+  {
+    "id": "rq-abc202_e-81092995",
+    "detected_at": "2026-12-09 14:50 JST",
+    "submitted_at": "2026-11-26 20:49 JST",
+    "submitted_epoch": 1795693768,
+    "problem_id": "abc202_e",
+    "title": "E. Count Descendants",
+    "difficulty": 1638,
+    "color": "青",
+    "problem_url": "https://atcoder.jp/contests/abc202/tasks/abc202_e",
+    "category": "苦戦AC",
+    "reasons": [
+      "苦戦AC (非AC 2回)"
+    ],
+    "wa_count": 2,
+    "elapsed_sec": 340,
+    "anchor_submission_id": 81092995,
+    "latest_non_ac_submission_id": 81092973,
+    "latest_non_ac_url": "https://atcoder.jp/contests/abc202/submissions/81092973",
+    "ac_submission_id": 81092995,
+    "ac_url": "https://atcoder.jp/contests/abc202/submissions/81092995",
+    "status": "reviewed",
+    "reviewed_at": "2026-12-09 15:53 JST",
+    "feedback": {
+      "cause_tags": [
+        "コーナーケース",
+        "実装バグ"
+      ],
+      "comment_reply": "ブロックコメントのオイラーツアー設計（`[in[U], out[U])` × `dist[D]` の `lower_bound` 差分）は完全に正しく簡潔です！",
+      "why_wa_tle": "非AC（#81092973）とAC（#81092995）の1行差分から原因を特定しました。`if (par != -1) { depth[v] = depth[par] + 1; dist[depth[v]].push_back(in[v]); }` と書いたため、**根頂点 `v = 0`（`par == -1`）が `dist[0]` に登録されず**、クエリ `(U=1, D=0)` で `0` を返してWAになっていました（AC版では `dist[depth[v]].push_back(in[v]);` を `if` の外に出して解決）。",
+      "library_suggestion": "DFSの引数に深さを持たせて `dfs(v, par, dep)` と書けば `if (par != -1)` の分岐自体が消え、根頂点の登録漏れが構造的に発生しません。カリキュラム Priority A の「オイラーツアーヘルパー」を整備するとさらに盤石になります。",
+      "one_line_lesson": "木DFSの根頂点（`v=0`）だけ処理が抜けないよう、`dep` は引数で渡して全頂点共通処理と親依存処理を分離する。",
+      "similar_problems": [
+        {
+          "id": "abc173_e",
+          "title": "E. Multiplication 4",
+          "difficulty": 1607,
+          "url": "https://atcoder.jp/contests/abc173/tasks/abc173_e"
+        },
+        {
+          "id": "abc449_e",
+          "title": "E. A += v",
+          "difficulty": 1556,
+          "url": "https://atcoder.jp/contests/abc449/tasks/abc449_e"
+        },
+        {
+          "id": "abc487_f",
+          "title": "F. Uninchet",
+          "difficulty": 1723,
+          "url": "https://atcoder.jp/contests/abc487/tasks/abc487_f"
+        }
+      ]
+    },
+    "user_comments": [
+      "L219-L227: 1が根 / Uiの部分木かつ根からの距離Di / オイラーツアー in, out と dist[depth] の二分探索で求める"
+    ]
   }
 ]
