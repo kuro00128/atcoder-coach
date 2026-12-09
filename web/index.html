@@ -2781,7 +2781,8 @@ function bindDelegatedActions() {
     else if (act === "open-similar") openSimilarFor(el.dataset.pid);
     else if (act === "open-review-modal") {
       const pid = el.dataset.pid;
-      openReviewModal(pid ? { problem_id: pid, problem_url: el.dataset.url || "" } : null);
+      const mode = el.dataset.mode || "review";
+      openReviewModal(pid ? { problem_id: pid, problem_url: el.dataset.url || "", initialMode: mode } : { initialMode: mode });
     }
     else if (act === "open-review-by-id") openReviewModalById(el.dataset.id);
     else if (act === "copy-auto-review") copyAutoReviewCmd(el.dataset.pid || "");
@@ -2869,7 +2870,7 @@ function stripCppTemplateClient(code) {
   while (i < lines.length) {
     const s = lines[i].trim();
     if (depth === 0) {
-      if (!s || s.startsWith("//") || s.startsWith("#include") || s.startsWith("using ")) {
+      if (!s || (!stripped && (s.startsWith("//") || s.startsWith("#include") || s.startsWith("using ")))) {
         i++;
         continue;
       }
@@ -3398,6 +3399,7 @@ function renderDailyMission() {
           </div>
           <div style="display:flex;gap:4px;">
             <a class="btn btn-sm" href="${safeHref(it.url)}" target="_blank" rel="noopener">問題 ↗</a>
+            <button type="button" class="btn btn-sm btn-ghost server-only" data-action="open-review-modal" data-pid="${escapeHtml(it.problem_id)}" data-url="${safeHref(it.url)}" data-mode="hint" title="解答前ヒント（ネタバレなし）を開く">💡</button>
             <button type="button" class="btn btn-sm btn-ghost server-only" data-action="reroll-daily-slot" data-slot="${escapeHtml(it.slot_id)}" title="この1枠だけ差し替え">↻</button>
           </div>
         </div>
