@@ -1578,6 +1578,959 @@ def load_problem_tags(data_dir: Path) -> dict[str, list[str]]:
     return {}
 
 
+DEFAULT_PATTERN_BOOK: list[dict[str, Any]] = [
+    {
+        "id": "pat-slope-median",
+        "trigger": "Σ|x - a_i| の最小化・動的な中央値クエリ",
+        "pattern": "中央値（偶数時は左側）で最小。2本の priority_queue（Slope Trick）または座圧＋ACL segtree::max_right(ラムダ版) で O(Q log Q)",
+        "tags": ["データ構造", "貪欲", "二分探索"],
+        "problem_ids": ["abc127_f"],
+        "created_at": "2026-12-09",
+    },
+    {
+        "id": "pat-manhattan-xy",
+        "trigger": "グリッド上の全ペアのマンハッタン距離総和・独立したx,yコスト",
+        "pattern": "x座標とy座標を完全に独立分解し、距離 d のペア数 × 残りマスの組合せ nCr を1次元和で O(N+M) 計算",
+        "tags": ["数学", "数え上げ", "組み合わせ"],
+        "problem_ids": ["abc127_e"],
+        "created_at": "2026-12-09",
+    },
+    {
+        "id": "pat-euler-tour-depth",
+        "trigger": "木の部分木クエリ＋深さ条件（根からの距離 d にある頂点数）",
+        "pattern": "オイラーツアー（in[v], out[v]）で部分木を連続区間に変換し、深さごとの in 時刻配列を二分探索して O(log N) で回答",
+        "tags": ["木", "オイラーツアー", "二分探索"],
+        "problem_ids": ["abc202_e"],
+        "created_at": "2026-12-09",
+    },
+    {
+        "id": "pat-xor-construct",
+        "trigger": "0〜2^M-1 の順列・2個ずつのペアで区間XORがすべて K になる構築",
+        "pattern": "0〜2^M-1 の全要素XORは M>=2 で 0。K を挟んで対称配置 `[rest, K, rev(rest), K]` で構築（M=0,1 のコーナーケースを先に分岐）",
+        "tags": ["構築", "ビット演算", "コーナーケース"],
+        "problem_ids": ["abc126_f"],
+        "created_at": "2026-12-09",
+    },
+    {
+        "id": "pat-trie-lcp",
+        "trigger": "複数文字列の共通接頭辞（LCP）最大値・辞書順ペア",
+        "pattern": "文字列ソート後の隣接ペアでLCP最大（または Trie 木に挿入して通過回数>=2 の最深ノードを探索）で O(Σ|S|)",
+        "tags": ["文字列", "Trie", "ソート"],
+        "problem_ids": ["abc487_e"],
+        "created_at": "2026-12-09",
+    },
+    {
+        "id": "pat-bsearch-ans",
+        "trigger": "最小値の最大化・最大値の最小化・K番目に小さい値",
+        "pattern": "「答えを X 以上/以下にできるか」の単調判定に言い換え、テンプレートのめぐる式 `bsearch(ok, ng, check)` で境界バグゼロ実装",
+        "tags": ["二分探索", "典型"],
+        "problem_ids": ["abc478_e"],
+        "created_at": "2026-12-09",
+    },
+    {
+        "id": "pat-weighted-uf",
+        "trigger": "2変数間の差 x_v - x_u = w の整合性判定・ポテンシャル付き連結成分",
+        "pattern": "テンプレートの重み付き `UnionFind<ll>` を使用。`issame(u, v)` 時は `diff(u, v) == w` で矛盾チェック",
+        "tags": ["グラフ", "UnionFind", "ポテンシャル"],
+        "problem_ids": ["abc487_f"],
+        "created_at": "2026-12-09",
+    },
+    {
+        "id": "pat-reverse-op",
+        "trigger": "辺の削除・上書きスタンプ操作（最後に塗った色が残る）",
+        "pattern": "操作を逆順に見て「追加のみ（DSU）」や「確定済みマスをスキップ（BFS/Queue）」に変換して計算量を落とす",
+        "tags": ["逆順操作", "グラフ", "貪欲"],
+        "problem_ids": ["abc487_d"],
+        "created_at": "2026-12-09",
+    },
+]
+
+
+def load_pattern_book(data_dir: Path) -> list[dict[str, Any]]:
+    path = data_dir / "pattern_book.json"
+    if path.exists():
+        data = load_json(path)
+        if isinstance(data, list):
+            return data
+    save_json(path, DEFAULT_PATTERN_BOOK)
+    return list(DEFAULT_PATTERN_BOOK)
+
+
+def save_pattern_book(data_dir: Path, items: list[dict[str, Any]]) -> None:
+    save_json(data_dir / "pattern_book.json", items)
+
+
+def load_daily_plan_store(data_dir: Path) -> dict[str, Any]:
+    path = data_dir / "daily_plan.json"
+    if path.exists():
+        data = load_json(path)
+        if isinstance(data, dict):
+            data.setdefault("plans", {})
+            data.setdefault("sr_schedule", {})
+            data.setdefault("flash_drill_logs", [])
+            return data
+    store = {"plans": {}, "sr_schedule": {}, "flash_drill_logs": []}
+    save_json(path, store)
+    return store
+
+
+def save_daily_plan_store(data_dir: Path, store: dict[str, Any]) -> None:
+    save_json(data_dir / "daily_plan.json", store)
+
+
+WEEKDAY_THEMES: dict[int, dict[str, Any]] = {
+    0: {
+        "weekday_ja": "月",
+        "title": "週末復習・苦戦回収デー",
+        "desc": "土曜ABCの取りこぼし回収と、過去苦戦した既AC問題の再定着を最優先",
+        "unsolved_focus": [
+            {"role": "直近取りこぼし/Attempted回収", "min_diff": 1100, "max_diff": 1850, "prefer_recent": True, "target_min": 30},
+            {"role": "水〜青下位 補強", "min_diff": 1350, "max_diff": 1750, "prefer_recent": False, "target_min": 25},
+        ],
+    },
+    1: {
+        "weekday_ja": "火",
+        "title": "青Diff主戦場デー（1600〜1900）",
+        "desc": "年度内入青（Rate 1600）に向けた青下位〜中位（ABC-E/F・ARC-B/C）の集中突破",
+        "unsolved_focus": [
+            {"role": "青Diff 主戦場（ABC-E/F）", "min_diff": 1600, "max_diff": 1850, "series": "abc", "target_min": 35},
+            {"role": "青上位 ストレッチ", "min_diff": 1750, "max_diff": 1999, "series": "abc_arc", "target_min": 40},
+        ],
+    },
+    2: {
+        "weekday_ja": "水",
+        "title": "D〜F 実戦スピード強化デー",
+        "desc": "大崩れ防止のため D 15分・E 20分・F 35分 の本番ペース感覚を養う",
+        "unsolved_focus": [
+            {"role": "D問題スピード演習（目安15m）", "min_diff": 1150, "max_diff": 1450, "series": "abc", "target_min": 15},
+            {"role": "E問題実戦演習（目安20m）", "min_diff": 1450, "max_diff": 1750, "series": "abc", "target_min": 25},
+            {"role": "F問題挑戦（目安35m）", "min_diff": 1650, "max_diff": 1999, "series": "abc", "target_min": 35},
+        ],
+    },
+    3: {
+        "weekday_ja": "木",
+        "title": "緑〜水 穴埋め・下限底上げデー",
+        "desc": "3回に1回の事故を根絶するため、未ACで残っている緑〜水Diff（Attempted優先）を潰す",
+        "unsolved_focus": [
+            {"role": "緑Diff 穴埋め（ノーペナ目標）", "min_diff": 800, "max_diff": 1199, "series": "abc_arc", "target_min": 15},
+            {"role": "水Diff 穴埋め（Attempted優先）", "min_diff": 1200, "max_diff": 1599, "series": "abc_arc", "target_min": 25},
+        ],
+    },
+    4: {
+        "weekday_ja": "金",
+        "title": "本番前 ノーペナ調整デー",
+        "desc": "土曜ABC前日の負荷調整。重すぎない問題で「1発AC・境界確認」の精度を仕上げる",
+        "unsolved_focus": [
+            {"role": "1発AC確認（緑〜水下位）", "min_diff": 900, "max_diff": 1350, "series": "abc", "target_min": 15},
+            {"role": "本番想定 E 枠（水上位〜青入門）", "min_diff": 1400, "max_diff": 1680, "series": "abc", "target_min": 25},
+        ],
+    },
+    5: {
+        "weekday_ja": "土",
+        "title": "ABC本番 ＆ 即日1問復習デー",
+        "desc": "本番前の5分脳慣らし＋本番終了後の熱が冷めないうちにD〜F未ACを1問回収",
+        "unsolved_focus": [
+            {"role": "本番前ウォームアップ（茶〜緑）", "min_diff": 600, "max_diff": 1050, "series": "abc", "target_min": 10},
+            {"role": "直近ABC D〜F 回収", "min_diff": 1200, "max_diff": 1850, "prefer_recent": True, "target_min": 30},
+        ],
+    },
+    6: {
+        "weekday_ja": "日",
+        "title": "ARC・青上位〜黄入門 考察デー",
+        "desc": "まとまった時間を活かして ARC / 青上位(1750–2100) で考察力と発想の幅を広げる",
+        "unsolved_focus": [
+            {"role": "ARC 考察トレーニング", "min_diff": 1500, "max_diff": 1950, "series": "arc", "target_min": 40},
+            {"role": "青上位〜黄入門チャレンジ", "min_diff": 1800, "max_diff": 2120, "series": "abc_arc", "target_min": 45},
+        ],
+    },
+}
+
+DAILY_MODES: dict[str, dict[str, Any]] = {
+    "light": {"label": "ライト (1h)", "target_min": 60, "reac_count": 1, "unsolved_count": 1},
+    "standard": {"label": "標準 (2h)", "target_min": 120, "reac_count": 2, "unsolved_count": 2},
+    "heavy": {"label": "ガッツリ (3.5h)", "target_min": 210, "reac_count": 2, "unsolved_count": 4},
+}
+
+
+def collect_beneficial_reac_candidates(
+    catalog: dict[str, dict[str, Any]],
+    submissions: list[dict[str, Any]],
+    stats: dict[str, Any],
+    weakness_logs: list[dict[str, Any]],
+    review_queue: list[dict[str, Any]],
+    sr_schedule: dict[str, dict[str, Any]],
+    today_date: str | None = None,
+) -> list[dict[str, Any]]:
+    """Score already-AC problems to surface genuinely beneficial review candidates."""
+    today_dt = datetime.now(JST).date() if not today_date else datetime.strptime(today_date, "%Y-%m-%d").date()
+    today_iso = today_dt.isoformat()
+
+    wl_pids = {str(x.get("problem_id") or "").lower() for x in (weakness_logs or []) if x.get("problem_id")}
+    rq_map: dict[str, dict[str, Any]] = {}
+    for x in review_queue or []:
+        pid = str(x.get("problem_id") or "").lower()
+        if pid and pid not in rq_map:
+            rq_map[pid] = x
+
+    subs_by_pid: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for s in submissions:
+        subs_by_pid[str(s.get("problem_id") or "")].append(s)
+
+    candidates: list[dict[str, Any]] = []
+    ac_map: dict[str, int] = stats.get("ac_problems", {})
+
+    for pid in ac_map:
+        p = catalog.get(pid)
+        if not p:
+            continue
+        diff = p.get("difficulty")
+        sr_entry = sr_schedule.get(pid)
+        is_sr_due = False
+        if sr_entry and sr_entry.get("next_due_date"):
+            due_str = str(sr_entry["next_due_date"])
+            if today_iso < due_str:
+                continue
+            is_sr_due = True
+
+        pid_subs = sorted(subs_by_pid.get(pid, []), key=lambda x: (int(x["epoch_second"]), int(x["id"])))
+        ac_subs = [s for s in pid_subs if s.get("result") == "AC"]
+        if not ac_subs:
+            continue
+        latest_ac_ep = int(ac_subs[-1]["epoch_second"])
+        last_ac_date = datetime.fromtimestamp(latest_ac_ep, JST).date()
+        days_since_ac = (today_dt - last_ac_date).days
+
+        first_ac_ts = int(ac_subs[0]["epoch_second"])
+        non_ac_before = [
+            s for s in pid_subs
+            if int(s["epoch_second"]) <= first_ac_ts and s.get("result") not in {"AC", "CE"}
+        ]
+        session_subs = [
+            s for s in pid_subs
+            if first_ac_ts - 6 * 3600 <= int(s["epoch_second"]) <= first_ac_ts
+        ]
+        elapsed_to_ac = max(0, first_ac_ts - int(session_subs[0]["epoch_second"])) if session_subs else 0
+        wa_count = len(non_ac_before)
+
+        score = 0
+        reasons: list[str] = []
+
+        if is_sr_due:
+            score += 55
+            reasons.append(f"復習期日到来({sr_entry.get('next_due_date')})")
+
+        if pid.lower() in wl_pids:
+            score += 35
+            reasons.append("弱点カルテ記載")
+
+        rq_item = rq_map.get(pid.lower())
+        if rq_item and rq_item.get("category") in {"苦戦AC", "高難度AC", "本番取りこぼし"}:
+            score += 28
+            reasons.append(f"レビュー対象({rq_item['category']})")
+
+        if wa_count >= 2:
+            score += 25 + min(15, (wa_count - 2) * 5)
+            reasons.append(f"初回ACまで{wa_count}WA")
+
+        if elapsed_to_ac >= 25 * 60:
+            score += 22
+            reasons.append(f"初回AC所要{elapsed_to_ac // 60}分")
+
+        if diff is not None and 800 <= diff <= 2050 and days_since_ac >= 14:
+            age_bonus = 15
+            if days_since_ac >= 30:
+                age_bonus += 6
+            if 1500 <= diff <= 1999:
+                age_bonus += 8
+            score += age_bonus
+            reasons.append(f"最終ACから{days_since_ac}日経過")
+
+        if score < 22:
+            continue
+        if not is_sr_due and days_since_ac < 3 and pid.lower() not in wl_pids:
+            continue
+        if diff is not None and (diff < 600 or diff > 2250):
+            if not is_sr_due and pid.lower() not in wl_pids:
+                continue
+
+        candidates.append(
+            {
+                "problem_id": pid,
+                "title": p["title"],
+                "difficulty": diff,
+                "color": p["color"],
+                "band": p["band"],
+                "url": p["url"],
+                "score": score,
+                "reason": " / ".join(reasons[:3]),
+                "days_since_ac": days_since_ac,
+                "wa_before_ac": wa_count,
+                "elapsed_min": elapsed_to_ac // 60,
+                "is_sr_due": is_sr_due,
+            }
+        )
+
+    candidates.sort(key=lambda x: (-x["score"], -(x["difficulty"] or 0), -x["days_since_ac"]))
+    return candidates
+
+
+def _pick_daily_unsolved(
+    catalog: dict[str, dict[str, Any]],
+    stats: dict[str, Any],
+    spec: dict[str, Any],
+    exclude_ids: set[str],
+    review_queue: list[dict[str, Any]],
+) -> dict[str, Any] | None:
+    ac_set = set(stats["ac_problems"].keys())
+    att_set = stats["attempted_only"]
+    lo = int(spec.get("min_diff", 1200))
+    hi = int(spec.get("max_diff", 1850))
+    series = str(spec.get("series") or "abc_arc")
+    prefer_recent = bool(spec.get("prefer_recent", False))
+
+    if prefer_recent:
+        rq_cands = []
+        for r in review_queue or []:
+            pid = str(r.get("problem_id") or "")
+            if pid and pid not in ac_set and pid not in exclude_ids and pid in catalog:
+                p = catalog[pid]
+                if p["difficulty"] is None or lo - 150 <= p["difficulty"] <= hi + 200:
+                    rq_cands.append((p, r.get("category") or "未回収"))
+        if rq_cands:
+            p, cat = rq_cands[0]
+            return {
+                "problem_id": p["id"],
+                "title": p["title"],
+                "difficulty": p["difficulty"],
+                "color": p["color"],
+                "band": p["band"],
+                "url": p["url"],
+                "reason": f"直近の{cat}（未AC優先回収）",
+                "target_min": int(spec.get("target_min", 25)),
+            }
+
+    def collect(d_lo: int, d_hi: int, sc: str) -> list[dict[str, Any]]:
+        out = []
+        for pid, p in catalog.items():
+            if pid in ac_set or pid in exclude_ids:
+                continue
+            d = p["difficulty"]
+            if d is None or d < d_lo or d > d_hi:
+                continue
+            if sc == "abc" and p["series"] != "abc":
+                continue
+            if sc == "arc" and p["series"] != "arc":
+                continue
+            if sc == "abc_arc" and p["series"] not in {"abc", "arc"}:
+                continue
+            out.append(p)
+        return out
+
+    pool = collect(lo, hi, series)
+    if not pool and series != "all":
+        pool = collect(lo, hi, "all")
+    if not pool:
+        pool = collect(max(0, lo - 150), hi + 150, "all")
+    if not pool:
+        return None
+
+    att_pool = [p for p in pool if p["id"] in att_set]
+    recent_pool = [p for p in pool if p["series"] == "abc" and p["contest_num"] >= 460]
+    if att_pool and random.random() < 0.72:
+        chosen = random.choice(att_pool[:20])
+        reason = f"Attempted未回収の優先消化（{spec.get('role', '演習')}）"
+    elif prefer_recent and recent_pool:
+        chosen = random.choice(recent_pool[:12])
+        reason = f"直近ABC（{chosen['contest_id'].upper()}）の未AC回収"
+    else:
+        pool.sort(key=lambda x: -x["contest_num"])
+        chosen = random.choice(pool[: min(45, len(pool))])
+        reason = f"今日のテーマ『{spec.get('role', '未AC演習')}』（Diff {chosen['difficulty']} {chosen['color']}）"
+
+    return {
+        "problem_id": chosen["id"],
+        "title": chosen["title"],
+        "difficulty": chosen["difficulty"],
+        "color": chosen["color"],
+        "band": chosen["band"],
+        "url": chosen["url"],
+        "reason": reason,
+        "target_min": int(spec.get("target_min", 25)),
+    }
+
+
+def generate_daily_plan(
+    data_dir: Path,
+    catalog: dict[str, dict[str, Any]],
+    submissions: list[dict[str, Any]],
+    stats: dict[str, Any],
+    state: dict[str, Any],
+    review_queue: list[dict[str, Any]],
+    mode: str = "standard",
+    date_str: str | None = None,
+    force_regenerate: bool = False,
+) -> dict[str, Any]:
+    """Build or retrieve today's JST daily mission plan (re-AC + unsolved)."""
+    if mode not in DAILY_MODES:
+        mode = "standard"
+    now_jst = datetime.now(JST)
+    today_iso = date_str or now_jst.date().isoformat()
+    today_dt = datetime.strptime(today_iso, "%Y-%m-%d").date()
+
+    store = load_daily_plan_store(data_dir)
+    existing = store.get("plans", {}).get(today_iso)
+    if existing and not force_regenerate and existing.get("mode") == mode:
+        return {
+            "today": existing,
+            "sr_schedule": store.get("sr_schedule", {}),
+            "flash_drill_logs": store.get("flash_drill_logs", [])[:30],
+            "modes": DAILY_MODES,
+        }
+
+    weekday = today_dt.weekday()
+    theme = WEEKDAY_THEMES[weekday]
+    m_cfg = DAILY_MODES[mode]
+
+    reac_cands = collect_beneficial_reac_candidates(
+        catalog=catalog,
+        submissions=submissions,
+        stats=stats,
+        weakness_logs=state.get("weakness_logs", []),
+        review_queue=review_queue,
+        sr_schedule=store.get("sr_schedule", {}),
+        today_date=today_iso,
+    )
+
+    items: list[dict[str, Any]] = []
+    used_ids: set[str] = set()
+    slot_idx = 0
+
+    reac_pool_top = reac_cands[: max(12, m_cfg["reac_count"] * 4)]
+    for _i in range(m_cfg["reac_count"]):
+        avail = [c for c in reac_pool_top if c["problem_id"] not in used_ids]
+        if not avail:
+            break
+        due_only = [c for c in avail if c["is_sr_due"]]
+        chosen = due_only[0] if due_only else random.choice(avail[: min(6, len(avail))])
+        used_ids.add(chosen["problem_id"])
+        items.append(
+            {
+                "slot_id": f"dm-{slot_idx}",
+                "kind": "reac",
+                "role": "有益な既AC復習（SR対象）",
+                "problem_id": chosen["problem_id"],
+                "title": chosen["title"],
+                "difficulty": chosen["difficulty"],
+                "color": chosen["color"],
+                "band": chosen["band"],
+                "url": chosen["url"],
+                "reason": chosen["reason"],
+                "target_min": 20 if (chosen["difficulty"] or 0) < 1600 else 25,
+                "done": False,
+                "sr_rating": None,
+                "next_due_date": None,
+                "slot_spec": {"kind": "reac"},
+            }
+        )
+        slot_idx += 1
+
+    focus_specs = theme["unsolved_focus"]
+    for i in range(m_cfg["unsolved_count"]):
+        spec = focus_specs[i % len(focus_specs)]
+        picked = _pick_daily_unsolved(catalog, stats, spec, used_ids, review_queue)
+        if not picked:
+            continue
+        used_ids.add(picked["problem_id"])
+        items.append(
+            {
+                "slot_id": f"dm-{slot_idx}",
+                "kind": "unsolved",
+                "role": spec.get("role", "テーマ未AC演習"),
+                "problem_id": picked["problem_id"],
+                "title": picked["title"],
+                "difficulty": picked["difficulty"],
+                "color": picked["color"],
+                "band": picked["band"],
+                "url": picked["url"],
+                "reason": picked["reason"],
+                "target_min": picked["target_min"],
+                "done": False,
+                "sr_rating": None,
+                "next_due_date": None,
+                "slot_spec": {"kind": "unsolved", **spec},
+            }
+        )
+        slot_idx += 1
+
+    plan = {
+        "date": today_iso,
+        "weekday": weekday,
+        "weekday_ja": theme["weekday_ja"],
+        "theme_title": theme["title"],
+        "theme_desc": theme["desc"],
+        "mode": mode,
+        "mode_label": m_cfg["label"],
+        "total_target_min": sum(int(x.get("target_min") or 20) for x in items),
+        "generated_at_jst": now_jst.strftime("%Y-%m-%d %H:%M JST"),
+        "items": items,
+    }
+    store.setdefault("plans", {})[today_iso] = plan
+    all_dates = sorted(store["plans"].keys())
+    if len(all_dates) > 30:
+        for old_d in all_dates[:-30]:
+            store["plans"].pop(old_d, None)
+    save_daily_plan_store(data_dir, store)
+
+    return {
+        "today": plan,
+        "sr_schedule": store.get("sr_schedule", {}),
+        "flash_drill_logs": store.get("flash_drill_logs", [])[:30],
+        "modes": DAILY_MODES,
+    }
+
+
+def reroll_daily_slot(
+    data_dir: Path,
+    catalog: dict[str, dict[str, Any]],
+    submissions: list[dict[str, Any]],
+    stats: dict[str, Any],
+    state: dict[str, Any],
+    review_queue: list[dict[str, Any]],
+    slot_id: str,
+    date_str: str | None = None,
+) -> dict[str, Any]:
+    today_iso = date_str or datetime.now(JST).date().isoformat()
+    store = load_daily_plan_store(data_dir)
+    plan = store.get("plans", {}).get(today_iso)
+    if not plan:
+        raise ValueError("本日のプランが見つかりません。")
+    items = plan.get("items", [])
+    idx = next((i for i, x in enumerate(items) if x.get("slot_id") == slot_id), -1)
+    if idx < 0:
+        raise ValueError(f"指定枠が見つかりません: {slot_id}")
+
+    cur = items[idx]
+    used_ids = {x["problem_id"] for x in items}
+    spec = cur.get("slot_spec") or {"kind": cur.get("kind", "unsolved")}
+
+    if cur.get("kind") == "reac":
+        cands = collect_beneficial_reac_candidates(
+            catalog=catalog,
+            submissions=submissions,
+            stats=stats,
+            weakness_logs=state.get("weakness_logs", []),
+            review_queue=review_queue,
+            sr_schedule=store.get("sr_schedule", {}),
+            today_date=today_iso,
+        )
+        avail = [c for c in cands if c["problem_id"] not in used_ids]
+        if not avail:
+            raise ValueError("差し替え可能な有益既AC候補が見つかりませんでした。")
+        chosen = random.choice(avail[: min(15, len(avail))])
+        items[idx] = {
+            **cur,
+            "problem_id": chosen["problem_id"],
+            "title": chosen["title"],
+            "difficulty": chosen["difficulty"],
+            "color": chosen["color"],
+            "band": chosen["band"],
+            "url": chosen["url"],
+            "reason": chosen["reason"],
+            "done": False,
+            "sr_rating": None,
+            "next_due_date": None,
+        }
+    else:
+        picked = _pick_daily_unsolved(catalog, stats, spec, used_ids, review_queue)
+        if not picked:
+            raise ValueError("差し替え可能な未AC問題が見つかりませんでした。")
+        items[idx] = {
+            **cur,
+            "problem_id": picked["problem_id"],
+            "title": picked["title"],
+            "difficulty": picked["difficulty"],
+            "color": picked["color"],
+            "band": picked["band"],
+            "url": picked["url"],
+            "reason": picked["reason"],
+            "done": False,
+        }
+
+    save_daily_plan_store(data_dir, store)
+    return {
+        "today": plan,
+        "sr_schedule": store.get("sr_schedule", {}),
+        "flash_drill_logs": store.get("flash_drill_logs", [])[:30],
+        "modes": DAILY_MODES,
+    }
+
+
+def update_daily_item_status(
+    data_dir: Path,
+    slot_id: str,
+    done: bool | None = None,
+    sr_rating: str | None = None,
+    date_str: str | None = None,
+) -> dict[str, Any]:
+    today_iso = date_str or datetime.now(JST).date().isoformat()
+    today_dt = datetime.strptime(today_iso, "%Y-%m-%d").date()
+    store = load_daily_plan_store(data_dir)
+    plan = store.get("plans", {}).get(today_iso)
+    if not plan:
+        raise ValueError("本日のプランが見つかりません。")
+    target = next((x for x in plan.get("items", []) if x.get("slot_id") == slot_id), None)
+    if not target:
+        raise ValueError(f"指定枠が見つかりません: {slot_id}")
+
+    if done is not None:
+        target["done"] = bool(done)
+
+    sr_days_map = {"easy": 90, "slightly_stuck": 21, "unsolved": 7}
+    if sr_rating in sr_days_map:
+        days = sr_days_map[sr_rating]
+        due = (today_dt + timedelta(days=days)).isoformat()
+        target["done"] = True
+        target["sr_rating"] = sr_rating
+        target["next_due_date"] = due
+        pid = target["problem_id"]
+        prev = store.setdefault("sr_schedule", {}).get(pid, {})
+        store["sr_schedule"][pid] = {
+            "last_rated_date": today_iso,
+            "rating": sr_rating,
+            "interval_days": days,
+            "next_due_date": due,
+            "review_count": int(prev.get("review_count") or 0) + 1,
+        }
+
+    save_daily_plan_store(data_dir, store)
+    return {
+        "today": plan,
+        "sr_schedule": store.get("sr_schedule", {}),
+        "flash_drill_logs": store.get("flash_drill_logs", [])[:30],
+        "modes": DAILY_MODES,
+    }
+
+
+BUG_DNA_BUCKETS: list[dict[str, Any]] = [
+    {
+        "key": "boundary",
+        "label": "境界・添字・二分探索",
+        "keywords": ["境界", "添字", "index", "size()", "bsearch", "二分探索", "端", "範囲", "配列外", "re", "max_right"],
+        "tip": "提出前15秒チェック：size()-1・bsearchのok/ng初期値・配列サイズ動的確保",
+    },
+    {
+        "key": "overflow",
+        "label": "オーバーフロー・型・mod",
+        "keywords": ["オーバーフロー", "overflow", "1ll", "0ll", "accumulate", "mod", "modint", "精度", "誤差", "setprecision", "pow("],
+        "tip": "合計は0LL・シフトは1LL<<x・整数累乗はipow・modは問題文(998 vs 1e9+7)確認",
+    },
+    {
+        "key": "corner",
+        "label": "コーナーケース・初期値",
+        "keywords": ["コーナー", "n=1", "空配列", "同値", "初期値", "inf", "負数", "m=0", "m=1", "rle", "0のケース"],
+        "tip": "N=1 / 答え0 / 同値連続 / 空入力の4パターンを必ず手元テスト",
+    },
+    {
+        "key": "algo",
+        "label": "考察・アルゴリズム・貪欲ミス",
+        "keywords": ["考察", "貪欲", "greedy", "dp", "解説ac", "発想", "言い換え", "嘘", "グラフ", "木", "構築", "見落とし"],
+        "tip": "実装前に「反例が作れないか」を小さいケース(N=3,4)で30秒検証",
+    },
+    {
+        "key": "tle",
+        "label": "TLE・計算量・定数倍",
+        "keywords": ["tle", "計算量", "定数倍", "unordered_map", "lower_bound", "endl", "set<", "遅い", "mle"],
+        "tip": "定数倍注意：setのlower_boundはメンバ関数・座圧はsort+unique・出力は'\\n'",
+    },
+    {
+        "key": "time",
+        "label": "時間配分・見切り遅れ",
+        "keywords": ["時間配分", "25分", "15分", "20分", "溶かし", "撤退", "見切り", "取りこぼし", "未提出", "詰まり"],
+        "tip": "Dは15分・Eは20分で方針が立たなければ一旦別問題を読む（大崩れ防止）",
+    },
+]
+
+
+def compute_bug_dna(
+    review_queue: list[dict[str, Any]],
+    weakness_logs: list[dict[str, Any]],
+    submissions: list[dict[str, Any]],
+) -> dict[str, Any]:
+    counts: Counter[str] = Counter()
+    samples: dict[str, list[str]] = defaultdict(list)
+
+    def scan_text(text: str, pid: str, weight: int = 2) -> None:
+        low = text.lower()
+        for b in BUG_DNA_BUCKETS:
+            if any(k.lower() in low for k in b["keywords"]):
+                counts[b["key"]] += weight
+                if pid and pid not in samples[b["key"]] and len(samples[b["key"]]) < 4:
+                    samples[b["key"]].append(pid)
+
+    for wl in weakness_logs or []:
+        pid = str(wl.get("problem_id") or "")
+        blob = " ".join(
+            [
+                " ".join(wl.get("tags") or []),
+                str(wl.get("memo") or ""),
+                str(wl.get("prevention") or ""),
+            ]
+        )
+        scan_text(blob, pid, weight=3)
+
+    for rq in review_queue or []:
+        pid = str(rq.get("problem_id") or "")
+        fb = rq.get("feedback") or {}
+        blob = " ".join(
+            [
+                str(rq.get("category") or ""),
+                " ".join(rq.get("reasons") or []),
+                " ".join(str(c) for c in (rq.get("user_comments") or [])),
+                " ".join(fb.get("cause_tags") or []),
+                str(fb.get("comment_reply") or ""),
+                str(fb.get("why_wa_tle") or ""),
+                str(fb.get("one_line_lesson") or ""),
+            ]
+        )
+        scan_text(blob, pid, weight=3)
+
+    cutoff_90 = int((datetime.now(JST) - timedelta(days=90)).timestamp())
+    tle_pids: set[str] = set()
+    re_pids: set[str] = set()
+    for s in submissions:
+        if int(s.get("epoch_second") or 0) < cutoff_90:
+            continue
+        res = str(s.get("result") or "")
+        pid = str(s.get("problem_id") or "")
+        if res == "TLE" and pid not in tle_pids:
+            tle_pids.add(pid)
+            counts["tle"] += 1
+            if pid not in samples["tle"] and len(samples["tle"]) < 4:
+                samples["tle"].append(pid)
+        elif res == "RE" and pid not in re_pids:
+            re_pids.add(pid)
+            counts["boundary"] += 1
+            if pid not in samples["boundary"] and len(samples["boundary"]) < 4:
+                samples["boundary"].append(pid)
+
+    total = sum(counts.values())
+    ranked = []
+    for b in BUG_DNA_BUCKETS:
+        c = counts[b["key"]]
+        ranked.append(
+            {
+                "key": b["key"],
+                "label": b["label"],
+                "count": c,
+                "pct": round((c / total) * 100.0, 1) if total > 0 else 0.0,
+                "tip": b["tip"],
+                "sample_problems": samples[b["key"]],
+            }
+        )
+    ranked.sort(key=lambda x: (-x["count"], x["key"]))
+    top5 = ranked[:5]
+    return {
+        "total_signals": total,
+        "top5": top5,
+        "top3": top5[:3],
+    }
+
+
+def compute_contest_time_loss(
+    submissions: list[dict[str, Any]],
+    contests: list[dict[str, Any]],
+    catalog: dict[str, dict[str, Any]],
+    limit: int = 10,
+) -> dict[str, Any]:
+    """Analyze last N participated live ABCs: think+impl time vs WA debug time vs missed D/E."""
+    abc_contests: dict[str, dict[str, Any]] = {}
+    for c in contests or []:
+        cid = str(c.get("id") or "")
+        if re.match(r"^abc\d+$", cid) and c.get("start_epoch_second") and c.get("duration_second"):
+            abc_contests[cid] = c
+
+    subs_by_cid: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for s in submissions:
+        cid = str(s.get("contest_id") or "")
+        if cid in abc_contests:
+            c = abc_contests[cid]
+            st = int(c["start_epoch_second"])
+            ed = st + int(c["duration_second"])
+            ep = int(s["epoch_second"])
+            if st <= ep <= ed:
+                subs_by_cid[cid].append(s)
+
+    participated = [
+        (int(abc_contests[cid]["start_epoch_second"]), cid)
+        for cid in subs_by_cid
+    ]
+    participated.sort(reverse=True)
+    recent_cids = [cid for _st, cid in participated[:limit]]
+
+    contest_rows: list[dict[str, Any]] = []
+    d_think_secs: list[int] = []
+    e_think_secs: list[int] = []
+    debug_totals: list[int] = []
+    missed_d = 0
+    missed_e = 0
+    loss_by_slot: Counter[str] = Counter()
+
+    for cid in recent_cids:
+        c = abc_contests[cid]
+        st = int(c["start_epoch_second"])
+        live_subs = sorted(subs_by_cid[cid], key=lambda x: (int(x["epoch_second"]), int(x["id"])))
+
+        by_pid: dict[str, list[dict[str, Any]]] = defaultdict(list)
+        for s in live_subs:
+            by_pid[str(s["problem_id"])].append(s)
+
+        ac_times = sorted(
+            int(min(int(x["epoch_second"]) for x in psubs if x.get("result") == "AC"))
+            for psubs in by_pid.values()
+            if any(x.get("result") == "AC" for x in psubs)
+        )
+
+        prob_breakdown: list[dict[str, Any]] = []
+        total_debug_sec = 0
+        total_wa = 0
+        ac_count = 0
+        missed_de: list[str] = []
+
+        for idx_ch in ("a", "b", "c", "d", "e", "f", "g"):
+            pid = f"{cid}_{idx_ch}"
+            psubs = by_pid.get(pid)
+            label = idx_ch.upper()
+            if not psubs:
+                if label in {"D", "E"} and pid in catalog:
+                    missed_de.append(label)
+                    if label == "D":
+                        missed_d += 1
+                    else:
+                        missed_e += 1
+                    loss_by_slot[label] += 20
+                    prob_breakdown.append(
+                        {
+                            "slot": label,
+                            "problem_id": pid,
+                            "status": "未提出",
+                            "think_min": 0,
+                            "debug_min": 0,
+                            "wa": 0,
+                        }
+                    )
+                continue
+
+            first_sub = int(psubs[0]["epoch_second"])
+            ac_sub = next((x for x in psubs if x.get("result") == "AC"), None)
+            prev_acs = [t for t in ac_times if t < first_sub]
+            base_ep = prev_acs[-1] if prev_acs else st
+            think_sec = max(0, first_sub - base_ep)
+
+            if ac_sub:
+                ac_ep = int(ac_sub["epoch_second"])
+                wa_cnt = sum(
+                    1 for x in psubs
+                    if int(x["epoch_second"]) <= ac_ep and x.get("result") not in {"AC", "CE"}
+                )
+                debug_sec = max(0, ac_ep - first_sub)
+                ac_count += 1
+                status = "AC"
+            else:
+                wa_cnt = sum(1 for x in psubs if x.get("result") not in {"AC", "CE"})
+                debug_sec = max(0, int(psubs[-1]["epoch_second"]) - first_sub)
+                status = "未AC"
+                if label in {"D", "E"}:
+                    missed_de.append(label)
+                    if label == "D":
+                        missed_d += 1
+                    else:
+                        missed_e += 1
+
+            total_wa += wa_cnt
+            total_debug_sec += debug_sec
+            if label == "D" and status == "AC":
+                d_think_secs.append(think_sec)
+            if label == "E" and status == "AC":
+                e_think_secs.append(think_sec)
+            if debug_sec >= 180 or status != "AC":
+                loss_by_slot[label] += max(5, debug_sec // 60)
+
+            prob_breakdown.append(
+                {
+                    "slot": label,
+                    "problem_id": pid,
+                    "status": status,
+                    "think_min": round(think_sec / 60.0, 1),
+                    "debug_min": round(debug_sec / 60.0, 1),
+                    "wa": wa_cnt,
+                }
+            )
+
+        debug_totals.append(total_debug_sec)
+        contest_rows.append(
+            {
+                "contest_id": cid,
+                "date": datetime.fromtimestamp(st, JST).strftime("%Y-%m-%d"),
+                "ac_count": ac_count,
+                "total_wa": total_wa,
+                "total_debug_min": round(total_debug_sec / 60.0, 1),
+                "missed_de": missed_de,
+                "problems": prob_breakdown,
+            }
+        )
+
+    biggest_slot = loss_by_slot.most_common(1)[0][0] if loss_by_slot else "-"
+    return {
+        "contests": contest_rows,
+        "summary": {
+            "contest_count": len(contest_rows),
+            "avg_debug_min": round((sum(debug_totals) / len(debug_totals)) / 60.0, 1) if debug_totals else 0.0,
+            "avg_d_think_min": round((sum(d_think_secs) / len(d_think_secs)) / 60.0, 1) if d_think_secs else None,
+            "avg_e_think_min": round((sum(e_think_secs) / len(e_think_secs)) / 60.0, 1) if e_think_secs else None,
+            "missed_d_count": missed_d,
+            "missed_e_count": missed_e,
+            "biggest_loss_slot": biggest_slot,
+        },
+    }
+
+
+def build_warmup_pool(catalog: dict[str, dict[str, Any]], stats: dict[str, Any], limit: int = 40) -> list[dict[str, Any]]:
+    """Short-implementation Brown-Green problems for Pre-Contest 5-minute brain warmup."""
+    ac_set = set(stats["ac_problems"].keys())
+    pool = []
+    for pid, p in catalog.items():
+        d = p.get("difficulty")
+        if d is None or not (450 <= d <= 1050):
+            continue
+        if p.get("series") != "abc" or p.get("problem_index") not in {"B", "C", "D"}:
+            continue
+        pool.append(
+            {
+                "id": pid,
+                "title": p["title"],
+                "difficulty": d,
+                "color": p["color"],
+                "band": p["band"],
+                "url": p["url"],
+                "ac": pid in ac_set,
+                "n": p["contest_num"],
+            }
+        )
+    pool.sort(key=lambda x: (0 if not x["ac"] else 1, -x["n"]))
+    return pool[:limit]
+
+
+def load_cached_full_state(
+    user: str, cache_dir: Path
+) -> tuple[dict[str, dict[str, Any]], dict[str, Any], list[dict[str, Any]], list[dict[str, Any]]]:
+    problems, models = fetch_or_load_metadata(cache_dir, offline=True)
+    contests = fetch_or_load_contests(cache_dir, offline=True)
+    submissions, _ = sync_submissions(user, cache_dir, offline=True)
+    catalog = build_problem_catalog(problems, models)
+    stats = analyze_submissions(submissions)
+    return catalog, stats, submissions, contests
+
+
 VCON_PRESETS: dict[str, dict[str, Any]] = {
     "abc_100": {
         "id": "abc_100",
@@ -2192,10 +3145,17 @@ def build_dashboard_bundle(
     summary: dict[str, Any],
     catalog: dict[str, dict[str, Any]],
     stats: dict[str, Any],
+    submissions: list[dict[str, Any]] | None = None,
+    contests: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     state = load_or_init_dashboard_state(data_dir, user, catalog, stats)
     ac_set = set(stats["ac_problems"].keys())
     attempted_set = stats["attempted_only"]
+
+    if submissions is None:
+        submissions, _ = sync_submissions(user, cache_dir, offline=True)
+    if contests is None:
+        contests = fetch_or_load_contests(cache_dir, offline=True)
 
     unsolved_problems: list[dict[str, Any]] = []
     for pid, p in catalog.items():
@@ -2224,7 +3184,6 @@ def build_dashboard_bundle(
         key=lambda x: (-x["n"], x["c"], index_rank(x["i"]) or 99, -(x["d"] if x["d"] is not None else -1))
     )
 
-    # Compact problem index for instant client-side Similar Problems lookup (including AC'd problems)
     problem_index: dict[str, dict[str, Any]] = {}
     for pid, p in catalog.items():
         if p["difficulty"] is None and p["series"] not in {"abc", "arc", "agc"}:
@@ -2246,6 +3205,25 @@ def build_dashboard_bundle(
     vcon_analytics = compute_vcon_analytics(vcon_history)
     review_queue = load_review_queue(data_dir)
     problem_tags = load_problem_tags(data_dir)
+    pattern_book = load_pattern_book(data_dir)
+    daily_store = load_daily_plan_store(data_dir)
+    today_iso = datetime.now(JST).date().isoformat()
+    existing_today = daily_store.get("plans", {}).get(today_iso)
+    cur_mode = (existing_today or {}).get("mode") or "standard"
+    daily_plan = generate_daily_plan(
+        data_dir=data_dir,
+        catalog=catalog,
+        submissions=submissions,
+        stats=stats,
+        state=state,
+        review_queue=review_queue,
+        mode=cur_mode,
+        date_str=today_iso,
+        force_regenerate=False,
+    )
+    bug_dna = compute_bug_dna(review_queue, state.get("weakness_logs", []), submissions)
+    contest_time_loss = compute_contest_time_loss(submissions, contests, catalog, limit=10)
+    warmup_pool = build_warmup_pool(catalog, stats, limit=40)
 
     bundle = {
         "generated_at_jst": datetime.now(JST).strftime("%Y-%m-%d %H:%M:%S JST"),
@@ -2254,6 +3232,11 @@ def build_dashboard_bundle(
         "unsolved_problems": unsolved_problems,
         "problem_index": problem_index,
         "problem_tags": problem_tags,
+        "pattern_book": pattern_book,
+        "daily_plan": daily_plan,
+        "bug_dna": bug_dna,
+        "contest_time_loss": contest_time_loss,
+        "warmup_pool": warmup_pool,
         "vcon_presets": list(VCON_PRESETS.values()),
         "vcon_history": vcon_history,
         "vcon_analytics": vcon_analytics,
@@ -2370,6 +3353,8 @@ def git_publish_dashboard(
         "data/vcon_history.json",
         "data/review_queue.json",
         "data/problem_tags.json",
+        "data/daily_plan.json",
+        "data/pattern_book.json",
         "data/curriculum.md",
         "data/weakness_log.md",
         "data/latest_sync.md",
@@ -2533,7 +3518,9 @@ def run_sync_pipeline(
     summary_md_path.parent.mkdir(parents=True, exist_ok=True)
     summary_md_path.write_text(md_text, encoding="utf-8")
 
-    bundle = build_dashboard_bundle(user, data_dir, cache_dir, summary, catalog, stats)
+    bundle = build_dashboard_bundle(
+        user, data_dir, cache_dir, summary, catalog, stats, submissions=submissions, contests=contests
+    )
     return summary, bundle
 
 
@@ -2894,6 +3881,44 @@ def cmd_similar(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_daily(args: argparse.Namespace) -> int:
+    cache_dir = Path(args.cache_dir)
+    data_dir = Path(args.data_dir)
+    catalog, stats, submissions, _contests = load_cached_full_state(args.user, cache_dir)
+    state = load_or_init_dashboard_state(data_dir, args.user, catalog, stats)
+    review_queue = load_review_queue(data_dir)
+    payload = generate_daily_plan(
+        data_dir=data_dir,
+        catalog=catalog,
+        submissions=submissions,
+        stats=stats,
+        state=state,
+        review_queue=review_queue,
+        mode=args.mode,
+        date_str=args.date,
+        force_regenerate=args.regenerate,
+    )
+    if args.format == "json":
+        print(json.dumps(payload, ensure_ascii=False, indent=2))
+        return 0
+
+    plan = payload["today"]
+    print(f"# Today's Mission ({plan['date']} / {plan['weekday_ja']}曜) — {plan['theme_title']}")
+    print(f"- **モード**: `{plan['mode_label']}`（合計目安 `{plan['total_target_min']}分`）")
+    print(f"- **テーマ方針**: {plan['theme_desc']}\n")
+    print("| 枠 | 種別 | 問題ID | タイトル | Diff | 目安 | 選定理由 | 状態 | URL |")
+    print("|---|---|---|---|---:|---:|---|---|---|")
+    for it in plan.get("items", []):
+        kind_ja = "既AC復習(SR)" if it.get("kind") == "reac" else "未AC演習"
+        d_str = f"{it['difficulty']} ({it['color']})" if it.get("difficulty") is not None else "未設定"
+        st_str = "完了" if it.get("done") else "未着手"
+        print(
+            f"| `{it['slot_id']}` | {kind_ja} | `{it['problem_id']}` | {it['title']} | "
+            f"{d_str} | {it['target_min']}m | {it['reason']} | {st_str} | {it['url']} |"
+        )
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="AtCoder Local Coach CLI (AtCoder Problems API + local cache)"
@@ -2945,6 +3970,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_fetch.add_argument("--show-code", action="store_true", help="Also print user code in markdown output")
     p_fetch.add_argument("--format", choices=["markdown", "json"], default="markdown")
     p_fetch.set_defaults(func=cmd_fetch_code)
+
+    p_daily = sub.add_parser("daily", help="Generate or display today's daily mission plan (re-AC + unsolved)")
+    p_daily.add_argument("--mode", choices=["light", "standard", "heavy"], default="standard", help="Time mode")
+    p_daily.add_argument("--date", default=None, help="Target JST date (YYYY-MM-DD)")
+    p_daily.add_argument("--regenerate", action="store_true", help="Force regenerate today's mission")
+    p_daily.add_argument("--format", choices=["markdown", "json"], default="markdown")
+    p_daily.set_defaults(func=cmd_daily)
 
     return parser
 

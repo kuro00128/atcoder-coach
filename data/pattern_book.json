@@ -1,0 +1,113 @@
+[
+  {
+    "id": "pat-slope-median",
+    "trigger": "Σ|x - a_i| の最小化・動的な中央値クエリ",
+    "pattern": "中央値（偶数時は左側）で最小。2本の priority_queue（Slope Trick）または座圧＋ACL segtree::max_right(ラムダ版) で O(Q log Q)",
+    "tags": [
+      "データ構造",
+      "貪欲",
+      "二分探索"
+    ],
+    "problem_ids": [
+      "abc127_f"
+    ],
+    "created_at": "2026-12-09"
+  },
+  {
+    "id": "pat-manhattan-xy",
+    "trigger": "グリッド上の全ペアのマンハッタン距離総和・独立したx,yコスト",
+    "pattern": "x座標とy座標を完全に独立分解し、距離 d のペア数 × 残りマスの組合せ nCr を1次元和で O(N+M) 計算",
+    "tags": [
+      "数学",
+      "数え上げ",
+      "組み合わせ"
+    ],
+    "problem_ids": [
+      "abc127_e"
+    ],
+    "created_at": "2026-12-09"
+  },
+  {
+    "id": "pat-euler-tour-depth",
+    "trigger": "木の部分木クエリ＋深さ条件（根からの距離 d にある頂点数）",
+    "pattern": "オイラーツアー（in[v], out[v]）で部分木を連続区間に変換し、深さごとの in 時刻配列を二分探索して O(log N) で回答",
+    "tags": [
+      "木",
+      "オイラーツアー",
+      "二分探索"
+    ],
+    "problem_ids": [
+      "abc202_e"
+    ],
+    "created_at": "2026-12-09"
+  },
+  {
+    "id": "pat-xor-construct",
+    "trigger": "0〜2^M-1 の順列・2個ずつのペアで区間XORがすべて K になる構築",
+    "pattern": "0〜2^M-1 の全要素XORは M>=2 で 0。K を挟んで対称配置 `[rest, K, rev(rest), K]` で構築（M=0,1 のコーナーケースを先に分岐）",
+    "tags": [
+      "構築",
+      "ビット演算",
+      "コーナーケース"
+    ],
+    "problem_ids": [
+      "abc126_f"
+    ],
+    "created_at": "2026-12-09"
+  },
+  {
+    "id": "pat-trie-lcp",
+    "trigger": "複数文字列の共通接頭辞（LCP）最大値・辞書順ペア",
+    "pattern": "文字列ソート後の隣接ペアでLCP最大（または Trie 木に挿入して通過回数>=2 の最深ノードを探索）で O(Σ|S|)",
+    "tags": [
+      "文字列",
+      "Trie",
+      "ソート"
+    ],
+    "problem_ids": [
+      "abc487_e"
+    ],
+    "created_at": "2026-12-09"
+  },
+  {
+    "id": "pat-bsearch-ans",
+    "trigger": "最小値の最大化・最大値の最小化・K番目に小さい値",
+    "pattern": "「答えを X 以上/以下にできるか」の単調判定に言い換え、テンプレートのめぐる式 `bsearch(ok, ng, check)` で境界バグゼロ実装",
+    "tags": [
+      "二分探索",
+      "典型"
+    ],
+    "problem_ids": [
+      "abc478_e"
+    ],
+    "created_at": "2026-12-09"
+  },
+  {
+    "id": "pat-weighted-uf",
+    "trigger": "2変数間の差 x_v - x_u = w の整合性判定・ポテンシャル付き連結成分",
+    "pattern": "テンプレートの重み付き `UnionFind<ll>` を使用。`issame(u, v)` 時は `diff(u, v) == w` で矛盾チェック",
+    "tags": [
+      "グラフ",
+      "UnionFind",
+      "ポテンシャル"
+    ],
+    "problem_ids": [
+      "abc487_f"
+    ],
+    "created_at": "2026-12-09"
+  },
+  {
+    "id": "pat-reverse-op",
+    "trigger": "辺の削除・上書きスタンプ操作（最後に塗った色が残る）",
+    "pattern": "操作を逆順に見て「追加のみ（DSU）」や「確定済みマスをスキップ（BFS/Queue）」に変換して計算量を落とす",
+    "tags": [
+      "逆順操作",
+      "グラフ",
+      "貪欲"
+    ],
+    "problem_ids": [
+      "abc487_d"
+    ],
+    "created_at": "2026-12-09"
+  }
+]

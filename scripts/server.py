@@ -14,6 +14,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
+import re
 import sys
 import threading
 from typing import Any
@@ -83,6 +84,25 @@ def load_or_build_bundle(cfg: CoachAppConfig) -> dict[str, Any]:
     bundle["vcon_analytics"] = coach_cli.compute_vcon_analytics(history)
     bundle["review_queue"] = coach_cli.load_review_queue(cfg.data_dir)
     bundle["problem_tags"] = coach_cli.load_problem_tags(cfg.data_dir)
+    bundle["pattern_book"] = coach_cli.load_pattern_book(cfg.data_dir)
+    daily_store = coach_cli.load_daily_plan_store(cfg.data_dir)
+    today_iso = datetime.now(coach_cli.JST).date().isoformat()
+    if today_iso in daily_store.get("plans", {}):
+        bundle["daily_plan"] = {
+            "today": daily_store["plans"][today_iso],
+            "sr_schedule": daily_store.get("sr_schedule", {}),
+            "flash_drill_logs": daily_store.get("flash_drill_logs", [])[:30],
+            "modes": coach_cli.DAILY_MODES,
+        }
+    elif "daily_plan" not in bundle or "bug_dna" not in bundle or "contest_time_loss" not in bundle:
+        catalog, stats, submissions, contests = coach_cli.load_cached_full_state(cfg.user, cfg.cache_dir)
+        st = bundle.get("state") or coach_cli.load_or_init_dashboard_state(cfg.data_dir, cfg.user, catalog, stats)
+        bundle["daily_plan"] = coach_cli.generate_daily_plan(
+            cfg.data_dir, catalog, submissions, stats, st, bundle["review_queue"], mode="standard", date_str=today_iso
+        )
+        bundle["bug_dna"] = coach_cli.compute_bug_dna(bundle["review_queue"], st.get("weakness_logs", []), submissions)
+        bundle["contest_time_loss"] = coach_cli.compute_contest_time_loss(submissions, contests, catalog, limit=10)
+        bundle["warmup_pool"] = coach_cli.build_warmup_pool(catalog, stats, limit=40)
     return bundle
 
 
@@ -103,6 +123,26 @@ def refresh_bundle_and_standalone(cfg: CoachAppConfig, state: dict[str, Any] | N
         bundle["vcon_analytics"] = coach_cli.compute_vcon_analytics(history)
         bundle["review_queue"] = coach_cli.load_review_queue(cfg.data_dir)
         bundle["problem_tags"] = coach_cli.load_problem_tags(cfg.data_dir)
+        bundle["pattern_book"] = coach_cli.load_pattern_book(cfg.data_dir)
+        daily_store = coach_cli.load_daily_plan_store(cfg.data_dir)
+        today_iso = datetime.now(coach_cli.JST).date().isoformat()
+        if today_iso in daily_store.get("plans", {}):
+            bundle["daily_plan"] = {
+                "today": daily_store["plans"][today_iso],
+                "sr_schedule": daily_store.get("sr_schedule", {}),
+                "flash_drill_logs": daily_store.get("flash_drill_logs", [])[:30],
+                "modes": coach_cli.DAILY_MODES,
+            }
+        # Refresh Bug DNA whenever weakness_logs or review_queue changed
+        try:
+            subs_path = cfg.cache_dir / f"submissions_{cfg.user}.json"
+            subs = coach_cli.load_json(subs_path) if subs_path.exists() else []
+            cur_state = bundle.get("state") or {}
+            bundle["bug_dna"] = coach_cli.compute_bug_dna(
+                bundle["review_queue"], cur_state.get("weakness_logs", []), subs
+            )
+        except Exception:
+            pass
         bundle["generated_at_jst"] = now_str
         coach_cli.save_json(bundle_path, bundle)
         coach_cli.build_standalone_dashboard_html(bundle, output_path=coach_cli.STANDALONE_DASHBOARD_PATH)
@@ -267,6 +307,31 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                             "reviewed_count": sum(1 for x in rq if x.get("status") == "reviewed"),
                         }
                     )
+                except Exception as exc:
+                    self._send_json({"error": str(exc)}, HTTPStatus.INTERNAL_SERVER_ERROR)
+                return
+
+            if path == "/api/daily":
+                try:
+                    qs = parse_qs(parsed.query)
+                    mode = (qs.get("mode") or ["standard"])[0].strip()
+                    with STATE_LOCK:
+                        catalog, stats, submissions, _contests = coach_cli.load_cached_full_state(cfg.user, cfg.cache_dir)
+                        state = coach_cli.load_or_init_dashboard_state(cfg.data_dir, cfg.user, catalog, stats)
+                        rq = coach_cli.load_review_queue(cfg.data_dir)
+                        dp = coach_cli.generate_daily_plan(
+                            cfg.data_dir, catalog, submissions, stats, state, rq, mode=mode, force_regenerate=False
+                        )
+                    self._send_json(dp)
+                except Exception as exc:
+                    self._send_json({"error": str(exc)}, HTTPStatus.INTERNAL_SERVER_ERROR)
+                return
+
+            if path == "/api/patterns":
+                try:
+                    with STATE_LOCK:
+                        patterns = coach_cli.load_pattern_book(cfg.data_dir)
+                    self._send_json({"pattern_book": patterns})
                 except Exception as exc:
                     self._send_json({"error": str(exc)}, HTTPStatus.INTERNAL_SERVER_ERROR)
                 return
@@ -524,13 +589,38 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                             state.setdefault("weakness_logs", []).insert(0, wl_entry)
                             coach_cli.append_weakness_to_markdown(cfg.data_dir, wl_entry)
 
-                        refresh_bundle_and_standalone(cfg, state)
+                        # Optional 1-line Pattern Book registration during review save
+                        pat_trigger = str(body.get("pattern_trigger") or "").strip()
+                        pat_solution = str(body.get("pattern_solution") or "").strip()
+                        patterns = coach_cli.load_pattern_book(cfg.data_dir)
+                        if pat_trigger and pat_solution:
+                            pat_tags = [
+                                t.strip()
+                                for t in (body.get("pattern_tags") or feedback.get("cause_tags") or ["典型"])
+                                if str(t).strip()
+                            ]
+                            patterns.insert(
+                                0,
+                                {
+                                    "id": f"pat-{int(datetime.now().timestamp() * 1000)}",
+                                    "trigger": pat_trigger,
+                                    "pattern": pat_solution,
+                                    "tags": pat_tags,
+                                    "problem_ids": [pid],
+                                    "created_at": today_str,
+                                },
+                            )
+                            coach_cli.save_pattern_book(cfg.data_dir, patterns)
+
+                        bundle = refresh_bundle_and_standalone(cfg, state)
 
                     self._send_json(
                         {
                             "ok": True,
                             "review_queue": rq,
                             "weakness_logs": state.get("weakness_logs", []),
+                            "pattern_book": patterns,
+                            "bug_dna": bundle.get("bug_dna"),
                         }
                     )
                 except Exception as exc:
@@ -666,6 +756,31 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                     SYNC_LOCK.release()
                 return
 
+            if path == "/api/daily":
+                try:
+                    qs = parse_qs(parsed.query)
+                    mode = (qs.get("mode") or ["standard"])[0].strip()
+                    with STATE_LOCK:
+                        catalog, stats, submissions, _contests = coach_cli.load_cached_full_state(cfg.user, cfg.cache_dir)
+                        state = coach_cli.load_or_init_dashboard_state(cfg.data_dir, cfg.user, catalog, stats)
+                        rq = coach_cli.load_review_queue(cfg.data_dir)
+                        dp = coach_cli.generate_daily_plan(
+                            cfg.data_dir, catalog, submissions, stats, state, rq, mode=mode, force_regenerate=False
+                        )
+                    self._send_json(dp)
+                except Exception as exc:
+                    self._send_json({"error": str(exc)}, HTTPStatus.INTERNAL_SERVER_ERROR)
+                return
+
+            if path == "/api/patterns":
+                try:
+                    with STATE_LOCK:
+                        patterns = coach_cli.load_pattern_book(cfg.data_dir)
+                    self._send_json({"pattern_book": patterns})
+                except Exception as exc:
+                    self._send_json({"error": str(exc)}, HTTPStatus.INTERNAL_SERVER_ERROR)
+                return
+
             if path == "/api/vcon/history":
                 try:
                     body = self._read_json_body()
@@ -693,6 +808,181 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                         analytics = coach_cli.compute_vcon_analytics(history)
                         refresh_bundle_and_standalone(cfg, None)
                     self._send_json({"ok": True, "entry": entry, "history": history, "analytics": analytics})
+                except Exception as exc:
+                    self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+                return
+
+            if path == "/api/daily/generate":
+                try:
+                    body = self._read_json_body()
+                    mode = str(body.get("mode") or "standard")
+                    regenerate = bool(body.get("regenerate", False))
+                    with STATE_LOCK:
+                        catalog, stats, submissions, _contests = coach_cli.load_cached_full_state(cfg.user, cfg.cache_dir)
+                        state = coach_cli.load_or_init_dashboard_state(cfg.data_dir, cfg.user, catalog, stats)
+                        rq = coach_cli.load_review_queue(cfg.data_dir)
+                        dp = coach_cli.generate_daily_plan(
+                            cfg.data_dir,
+                            catalog,
+                            submissions,
+                            stats,
+                            state,
+                            rq,
+                            mode=mode,
+                            force_regenerate=regenerate,
+                        )
+                        refresh_bundle_and_standalone(cfg, None)
+                    self._send_json({"ok": True, "daily_plan": dp})
+                except Exception as exc:
+                    self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+                return
+
+            if path == "/api/daily/reroll":
+                try:
+                    body = self._read_json_body()
+                    slot_id = str(body.get("slot_id") or "").strip()
+                    if not slot_id:
+                        self._send_json({"error": "`slot_id` は必須です。"}, HTTPStatus.BAD_REQUEST)
+                        return
+                    with STATE_LOCK:
+                        catalog, stats, submissions, _contests = coach_cli.load_cached_full_state(cfg.user, cfg.cache_dir)
+                        state = coach_cli.load_or_init_dashboard_state(cfg.data_dir, cfg.user, catalog, stats)
+                        rq = coach_cli.load_review_queue(cfg.data_dir)
+                        dp = coach_cli.reroll_daily_slot(
+                            cfg.data_dir, catalog, submissions, stats, state, rq, slot_id=slot_id
+                        )
+                        refresh_bundle_and_standalone(cfg, None)
+                    self._send_json({"ok": True, "daily_plan": dp})
+                except Exception as exc:
+                    self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+                return
+
+            if path == "/api/daily/complete":
+                try:
+                    body = self._read_json_body()
+                    slot_id = str(body.get("slot_id") or "").strip()
+                    done = body.get("done")
+                    sr_rating = body.get("sr_rating")
+                    if not slot_id:
+                        self._send_json({"error": "`slot_id` は必須です。"}, HTTPStatus.BAD_REQUEST)
+                        return
+                    with STATE_LOCK:
+                        dp = coach_cli.update_daily_item_status(
+                            cfg.data_dir,
+                            slot_id=slot_id,
+                            done=bool(done) if done is not None else None,
+                            sr_rating=str(sr_rating) if sr_rating else None,
+                        )
+                        refresh_bundle_and_standalone(cfg, None)
+                    self._send_json({"ok": True, "daily_plan": dp})
+                except Exception as exc:
+                    self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+                return
+
+            if path == "/api/patterns":
+                try:
+                    body = self._read_json_body()
+                    trigger = str(body.get("trigger") or "").strip()
+                    pattern = str(body.get("pattern") or "").strip()
+                    if not trigger or not pattern:
+                        self._send_json({"error": "`trigger` と `pattern` は必須です。"}, HTTPStatus.BAD_REQUEST)
+                        return
+                    raw_tags = body.get("tags") or []
+                    if isinstance(raw_tags, str):
+                        tags = [t.strip() for t in re.split(r"[,、\s]+", raw_tags) if t.strip()]
+                    else:
+                        tags = [str(t).strip() for t in raw_tags if str(t).strip()]
+                    raw_pids = body.get("problem_ids") or []
+                    if isinstance(raw_pids, str):
+                        pids = [p.strip().lower() for p in re.split(r"[,、\s]+", raw_pids) if p.strip()]
+                    else:
+                        pids = [str(p).strip().lower() for p in raw_pids if str(p).strip()]
+                    entry = {
+                        "id": f"pat-{int(datetime.now().timestamp() * 1000)}",
+                        "trigger": trigger,
+                        "pattern": pattern,
+                        "tags": tags or ["典型"],
+                        "problem_ids": pids,
+                        "created_at": datetime.now(coach_cli.JST).date().isoformat(),
+                    }
+                    with STATE_LOCK:
+                        patterns = coach_cli.load_pattern_book(cfg.data_dir)
+                        patterns.insert(0, entry)
+                        coach_cli.save_pattern_book(cfg.data_dir, patterns)
+                        refresh_bundle_and_standalone(cfg, None)
+                    self._send_json({"ok": True, "entry": entry, "pattern_book": patterns})
+                except Exception as exc:
+                    self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+                return
+
+            if path == "/api/patterns/delete":
+                try:
+                    body = self._read_json_body()
+                    target_id = str(body.get("id") or "").strip()
+                    with STATE_LOCK:
+                        patterns = [
+                            p for p in coach_cli.load_pattern_book(cfg.data_dir) if p.get("id") != target_id
+                        ]
+                        coach_cli.save_pattern_book(cfg.data_dir, patterns)
+                        refresh_bundle_and_standalone(cfg, None)
+                    self._send_json({"ok": True, "pattern_book": patterns})
+                except Exception as exc:
+                    self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+                return
+
+            if path == "/api/flash_drill/record":
+                try:
+                    body = self._read_json_body()
+                    pid = str(body.get("problem_id") or "").strip().lower()
+                    outcome = str(body.get("outcome") or "").strip()
+                    memo = str(body.get("memo") or "").strip()
+                    add_to_queue = bool(body.get("add_to_queue", outcome == "invisible"))
+                    if not pid:
+                        self._send_json({"error": "`problem_id` は必須です。"}, HTTPStatus.BAD_REQUEST)
+                        return
+                    today_iso = datetime.now(coach_cli.JST).date().isoformat()
+                    with STATE_LOCK:
+                        catalog, stats = coach_cli.load_cached_state(cfg.user, cfg.cache_dir)
+                        store = coach_cli.load_daily_plan_store(cfg.data_dir)
+                        log_entry = {
+                            "date": today_iso,
+                            "problem_id": pid,
+                            "outcome": outcome,
+                            "memo": memo,
+                        }
+                        store.setdefault("flash_drill_logs", []).insert(0, log_entry)
+                        store["flash_drill_logs"] = store["flash_drill_logs"][:60]
+                        coach_cli.save_daily_plan_store(cfg.data_dir, store)
+
+                        state = coach_cli.load_or_init_dashboard_state(cfg.data_dir, cfg.user, catalog, stats)
+                        added_task = False
+                        if add_to_queue:
+                            tasks = state.setdefault("weekly_tasks", [])
+                            if not any(t.get("problem_id") == pid for t in tasks):
+                                p = catalog.get(pid)
+                                diff_str = f" (Diff {p['difficulty']} {p['color']})" if p and p.get("difficulty") is not None else ""
+                                tasks.insert(
+                                    0,
+                                    {
+                                        "id": f"task-drill-{int(datetime.now().timestamp() * 1000)}",
+                                        "group": "3分考察ドリル（要実装）",
+                                        "problem_id": pid,
+                                        "text": f"{pid} {p['title']}{diff_str}" if p else pid,
+                                        "note": f"3分ドリルで見えず: {memo[:80]}" if memo else "3分考察ドリルから自動追加",
+                                        "url": p["url"] if p else coach_cli.problem_url(pid.split("_")[0], pid),
+                                        "done": False,
+                                    },
+                                )
+                                added_task = True
+                        refresh_bundle_and_standalone(cfg, state if added_task else None)
+                    self._send_json(
+                        {
+                            "ok": True,
+                            "added_task": added_task,
+                            "weekly_tasks": state.get("weekly_tasks", []),
+                            "flash_drill_logs": store.get("flash_drill_logs", [])[:30],
+                        }
+                    )
                 except Exception as exc:
                     self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
                 return

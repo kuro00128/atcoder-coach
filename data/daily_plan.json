@@ -1,0 +1,105 @@
+{
+  "plans": {
+    "2026-12-09": {
+      "date": "2026-12-09",
+      "weekday": 2,
+      "weekday_ja": "水",
+      "theme_title": "D〜F 実戦スピード強化デー",
+      "theme_desc": "大崩れ防止のため D 15分・E 20分・F 35分 の本番ペース感覚を養う",
+      "mode": "standard",
+      "mode_label": "標準 (2h)",
+      "total_target_min": 80,
+      "generated_at_jst": "2026-12-09 17:32 JST",
+      "items": [
+        {
+          "slot_id": "dm-0",
+          "kind": "reac",
+          "role": "有益な既AC復習（SR対象）",
+          "problem_id": "abc487_e",
+          "title": "E. D//v//sible",
+          "difficulty": 1527,
+          "color": "水",
+          "band": "ABC-E/F",
+          "url": "https://atcoder.jp/contests/abc487/tasks/abc487_e",
+          "reason": "弱点カルテ記載 / レビュー対象(苦戦AC) / 初回ACまで2WA",
+          "target_min": 20,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "reac"
+          }
+        },
+        {
+          "slot_id": "dm-1",
+          "kind": "reac",
+          "role": "有益な既AC復習（SR対象）",
+          "problem_id": "abc230_d",
+          "title": "D. Destroyer Takahashi",
+          "difficulty": 963,
+          "color": "緑",
+          "band": "ABC-C/D",
+          "url": "https://atcoder.jp/contests/abc230/tasks/abc230_d",
+          "reason": "初回ACまで4WA / 初回AC所要40分 / 最終ACから352日経過",
+          "target_min": 20,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "reac"
+          }
+        },
+        {
+          "slot_id": "dm-2",
+          "kind": "unsolved",
+          "role": "D問題スピード演習（目安15m）",
+          "problem_id": "abc478_e",
+          "title": "E. lt and le",
+          "difficulty": 1376,
+          "color": "水",
+          "band": "ABC-E/F",
+          "url": "https://atcoder.jp/contests/abc478/tasks/abc478_e",
+          "reason": "Attempted未回収の優先消化（D問題スピード演習（目安15m））",
+          "target_min": 15,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "unsolved",
+            "role": "D問題スピード演習（目安15m）",
+            "min_diff": 1150,
+            "max_diff": 1450,
+            "series": "abc",
+            "target_min": 15
+          }
+        },
+        {
+          "slot_id": "dm-3",
+          "kind": "unsolved",
+          "role": "E問題実戦演習（目安20m）",
+          "problem_id": "arc087_b",
+          "title": "D. FT Robot",
+          "difficulty": 1508,
+          "color": "水",
+          "band": "ABC-C/D",
+          "url": "https://atcoder.jp/contests/abc082/tasks/arc087_b",
+          "reason": "今日のテーマ『E問題実戦演習（目安20m）』（Diff 1508 水）",
+          "target_min": 25,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "unsolved",
+            "role": "E問題実戦演習（目安20m）",
+            "min_diff": 1450,
+            "max_diff": 1750,
+            "series": "abc",
+            "target_min": 25
+          }
+        }
+      ]
+    }
+  },
+  "sr_schedule": {},
+  "flash_drill_logs": []
+}

@@ -503,6 +503,74 @@
   }
   .rate-editor-bar.open { display: flex; }
 
+  /* Today's Mission, Bug DNA, Time-Loss, Pattern Book, Modals */
+  .mission-card-wrap {
+    border: 1px solid rgba(6, 182, 212, 0.45);
+    background: linear-gradient(180deg, rgba(6, 182, 212, 0.08), rgba(21, 30, 47, 0.96));
+    margin-bottom: 16px;
+  }
+  .mission-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  @media (max-width: 820px) { .mission-grid { grid-template-columns: 1fr; } }
+  .mission-item {
+    background: rgba(11, 16, 27, 0.55); border: 1px solid var(--border);
+    border-radius: 12px; padding: 13px 14px; display: flex; flex-direction: column; gap: 8px;
+  }
+  .mission-item.done { border-color: rgba(34, 197, 94, 0.45); opacity: 0.85; }
+  .mission-reason {
+    font-size: 12px; color: #bae6fd; background: rgba(6, 182, 212, 0.09);
+    border-left: 3px solid var(--accent); padding: 5px 9px; border-radius: 0 6px 6px 0;
+  }
+  .badge-reac { background: rgba(168, 85, 247, 0.18); color: #e9d5ff; border: 1px solid rgba(168, 85, 247, 0.45); }
+  .badge-new { background: rgba(6, 182, 212, 0.16); color: #67e8f9; border: 1px solid rgba(6, 182, 212, 0.42); }
+  .sr-btn-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+  .sr-btn-easy { border-color: rgba(34,197,94,0.45); color: #86efac; }
+  .sr-btn-mid { border-color: rgba(234,179,8,0.45); color: #fde047; }
+  .sr-btn-hard { border-color: rgba(239,68,68,0.45); color: #fca5a5; }
+  .sr-btn-active { background: rgba(34,197,94,0.22) !important; font-weight: 800; }
+
+  .dna-row { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
+  .dna-top { display: flex; justify-content: space-between; font-size: 12.5px; gap: 8px; }
+  .dna-tip { font-size: 11.5px; color: var(--muted); }
+  .subtab-bar { display: flex; gap: 8px; flex-wrap: wrap; margin: 16px 0 14px; }
+  .subtab-btn {
+    padding: 8px 14px; border-radius: 10px; font-size: 13px; font-weight: 700; cursor: pointer;
+    border: 1px solid var(--border); background: var(--card); color: var(--muted);
+  }
+  .subtab-btn.active {
+    background: rgba(6, 182, 212, 0.18); border-color: var(--accent); color: #67e8f9;
+  }
+  .subtab-panel { display: none; }
+  .subtab-panel.active { display: block; }
+  .pat-trigger {
+    font-size: 13.5px; font-weight: 700; color: #fde047; margin-bottom: 5px;
+  }
+  .pat-solution {
+    font-size: 13px; color: var(--text); background: rgba(6, 182, 212, 0.06);
+    border-left: 3px solid var(--accent); padding: 7px 10px; border-radius: 0 8px 8px 0;
+  }
+  .tl-mini-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+  @media (max-width: 640px) { .tl-mini-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .tl-mini { background: rgba(255,255,255,0.03); border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; }
+  .tl-mini-label { font-size: 11px; color: var(--muted); }
+  .tl-mini-val { font-size: 16px; font-weight: 800; }
+
+  .drill-clock {
+    font-size: 44px; font-weight: 800; text-align: center; letter-spacing: 0.04em;
+    color: #67e8f9; font-variant-numeric: tabular-nums; margin: 6px 0;
+  }
+  .drill-clock.warn { color: #fde047; }
+  .drill-clock.done { color: #fca5a5; }
+  .pre-box {
+    background: rgba(255,255,255,0.03); border: 1px solid var(--border);
+    border-radius: 12px; padding: 13px 14px; margin-bottom: 12px;
+  }
+  .pre-timeline { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+  @media (max-width: 480px) { .pre-timeline { grid-template-columns: 1fr; } }
+  .pre-tl-step {
+    background: rgba(6, 182, 212, 0.08); border: 1px solid rgba(6, 182, 212, 0.3);
+    border-radius: 9px; padding: 8px 10px; text-align: center;
+  }
+
   /* Read-only static mode (GitHub Pages / standalone HTML) */
   body.readonly-mode .server-only { display: none !important; }
   body.readonly-mode .grid-weakness { grid-template-columns: 1fr; }
@@ -518,20 +586,27 @@
     .sync-meta { width: 100%; font-size: 11px; }
 
     .tabs-wrap {
-      padding: 6px 10px 8px; gap: 6px;
-      flex-wrap: wrap; overflow-x: visible;
+      padding: 6px 10px 8px; gap: 5px;
+      display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
+      overflow-x: visible;
     }
     .tab-btn {
-      padding: 7px 10px; min-height: 36px;
-      font-size: 12px; flex-shrink: 0;
-      border: 1px solid var(--border); border-radius: 999px;
-      background: rgba(255,255,255,0.03);
+      padding: 6px 4px; min-height: 36px;
+      font-size: 11.5px; justify-content: center; text-align: center;
+      border: 1px solid var(--border); border-radius: 9px;
+      background: rgba(255,255,255,0.03); gap: 4px;
+      grid-column: span 2;
     }
+    .tab-btn:nth-child(4), .tab-btn:nth-child(5) { grid-column: span 3; }
     .tab-btn.active {
       background: rgba(6, 182, 212, 0.18);
       border-color: var(--accent);
       border-bottom-color: var(--accent);
     }
+    .tab-count { font-size: 10px; padding: 0 5px; }
+    .modal-backdrop { padding: 8px; }
+    .modal-dialog { padding: 14px 13px; max-height: 94vh; border-radius: 13px; }
+    .drill-clock { font-size: 34px; }
 
     .container { padding: 12px 10px 56px; }
     .card { padding: 13px 12px; border-radius: 12px; }
@@ -587,6 +662,9 @@
     </div>
     <div class="header-actions">
       <span class="sync-meta" id="hdr-synced">最終同期: -</span>
+      <button class="btn btn-warn" id="btn-precontest" type="button" title="本番15分前チェックカード（バグDNA・5分脳慣らし・目標タイムライン）">
+        <span>🚀 本番前モード</span>
+      </button>
       <button class="btn btn-primary server-only" id="btn-sync" type="button">
         <span id="sync-icon">↻</span>
         <span>最新データを同期 (Sync)</span>
@@ -598,11 +676,11 @@
     </div>
   </div>
   <nav class="tabs-wrap" role="tablist">
-    <button class="tab-btn active" data-tab="overview" role="tab">概要・ロードマップ</button>
-    <button class="tab-btn" data-tab="unsolved" role="tab">未AC穴埋め・演習リスト <span class="tab-count" id="cnt-unsolved">0</span></button>
-    <button class="tab-btn" data-tab="weakness" role="tab">弱点カルテ・敗因ログ <span class="tab-count" id="cnt-weakness">0</span></button>
-    <button class="tab-btn" data-tab="similar" role="tab">類題ファインダー</button>
-    <button class="tab-btn" data-tab="vcon" role="tab">Virtual Contest（バチャ） <span class="tab-count" id="cnt-vcon">0</span></button>
+    <button class="tab-btn active" data-tab="overview" role="tab">概要・今日</button>
+    <button class="tab-btn" data-tab="unsolved" role="tab">未AC演習 <span class="tab-count" id="cnt-unsolved">0</span></button>
+    <button class="tab-btn" data-tab="weakness" role="tab">弱点・図鑑 <span class="tab-count" id="cnt-weakness">0</span></button>
+    <button class="tab-btn" data-tab="similar" role="tab">類題検索</button>
+    <button class="tab-btn" data-tab="vcon" role="tab">バチャ模擬戦 <span class="tab-count" id="cnt-vcon">0</span></button>
   </nav>
 </header>
 
@@ -618,6 +696,27 @@
       <button class="btn btn-sm btn-primary" type="submit">保存してゲージ更新</button>
       <button class="btn btn-sm btn-ghost" type="button" id="btn-cancel-rate">閉じる</button>
     </form>
+
+    <!-- TODAY'S MISSION -->
+    <div class="card mission-card-wrap" id="daily-mission-card">
+      <div class="card-header" style="margin-bottom:10px;">
+        <div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <h2 class="card-title" id="dm-title">🎯 Today's Mission</h2>
+            <span class="pill pill-cyan" id="dm-progress-pill">0 / 0 完了</span>
+          </div>
+          <div class="card-sub" id="dm-subtitle">曜日テーマ × 時間モードから有益な既AC復習(SR)と未AC演習を自動編成</div>
+        </div>
+        <div class="chip-row" id="dm-mode-controls">
+          <button class="chip" type="button" data-action="set-daily-mode" data-mode="light">ライト 1h</button>
+          <button class="chip active" type="button" data-action="set-daily-mode" data-mode="standard">標準 2h</button>
+          <button class="chip" type="button" data-action="set-daily-mode" data-mode="heavy">ガッツリ 3.5h</button>
+          <button class="btn btn-sm server-only" type="button" id="btn-dm-regen" title="今日のメニューを再編成">↻ 再編成</button>
+        </div>
+      </div>
+      <div class="mission-grid" id="dm-items"></div>
+    </div>
+
     <div class="grid grid-2" id="goal-gauges"></div>
     <div class="grid grid-4 section-gap" id="kpi-strip"></div>
 
@@ -695,6 +794,7 @@
           <h2 class="card-title">未AC穴埋め・演習リスト</h2>
           <div class="card-sub" id="unsolved-subtitle">ローカルキャッシュから抽出</div>
         </div>
+        <button class="btn btn-primary" id="btn-open-drill" type="button" title="実装なし・3分で方針だけ立てるフラッシュ考察ドリル（スマホ対応）">⚡ 3分考察ドリル</button>
       </div>
 
       <div class="filter-bar">
@@ -759,81 +859,164 @@
 
   <!-- TAB 3: WEAKNESS LOG -->
   <section class="tab-panel" id="tab-weakness">
-    <!-- Auto-detected Review Queue & AI Feedback -->
-    <div class="card" style="margin-bottom:16px;">
-      <div class="card-header">
-        <div>
-          <h2 class="card-title">自動検知レビューキュー &amp; AIフィードバック（`data/review_queue.json`）</h2>
-          <div class="card-sub">直近14日の提出＋過去30日の本番ABC参加記録から「本番取りこぼし（0提出D〜F含む）」「苦戦AC」「未AC」「高難度AC」を自動検知します</div>
+    <!-- Top 2-Column Analytics: Bug DNA + Live Contest Time-Loss Anatomy -->
+    <div class="grid grid-2">
+      <div class="card">
+        <div class="card-header" style="margin-bottom:10px;">
+          <div>
+            <h2 class="card-title">🧬 自分のバグDNA Top 5</h2>
+            <div class="card-sub">レビューキュー・弱点カルテ・直近提出傾向から自動集計</div>
+          </div>
+          <span class="pill pill-cyan" id="dna-total-pill">0 件</span>
         </div>
-        <div class="chip-row">
-          <button class="btn btn-sm btn-primary server-only" type="button" data-action="open-review-modal">🔍 新規コードレビュー</button>
-          <button class="btn btn-sm" type="button" data-action="copy-auto-review">📋 /auto-review をコピー</button>
-        </div>
+        <div id="bug-dna-panel"></div>
       </div>
-      <div class="chip-row" id="rq-status-chips" style="margin-bottom:10px;"></div>
-      <div class="chip-row" id="rq-cat-chips" style="margin-bottom:14px;"></div>
-      <div class="wl-grid" id="rq-cards"></div>
+
+      <div class="card">
+        <div class="card-header" style="margin-bottom:10px;">
+          <div>
+            <h2 class="card-title">⏱ 本番Time-Loss解剖（直近ABC 10回）</h2>
+            <div class="card-sub">考察＋実装時間 vs WAデバッグ時間・本番未提出D/Eの可視化</div>
+          </div>
+        </div>
+        <div id="timeloss-panel"></div>
+      </div>
     </div>
 
-    <div class="grid grid-weakness">
+    <!-- Tab 3 Sub-Navigation (Review Queue / Weakness Log / Pattern Book) -->
+    <div class="subtab-bar" role="tablist">
+      <button class="subtab-btn active" type="button" data-action="switch-tab3-sub" data-sub="review">🔍 レビューキュー <span class="tab-count" id="subcnt-rq">0</span></button>
+      <button class="subtab-btn" type="button" data-action="switch-tab3-sub" data-sub="weakness">📋 弱点カルテ <span class="tab-count" id="subcnt-wl">0</span></button>
+      <button class="subtab-btn" type="button" data-action="switch-tab3-sub" data-sub="patterns">📖 逆引き典型図鑑 <span class="tab-count" id="subcnt-pat">0</span></button>
+    </div>
+
+    <!-- Sub 1: Auto-detected Review Queue & AI Feedback -->
+    <div class="subtab-panel active" id="tab3-sub-review">
       <div class="card">
         <div class="card-header">
           <div>
-            <h2 class="card-title">弱点カルテ・敗因ログ</h2>
-            <div class="card-sub">`data/weakness_log.md` および `data/dashboard_state.json` と連動</div>
+            <h2 class="card-title">自動検知レビューキュー &amp; AIフィードバック（`data/review_queue.json`）</h2>
+            <div class="card-sub">直近14日の提出＋過去30日の本番ABC参加記録から「本番取りこぼし（0提出D〜F含む）」「苦戦AC」「未AC」「高難度AC」を自動検知します</div>
+          </div>
+          <div class="chip-row">
+            <button class="btn btn-sm btn-primary server-only" type="button" data-action="open-review-modal">🔍 新規コードレビュー</button>
+            <button class="btn btn-sm" type="button" data-action="copy-auto-review">📋 /auto-review をコピー</button>
           </div>
         </div>
-        <div class="chip-row" id="wl-filter-chips" style="margin-bottom:14px;"></div>
-        <div class="wl-grid" id="wl-cards"></div>
+        <div class="chip-row" id="rq-status-chips" style="margin-bottom:10px;"></div>
+        <div class="chip-row" id="rq-cat-chips" style="margin-bottom:14px;"></div>
+        <div class="wl-grid" id="rq-cards"></div>
       </div>
+    </div>
 
-      <div class="card server-only" id="wl-form-card" style="position:sticky; top:112px;">
-        <div class="card-header">
-          <div>
-            <h2 class="card-title">新しい敗因メモを追加</h2>
-            <div class="card-sub">保存すると JSON と `weakness_log.md` に反映されます</div>
-          </div>
-        </div>
-        <form id="wl-form">
-          <div class="field">
-            <label for="wl-pid">問題ID（例: abc487_d）</label>
-            <input class="input mono" id="wl-pid" required placeholder="abc487_d" />
-            <div class="card-sub" id="wl-pid-preview">問題IDを入力するとタイトル・Diffを自動補完します</div>
-          </div>
-
-          <div class="field">
-            <label>詰まった原因タグ（複数選択可）</label>
-            <div class="chip-row" id="wl-tag-selector">
-              <button type="button" class="chip" data-tag="考察漏れ">考察漏れ</button>
-              <button type="button" class="chip" data-tag="実装バグ">実装バグ</button>
-              <button type="button" class="chip" data-tag="コーナーケース">コーナーケース</button>
-              <button type="button" class="chip" data-tag="時間配分">時間配分</button>
+    <!-- Sub 2: Weakness Log -->
+    <div class="subtab-panel" id="tab3-sub-weakness">
+      <div class="grid grid-weakness">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">弱点カルテ・敗因ログ</h2>
+              <div class="card-sub">`data/weakness_log.md` および `data/dashboard_state.json` と連動</div>
             </div>
           </div>
+          <div class="chip-row" id="wl-filter-chips" style="margin-bottom:14px;"></div>
+          <div class="wl-grid" id="wl-cards"></div>
+        </div>
 
-          <div class="field">
-            <label for="wl-status">ステータス</label>
-            <select class="select" id="wl-status">
-              <option value="未回収">未回収</option>
-              <option value="Attempted">Attempted</option>
-              <option value="復習中">復習中</option>
-              <option value="AC済">AC済</option>
-            </select>
+        <div class="card server-only" id="wl-form-card" style="position:sticky; top:112px;">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">新しい敗因メモを追加</h2>
+              <div class="card-sub">保存すると JSON と `weakness_log.md` に反映されます</div>
+            </div>
           </div>
+          <form id="wl-form">
+            <div class="field">
+              <label for="wl-pid">問題ID（例: abc487_d）</label>
+              <input class="input mono" id="wl-pid" required placeholder="abc487_d" />
+              <div class="card-sub" id="wl-pid-preview">問題IDを入力するとタイトル・Diffを自動補完します</div>
+            </div>
 
-          <div class="field">
-            <label for="wl-memo">詰まった原因・メモ本文</label>
-            <textarea class="textarea" id="wl-memo" required placeholder="例: 二分探索の境界で25分溶かした。bsearchのok/ng初期値で答え0のケースが抜けていた。"></textarea>
+            <div class="field">
+              <label>詰まった原因タグ（複数選択可）</label>
+              <div class="chip-row" id="wl-tag-selector">
+                <button type="button" class="chip" data-tag="考察漏れ">考察漏れ</button>
+                <button type="button" class="chip" data-tag="実装バグ">実装バグ</button>
+                <button type="button" class="chip" data-tag="コーナーケース">コーナーケース</button>
+                <button type="button" class="chip" data-tag="時間配分">時間配分</button>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="wl-status">ステータス</label>
+              <select class="select" id="wl-status">
+                <option value="未回収">未回収</option>
+                <option value="Attempted">Attempted</option>
+                <option value="復習中">復習中</option>
+                <option value="AC済">AC済</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="wl-memo">詰まった原因・メモ本文</label>
+              <textarea class="textarea" id="wl-memo" required placeholder="例: 二分探索の境界で25分溶かした。bsearchのok/ng初期値で答え0のケースが抜けていた。"></textarea>
+            </div>
+
+            <div class="field">
+              <label for="wl-prev">再発防止策（任意）</label>
+              <input class="input" id="wl-prev" placeholder="例: 提出前に N=1 / 答え0 / オーバーフローを3点チェックする" />
+            </div>
+
+            <button class="btn btn-primary" type="submit" style="width:100%;">カルテに保存する</button>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sub 3: Pattern Book (逆引き典型図鑑) -->
+    <div class="subtab-panel" id="tab3-sub-patterns">
+      <div class="grid grid-weakness">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">📖 逆引き典型図鑑（`data/pattern_book.json`）</h2>
+              <div class="card-sub">「問題文の制約・構造キーワード（Trigger）」→「使う解法・言い換え（Pattern）」を即検索</div>
+            </div>
           </div>
-
-          <div class="field">
-            <label for="wl-prev">再発防止策（任意）</label>
-            <input class="input" id="wl-prev" placeholder="例: 提出前に N=1 / 答え0 / オーバーフローを3点チェックする" />
+          <div class="chip-row" style="margin-bottom:12px;">
+            <input class="input" id="pat-search" style="flex:1;min-width:200px;" placeholder="キーワード検索（例: 中央値, 木, XOR, 逆順, 二分探索, abc127）" />
           </div>
+          <div class="chip-row" id="pat-tag-chips" style="margin-bottom:14px;"></div>
+          <div class="wl-grid" id="pat-cards"></div>
+        </div>
 
-          <button class="btn btn-primary" type="submit" style="width:100%;">カルテに保存する</button>
-        </form>
+        <div class="card server-only" style="position:sticky; top:112px;">
+          <div class="card-header">
+            <div>
+              <h2 class="card-title">典型パターンを追加</h2>
+              <div class="card-sub">1行で自分専用の逆引き辞書を育てる</div>
+            </div>
+          </div>
+          <form id="pat-form">
+            <div class="field">
+              <label for="pat-trigger">Trigger（制約・構造・言い換えの引き金）</label>
+              <input class="input" id="pat-trigger" required placeholder="例: 辺の削除クエリ / 最小値の最大化" />
+            </div>
+            <div class="field">
+              <label for="pat-solution">Pattern（解法・使うデータ構造）</label>
+              <textarea class="textarea" id="pat-solution" required placeholder="例: 操作を逆順に見てDSUで辺追加に変換する"></textarea>
+            </div>
+            <div class="field">
+              <label for="pat-tags">タグ（カンマ区切り）</label>
+              <input class="input" id="pat-tags" placeholder="例: グラフ, 逆順操作, UnionFind" />
+            </div>
+            <div class="field">
+              <label for="pat-pids">関連問題ID（カンマ区切り・任意）</label>
+              <input class="input mono" id="pat-pids" placeholder="例: abc487_d, abc202_e" />
+            </div>
+            <button class="btn btn-primary" type="submit" style="width:100%;">典型図鑑に登録する</button>
+          </form>
+        </div>
       </div>
     </div>
   </section>
@@ -1119,6 +1302,14 @@
         <input class="input" id="rm-lesson" placeholder="例: 提出前に N=1・同値・オーバーフローの3点を必ず点検する" />
       </div>
 
+      <div class="pre-box" style="margin-bottom:12px;">
+        <div class="card-sub" style="margin-bottom:6px;font-weight:700;color:#fde047;">📖 逆引き典型図鑑にも同時登録（任意・両方入力時に保存）</div>
+        <div class="grid grid-2" style="gap:8px;">
+          <input class="input" id="rm-pat-trigger" placeholder="Trigger（例: 木の部分木×深さクエリ）" />
+          <input class="input" id="rm-pat-solution" placeholder="Pattern（例: オイラーツアー＋深さ配列二分探索）" />
+        </div>
+      </div>
+
       <div id="rm-similar-box" style="margin-bottom:12px;"></div>
 
       <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
@@ -1131,6 +1322,102 @@
   </div>
 </div>
 
+<!-- 3-Minute Flash Thinking Drill Modal (Mobile & GitHub Pages Compatible) -->
+<div class="modal-backdrop" id="drill-modal">
+  <div class="modal-dialog" role="dialog" aria-modal="true" style="max-width:640px;">
+    <div class="modal-head">
+      <div>
+        <h2 class="card-title">⚡ 3分考察フラッシュドリル（実装なし）</h2>
+        <div class="card-sub">通勤中・スキマ時間に方針だけ素早く言語化。「全く見えず」は自動で実装キューに追加されます</div>
+      </div>
+      <button class="btn btn-sm btn-ghost" type="button" id="btn-close-drill">✕ 閉じる</button>
+    </div>
+
+    <div class="chip-row" style="margin-bottom:12px;">
+      <select class="select" id="drill-pool-mode" style="flex:1;min-width:170px;">
+        <option value="blue-high-yellow" selected>青上位〜黄入門 (1750–2150)</option>
+        <option value="blue">青Diff全体 (1600–1999)</option>
+        <option value="current-filter">現在のTab2フィルタ結果から出題</option>
+      </select>
+      <button class="chip active" type="button" data-action="set-drill-dur" data-sec="180">3分</button>
+      <button class="chip" type="button" data-action="set-drill-dur" data-sec="300">5分</button>
+      <button class="btn btn-sm" type="button" id="btn-drill-next">↻ 次の問題</button>
+    </div>
+
+    <div class="pre-box" id="drill-problem-box"></div>
+
+    <div class="drill-clock mono" id="drill-clock">03:00</div>
+    <div class="chip-row" style="justify-content:center;margin-bottom:12px;">
+      <button class="btn btn-primary" type="button" id="btn-drill-start">▶ 開始</button>
+      <button class="btn" type="button" id="btn-drill-pause">⏸ 一時停止</button>
+      <button class="btn btn-ghost" type="button" id="btn-drill-reset">↺ リセット</button>
+    </div>
+
+    <div class="field">
+      <label for="drill-memo">方針メモ（思いついた着眼点・データ構造・言い換え）</label>
+      <textarea class="textarea" id="drill-memo" placeholder="例: 答えを決め打つ二分探索？それとも後ろから見る貪欲？状態数を減らせるか…"></textarea>
+    </div>
+
+    <div class="chip-row" style="justify-content:space-between;gap:8px;">
+      <button class="btn btn-ac-on" style="flex:1;" type="button" data-action="record-drill" data-outcome="matched">✓ 方針一致</button>
+      <button class="btn btn-warn" style="flex:1;" type="button" data-action="record-drill" data-outcome="close">△ 惜しい</button>
+      <button class="btn" style="flex:1;border-color:rgba(239,68,68,0.5);color:#fca5a5;" type="button" data-action="record-drill" data-outcome="invisible">✕ 全く見えず（実装キューへ）</button>
+    </div>
+
+    <div class="card-sub" id="drill-stats-foot" style="margin-top:12px;"></div>
+  </div>
+</div>
+
+<!-- Pre-Contest 15-Minute Check Card Modal (Mobile & GitHub Pages Compatible) -->
+<div class="modal-backdrop" id="precontest-modal">
+  <div class="modal-dialog" role="dialog" aria-modal="true" style="max-width:680px;">
+    <div class="modal-head">
+      <div>
+        <h2 class="card-title">🚀 本番15分前チェックカード（Pre-Contest モード）</h2>
+        <div class="card-sub">大崩れ（Perf 900〜1200台）を防ぎ、青パフォーマンスを安定発揮するための最終ルーティン</div>
+      </div>
+      <button class="btn btn-sm btn-ghost" type="button" id="btn-close-precontest">✕ 閉じる</button>
+    </div>
+
+    <div class="pre-box">
+      <div style="font-size:13.5px;font-weight:700;margin-bottom:8px;color:#fca5a5;">① 今日の警戒バグDNA Top 3（自分の弱点リマインダー）</div>
+      <div id="pre-dna-list"></div>
+    </div>
+
+    <div class="pre-box">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+        <div style="font-size:13.5px;font-weight:700;color:#67e8f9;">② 5分脳慣らし問題（茶〜緑の短実装で指と頭を起動）</div>
+        <button class="btn btn-sm" type="button" id="btn-pre-reroll">↻ 別の問題にする</button>
+      </div>
+      <div id="pre-warmup-box"></div>
+    </div>
+
+    <div class="pre-box" style="margin-bottom:0;">
+      <div style="font-size:13.5px;font-weight:700;color:#86efac;">③ ABC 本番タイムライン &amp; 撤退・見切りルール</div>
+      <div class="pre-timeline">
+        <div class="pre-tl-step">
+          <div class="card-sub">序盤（A〜D）</div>
+          <div style="font-size:17px;font-weight:800;color:#67e8f9;">25分以内</div>
+          <div class="card-sub">Dは15分で方針立たずならEを見る</div>
+        </div>
+        <div class="pre-tl-step">
+          <div class="card-sub">中盤（E問題）</div>
+          <div style="font-size:17px;font-weight:800;color:#93c5fd;">45分通過</div>
+          <div class="card-sub">Eは20分で詰まったらFへ切替</div>
+        </div>
+        <div class="pre-tl-step">
+          <div class="card-sub">終盤（F問題）</div>
+          <div style="font-size:17px;font-weight:800;color:#fde047;">85分目標</div>
+          <div class="card-sub">残り15分はWA回収・境界点検</div>
+        </div>
+      </div>
+      <div class="card-sub" style="margin-top:8px;">
+        <strong>提出前15秒チェック:</strong> ① `N=1 / 答え0 / 同値` ② `0LL / 1LL&lt;&lt;x / ipow` ③ `mod (998 vs 1e9+7)` ④ `size()-1 / bsearch境界`
+      </div>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -1138,6 +1425,7 @@ const EMBEDDED_DATA = /*__EMBEDDED_DASHBOARD_DATA__*/null;
 const LOCAL_STORAGE_STATE_KEY = "atcoder_coach_state_v1";
 const LOCAL_STORAGE_VCON_ACTIVE_KEY = "atcoder_coach_vcon_active_v1";
 const LOCAL_STORAGE_VCON_HIST_KEY = "atcoder_coach_vcon_history_v1";
+const LOCAL_STORAGE_DRILL_KEY = "atcoder_coach_flash_drill_v1";
 
 const DEFAULT_VCON_PRESETS = [
   {
@@ -1201,11 +1489,15 @@ const APP = {
   wlFilterTag: "ALL",
   rqStatusFilter: "pending",
   rqCatFilter: "ALL",
+  tab3Sub: "review",
+  patFilterTag: "ALL",
   selectedFormTags: new Set(["考察漏れ"]),
   simMode: "id",
   vconSelectedPreset: "df_75",
   vconActive: null,
   vconTimerInterval: null,
+  drill: { problem: null, durationSec: 180, remainingSec: 180, running: false, interval: null },
+  warmupProblem: null,
 };
 
 const DIFF_META = {
@@ -1376,6 +1668,7 @@ function renderHeader() {
 }
 
 function renderOverview() {
+  renderDailyMission();
   const prof = APP.data.state.profile;
   const sum = APP.data.summary;
 
@@ -1722,10 +2015,21 @@ function renderUnsolved() {
 
 /* TAB 3: WEAKNESS LOG */
 function renderWeakness() {
+  renderBugDna();
+  renderContestTimeLoss();
   renderReviewQueue();
+  renderPatternBook();
   const logs = APP.data.state.weakness_logs || [];
-  const rqPending = (APP.data.review_queue || []).filter(r => r.status === "pending").length;
+  const rqAll = APP.data.review_queue || [];
+  const rqPending = rqAll.filter(r => r.status === "pending").length;
+  const pats = APP.data.pattern_book || [];
   document.getElementById("cnt-weakness").textContent = logs.length + (rqPending > 0 ? `+${rqPending}` : "");
+  const scRq = document.getElementById("subcnt-rq");
+  const scWl = document.getElementById("subcnt-wl");
+  const scPat = document.getElementById("subcnt-pat");
+  if (scRq) scRq.textContent = rqPending > 0 ? `${rqPending}未/${rqAll.length}` : String(rqAll.length);
+  if (scWl) scWl.textContent = String(logs.length);
+  if (scPat) scPat.textContent = String(pats.length);
 
   const tagCounts = { ALL: logs.length, 考察漏れ: 0, 実装バグ: 0, コーナーケース: 0, 時間配分: 0, 未分析: 0 };
   logs.forEach(l => {
@@ -2452,6 +2756,15 @@ function bindDelegatedActions() {
     else if (act === "reroll-vcon-slot") rerollVconSlot(Number(el.dataset.idx));
     else if (act === "delete-vcon-history") deleteVconHistory(el.dataset.id);
     else if (act === "prefill-weakness") prefillWeakness(el.dataset.pid);
+    else if (act === "set-daily-mode") setDailyMode(el.dataset.mode);
+    else if (act === "reroll-daily-slot") rerollDailySlot(el.dataset.slot);
+    else if (act === "rate-daily-sr") rateDailySr(el.dataset.slot, el.dataset.rating);
+    else if (act === "toggle-daily-done") toggleDailyDone(el.dataset.slot, el.dataset.done === "1");
+    else if (act === "switch-tab3-sub") switchTab3Sub(el.dataset.sub);
+    else if (act === "set-pat-tag") { APP.patFilterTag = el.dataset.tag; renderPatternBook(); }
+    else if (act === "delete-pattern") deletePatternEntry(el.dataset.id);
+    else if (act === "set-drill-dur") setDrillDuration(Number(el.dataset.sec || 180));
+    else if (act === "record-drill") recordDrillOutcome(el.dataset.outcome);
   });
 
   document.addEventListener("change", e => {
@@ -2613,6 +2926,10 @@ window.openReviewModal = function(item = null) {
   document.getElementById("rm-why").value = fb.why_wa_tle || "";
   document.getElementById("rm-lib").value = fb.library_suggestion || "";
   document.getElementById("rm-lesson").value = fb.one_line_lesson || "";
+  const ptEl = document.getElementById("rm-pat-trigger");
+  const psEl = document.getElementById("rm-pat-solution");
+  if (ptEl) ptEl.value = "";
+  if (psEl) psEl.value = "";
   renderRmCommentsAndSimilar();
 
   document.getElementById("review-modal").classList.add("open");
@@ -2730,6 +3047,9 @@ async function submitInSiteReview(e) {
   };
   const alsoWl = document.getElementById("rm-also-wl").checked;
 
+  const patTrigger = (document.getElementById("rm-pat-trigger")?.value || "").trim();
+  const patSolution = (document.getElementById("rm-pat-solution")?.value || "").trim();
+
   try {
     const res = await apiPost("/api/review/complete", {
       queue_id: RM.queueId,
@@ -2737,11 +3057,15 @@ async function submitInSiteReview(e) {
       user_comments: RM.userComments,
       feedback,
       also_add_weakness_log: alsoWl,
+      pattern_trigger: patTrigger,
+      pattern_solution: patSolution,
     });
     const json = await res.json();
     if (!res.ok) throw new Error(json.error || "保存失敗");
     APP.data.review_queue = json.review_queue;
     APP.data.state.weakness_logs = json.weakness_logs;
+    if (json.pattern_book) APP.data.pattern_book = json.pattern_book;
+    if (json.bug_dna) APP.data.bug_dna = json.bug_dna;
     APP.rqStatusFilter = "reviewed";
     closeReviewModal();
     renderHeader();
@@ -2794,6 +3118,558 @@ function bindInSiteEvents() {
       updateRmTagUi();
     });
   });
+
+  // Daily Mission regen
+  const dmRegen = document.getElementById("btn-dm-regen");
+  if (dmRegen) {
+    dmRegen.addEventListener("click", () => {
+      const curMode = APP.data?.daily_plan?.today?.mode || "standard";
+      setDailyMode(curMode, true);
+    });
+  }
+
+  // Pattern Book search & form
+  const patSearch = document.getElementById("pat-search");
+  if (patSearch) patSearch.addEventListener("input", renderPatternBook);
+  const patForm = document.getElementById("pat-form");
+  if (patForm) {
+    patForm.addEventListener("submit", async e => {
+      e.preventDefault();
+      const trigger = document.getElementById("pat-trigger").value.trim();
+      const pattern = document.getElementById("pat-solution").value.trim();
+      const tags = document.getElementById("pat-tags").value.trim();
+      const pids = document.getElementById("pat-pids").value.trim();
+      if (!trigger || !pattern) return;
+      if (!APP.serverMode) return;
+      try {
+        const res = await apiPost("/api/patterns", { trigger, pattern, tags, problem_ids: pids });
+        const json = await res.json();
+        if (!res.ok) throw new Error(json.error || "登録失敗");
+        APP.data.pattern_book = json.pattern_book;
+        patForm.reset();
+        renderWeakness();
+        showToast("逆引き典型図鑑に登録しました！");
+      } catch (err) {
+        showToast("登録エラー: " + err.message);
+      }
+    });
+  }
+
+  // 3-Minute Flash Thinking Drill Modal
+  const openDrillBtn = document.getElementById("btn-open-drill");
+  if (openDrillBtn) openDrillBtn.addEventListener("click", openDrillModal);
+  const closeDrillBtn = document.getElementById("btn-close-drill");
+  if (closeDrillBtn) closeDrillBtn.addEventListener("click", closeDrillModal);
+  const drillBackdrop = document.getElementById("drill-modal");
+  if (drillBackdrop) drillBackdrop.addEventListener("click", e => { if (e.target.id === "drill-modal") closeDrillModal(); });
+  document.getElementById("btn-drill-next")?.addEventListener("click", () => pickDrillProblem());
+  document.getElementById("drill-pool-mode")?.addEventListener("change", () => pickDrillProblem());
+  document.getElementById("btn-drill-start")?.addEventListener("click", startDrillTimer);
+  document.getElementById("btn-drill-pause")?.addEventListener("click", pauseDrillTimer);
+  document.getElementById("btn-drill-reset")?.addEventListener("click", resetDrillTimer);
+
+  // Pre-Contest Mode Modal
+  const preBtn = document.getElementById("btn-precontest");
+  if (preBtn) preBtn.addEventListener("click", openPreContestModal);
+  const closePreBtn = document.getElementById("btn-close-precontest");
+  if (closePreBtn) closePreBtn.addEventListener("click", closePreContestModal);
+  const preBackdrop = document.getElementById("precontest-modal");
+  if (preBackdrop) preBackdrop.addEventListener("click", e => { if (e.target.id === "precontest-modal") closePreContestModal(); });
+  document.getElementById("btn-pre-reroll")?.addEventListener("click", () => pickPreWarmup(true));
+}
+
+/* ============================================================
+   STEP 2 MODULES: TODAY'S MISSION, BUG DNA, TIME-LOSS, PATTERN BOOK,
+   3-MIN FLASH DRILL, PRE-CONTEST MODE
+   ============================================================ */
+function renderDailyMission() {
+  const dp = APP.data?.daily_plan;
+  const plan = dp?.today;
+  const box = document.getElementById("dm-items");
+  if (!box) return;
+  if (!plan || !Array.isArray(plan.items)) {
+    box.innerHTML = `<div class="empty-state">日次ミッションがありません。<code>python scripts/coach_cli.py daily</code> を実行してください。</div>`;
+    return;
+  }
+
+  document.getElementById("dm-title").textContent =
+    `🎯 Today's Mission（${plan.date} ${plan.weekday_ja}曜）— ${plan.theme_title}`;
+  document.getElementById("dm-subtitle").textContent =
+    `${plan.theme_desc} · 合計目安 ${plan.total_target_min || 0}分`;
+
+  const doneCnt = plan.items.filter(x => x.done).length;
+  document.getElementById("dm-progress-pill").textContent = `${doneCnt} / ${plan.items.length} 完了`;
+
+  document.querySelectorAll("#dm-mode-controls [data-mode]").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.mode === plan.mode);
+    if (!APP.serverMode) btn.disabled = true;
+  });
+
+  box.innerHTML = plan.items.map(it => {
+    const isReac = it.kind === "reac";
+    const kindBadge = isReac
+      ? `<span class="status-badge badge-reac">既AC復習 (SR)</span>`
+      : `<span class="status-badge badge-new">未AC演習</span>`;
+    const dueBadge = it.next_due_date
+      ? `<span class="pill pill-live">次回: ${escapeHtml(it.next_due_date)}</span>`
+      : "";
+    const actionArea = isReac
+      ? `
+        <div class="sr-btn-row server-only">
+          <button type="button" class="btn btn-sm sr-btn-easy ${it.sr_rating === "easy" ? "sr-btn-active" : ""}" data-action="rate-daily-sr" data-slot="${escapeHtml(it.slot_id)}" data-rating="easy">余裕 +90日</button>
+          <button type="button" class="btn btn-sm sr-btn-mid ${it.sr_rating === "slightly_stuck" ? "sr-btn-active" : ""}" data-action="rate-daily-sr" data-slot="${escapeHtml(it.slot_id)}" data-rating="slightly_stuck">少し詰まった +21日</button>
+          <button type="button" class="btn btn-sm sr-btn-hard ${it.sr_rating === "unsolved" ? "sr-btn-active" : ""}" data-action="rate-daily-sr" data-slot="${escapeHtml(it.slot_id)}" data-rating="unsolved">解けず +7日</button>
+        </div>`
+      : `
+        <div class="sr-btn-row server-only">
+          <button type="button" class="btn btn-sm ${it.done ? "btn-ac-on" : "btn-primary"}" data-action="toggle-daily-done" data-slot="${escapeHtml(it.slot_id)}" data-done="${it.done ? "0" : "1"}">${it.done ? "✓ 完了済（戻す）" : "完了にする"}</button>
+        </div>`;
+
+    return `
+      <div class="mission-item ${it.done ? "done" : ""}">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            ${kindBadge}
+            <span class="pill">目安 ${it.target_min || 20}分</span>
+            ${dueBadge}
+          </div>
+          <div style="display:flex;gap:4px;">
+            <a class="btn btn-sm" href="${safeHref(it.url)}" target="_blank" rel="noopener">問題 ↗</a>
+            <button type="button" class="btn btn-sm btn-ghost server-only" data-action="reroll-daily-slot" data-slot="${escapeHtml(it.slot_id)}" title="この1枠だけ差し替え">↻</button>
+          </div>
+        </div>
+        <div class="wl-title" style="font-size:13.5px;">
+          <a class="mono" href="${safeHref(it.url)}" target="_blank" rel="noopener">${escapeHtml(it.problem_id)}</a>
+          <span>${escapeHtml(it.title)}</span>
+          ${diffBadgeHtml(it.difficulty)}
+        </div>
+        <div class="mission-reason"><strong>なぜ今日有益か:</strong> ${escapeHtml(it.reason || it.role || "")}</div>
+        ${actionArea}
+      </div>
+    `;
+  }).join("");
+}
+
+async function setDailyMode(mode, regenerate = false) {
+  if (!APP.serverMode) {
+    showToast("モード切替・再編成はローカルサーバー接続中に利用できます");
+    return;
+  }
+  try {
+    const res = await apiPost("/api/daily/generate", { mode, regenerate });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.error || "生成失敗");
+    APP.data.daily_plan = json.daily_plan;
+    renderDailyMission();
+    showToast(regenerate ? "Today's Mission を再編成しました！" : `モードを「${json.daily_plan.today.mode_label}」に切り替えました`);
+  } catch (err) {
+    showToast("日次ミッション更新エラー: " + err.message);
+  }
+}
+
+async function rerollDailySlot(slotId) {
+  if (!APP.serverMode) return;
+  try {
+    const res = await apiPost("/api/daily/reroll", { slot_id: slotId });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.error || "リロール失敗");
+    APP.data.daily_plan = json.daily_plan;
+    renderDailyMission();
+    showToast("1枠を差し替えました");
+  } catch (err) {
+    showToast("リロールエラー: " + err.message);
+  }
+}
+
+async function rateDailySr(slotId, rating) {
+  if (!APP.serverMode) return;
+  const labelMap = { easy: "余裕 (+90日)", slightly_stuck: "少し詰まった (+21日)", unsolved: "解けず (+7日)" };
+  try {
+    const res = await apiPost("/api/daily/complete", { slot_id: slotId, sr_rating: rating });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.error || "保存失敗");
+    APP.data.daily_plan = json.daily_plan;
+    renderDailyMission();
+    showToast(`Spaced Repetition を記録しました：${labelMap[rating] || rating}`);
+  } catch (err) {
+    showToast("記録エラー: " + err.message);
+  }
+}
+
+async function toggleDailyDone(slotId, done) {
+  if (!APP.serverMode) return;
+  try {
+    const res = await apiPost("/api/daily/complete", { slot_id: slotId, done });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.error || "保存失敗");
+    APP.data.daily_plan = json.daily_plan;
+    renderDailyMission();
+    showToast(done ? "ミッションを完了にしました！" : "未完了に戻しました");
+  } catch (err) {
+    showToast("更新エラー: " + err.message);
+  }
+}
+
+function switchTab3Sub(sub) {
+  APP.tab3Sub = sub;
+  document.querySelectorAll(".subtab-btn").forEach(b => b.classList.toggle("active", b.dataset.sub === sub));
+  document.querySelectorAll(".subtab-panel").forEach(p => p.classList.toggle("active", p.id === `tab3-sub-${sub}`));
+}
+
+function renderBugDna() {
+  const dna = APP.data?.bug_dna;
+  const el = document.getElementById("bug-dna-panel");
+  const pill = document.getElementById("dna-total-pill");
+  if (!el) return;
+  if (!dna || !Array.isArray(dna.top5)) {
+    el.innerHTML = `<div class="empty-state" style="padding:18px;">バグDNAデータがまだありません。</div>`;
+    return;
+  }
+  if (pill) pill.textContent = `計 ${dna.total_signals || 0} シグナル`;
+  const colors = ["#ef4444", "#f97316", "#eab308", "#a855f7", "#06b6d4"];
+  el.innerHTML = dna.top5.map((row, idx) => {
+    const samples = (row.sample_problems || []).map(p => `<code style="margin-right:4px;">${escapeHtml(p)}</code>`).join("");
+    return `
+      <div class="dna-row">
+        <div class="dna-top">
+          <strong>${idx + 1}. ${escapeHtml(row.label)}</strong>
+          <span class="mono" style="color:${colors[idx] || "#67e8f9"};">${row.pct}% (${row.count})</span>
+        </div>
+        <div class="progress-track" style="height:8px;">
+          <div class="progress-fill" style="width:${Math.max(4, row.pct)}%;background:${colors[idx] || "var(--accent)"};"></div>
+        </div>
+        <div class="dna-tip">${escapeHtml(row.tip)}${samples ? ` · 例: ${samples}` : ""}</div>
+      </div>
+    `;
+  }).join("");
+}
+
+function renderContestTimeLoss() {
+  const tl = APP.data?.contest_time_loss;
+  const el = document.getElementById("timeloss-panel");
+  if (!el) return;
+  if (!tl || !tl.contests || !tl.contests.length) {
+    el.innerHTML = `<div class="empty-state" style="padding:18px;">直近の本番ABC参加履歴がありません。</div>`;
+    return;
+  }
+  const s = tl.summary || {};
+  const miniHtml = `
+    <div class="tl-mini-grid">
+      <div class="tl-mini"><div class="tl-mini-label">平均デバッグロス</div><div class="tl-mini-val" style="color:#fca5a5;">${s.avg_debug_min ?? 0}分</div></div>
+      <div class="tl-mini"><div class="tl-mini-label">D平均初提出</div><div class="tl-mini-val" style="color:#67e8f9;">${s.avg_d_think_min ?? "-"}分</div></div>
+      <div class="tl-mini"><div class="tl-mini-label">E平均初提出</div><div class="tl-mini-val" style="color:#93c5fd;">${s.avg_e_think_min ?? "-"}分</div></div>
+      <div class="tl-mini"><div class="tl-mini-label">本番D/E逃し</div><div class="tl-mini-val" style="color:#fde047;">D:${s.missed_d_count || 0} / E:${s.missed_e_count || 0}</div></div>
+    </div>
+  `;
+  const rowsHtml = tl.contests.slice(0, 8).map(c => {
+    const deMiss = (c.missed_de || []).length
+      ? `<span class="status-badge rq-badge-contest">${escapeHtml(c.missed_de.join(","))}逃し</span>`
+      : `<span class="status-badge st-ac">D/E完</span>`;
+    const probChips = (c.problems || []).filter(p => ["D", "E", "F"].includes(p.slot)).map(p => {
+      const cls = p.status === "AC" ? "color:#86efac;" : "color:#fca5a5;";
+      return `<span class="mono" style="font-size:11px;margin-right:6px;${cls}">${escapeHtml(p.slot)}:${p.status === "未提出" ? "未" : `${p.think_min}m+${p.debug_min}m`}</span>`;
+    }).join("");
+    return `
+      <tr>
+        <td class="mono"><strong>${escapeHtml(c.contest_id.toUpperCase())}</strong><div class="card-sub" style="font-size:10.5px;">${escapeHtml(c.date)}</div></td>
+        <td><strong>${c.ac_count}AC</strong> / ${c.total_wa}WA</td>
+        <td class="mono" style="color:${c.total_debug_min >= 15 ? "#fca5a5" : "var(--text)"};">${c.total_debug_min}m</td>
+        <td>${deMiss}<div>${probChips}</div></td>
+      </tr>
+    `;
+  }).join("");
+
+  el.innerHTML = `
+    ${miniHtml}
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>ABC回</th><th>AC/WA</th><th>WAロス</th><th>D〜F内訳(考察+WA)</th></tr></thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+    </div>
+  `;
+}
+
+function renderPatternBook() {
+  const pats = APP.data?.pattern_book || [];
+  const q = (document.getElementById("pat-search")?.value || "").trim().toLowerCase();
+
+  const tagCounts = { ALL: pats.length };
+  pats.forEach(p => (p.tags || []).forEach(t => { tagCounts[t] = (tagCounts[t] || 0) + 1; }));
+  const tagBox = document.getElementById("pat-tag-chips");
+  if (tagBox) {
+    tagBox.innerHTML = Object.entries(tagCounts).slice(0, 14).map(([t, c]) => `
+      <button type="button" class="chip ${APP.patFilterTag === t ? "active" : ""}" data-action="set-pat-tag" data-tag="${escapeHtml(t)}">
+        ${t === "ALL" ? "すべて" : escapeHtml(t)} (${c})
+      </button>
+    `).join("");
+  }
+
+  const filtered = pats.filter(p => {
+    if (APP.patFilterTag !== "ALL" && !(p.tags || []).includes(APP.patFilterTag)) return false;
+    if (q) {
+      const hay = `${p.trigger} ${p.pattern} ${(p.tags || []).join(" ")} ${(p.problem_ids || []).join(" ")}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  const el = document.getElementById("pat-cards");
+  if (!el) return;
+  if (!filtered.length) {
+    el.innerHTML = `<div class="empty-state">一致する典型パターンはありません。</div>`;
+    return;
+  }
+  const pIndex = APP.data?.problem_index || {};
+  el.innerHTML = filtered.map(p => {
+    const probLinks = (p.problem_ids || []).map(pid => {
+      const info = pIndex[pid];
+      const url = info ? info.u : `https://atcoder.jp/contests/${pid.split("_")[0]}/tasks/${pid}`;
+      return `<a class="pill mono" href="${safeHref(url)}" target="_blank" rel="noopener">${escapeHtml(pid)} ↗</a>`;
+    }).join(" ");
+    return `
+      <div class="wl-card">
+        <div class="wl-card-top">
+          <div class="pat-trigger">⚡ ${escapeHtml(p.trigger)}</div>
+          <button class="btn btn-sm btn-ghost server-only" type="button" data-action="delete-pattern" data-id="${escapeHtml(p.id)}">削除</button>
+        </div>
+        <div class="pat-solution">${escapeHtml(p.pattern)}</div>
+        <div class="wl-tags" style="margin-bottom:4px;">
+          ${(p.tags || []).map(t => `<span class="tag-pill">${escapeHtml(t)}</span>`).join("")}
+        </div>
+        <div class="wl-foot">
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">${probLinks}</div>
+          <span>${escapeHtml(p.created_at || "")}</span>
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+async function deletePatternEntry(id) {
+  if (!APP.serverMode) return;
+  try {
+    const res = await apiPost("/api/patterns/delete", { id });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.error || "削除失敗");
+    APP.data.pattern_book = json.pattern_book;
+    renderWeakness();
+    showToast("典型パターンを削除しました");
+  } catch (err) {
+    showToast("削除エラー: " + err.message);
+  }
+}
+
+/* 3-MINUTE FLASH THINKING DRILL */
+function openDrillModal() {
+  document.getElementById("drill-modal").classList.add("open");
+  if (!APP.drill.problem) pickDrillProblem();
+  renderDrillFoot();
+}
+
+function closeDrillModal() {
+  pauseDrillTimer();
+  document.getElementById("drill-modal").classList.remove("open");
+}
+
+function pickDrillProblem() {
+  pauseDrillTimer();
+  const mode = document.getElementById("drill-pool-mode")?.value || "blue-high-yellow";
+  let pool = [];
+  if (mode === "current-filter") {
+    pool = getFilteredUnsolved();
+  } else if (mode === "blue") {
+    pool = (APP.data.unsolved_problems || []).filter(p => p.d !== null && p.d >= 1600 && p.d <= 1999);
+  } else {
+    pool = (APP.data.unsolved_problems || []).filter(p => p.d !== null && p.d >= 1750 && p.d <= 2150);
+  }
+  if (!pool.length) pool = APP.data.unsolved_problems || [];
+  const chosen = pool.length ? pool[Math.floor(Math.random() * Math.min(pool.length, 120))] : null;
+  APP.drill.problem = chosen;
+  APP.drill.remainingSec = APP.drill.durationSec;
+  document.getElementById("drill-memo").value = "";
+  renderDrillProblem();
+  updateDrillClock();
+}
+
+function renderDrillProblem() {
+  const box = document.getElementById("drill-problem-box");
+  const p = APP.drill.problem;
+  if (!p) {
+    box.innerHTML = `<div class="empty-state" style="padding:10px;">対象問題が見つかりませんでした。</div>`;
+    return;
+  }
+  box.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+      <div class="wl-title">
+        <a class="mono" href="${safeHref(p.u)}" target="_blank" rel="noopener">${escapeHtml(p.id)}</a>
+        <span>${escapeHtml(p.t)}</span>
+        ${diffBadgeHtml(p.d)}
+        <span class="pill">${escapeHtml(p.b)}</span>
+      </div>
+      <a class="btn btn-sm btn-primary" href="${safeHref(p.u)}" target="_blank" rel="noopener">問題文を開く ↗</a>
+    </div>
+  `;
+}
+
+function setDrillDuration(sec) {
+  pauseDrillTimer();
+  APP.drill.durationSec = sec;
+  APP.drill.remainingSec = sec;
+  document.querySelectorAll('[data-action="set-drill-dur"]').forEach(b => {
+    b.classList.toggle("active", Number(b.dataset.sec) === sec);
+  });
+  updateDrillClock();
+}
+
+function updateDrillClock() {
+  const el = document.getElementById("drill-clock");
+  if (!el) return;
+  const r = Math.max(0, APP.drill.remainingSec);
+  el.textContent = formatSecClock(r);
+  el.className = "drill-clock mono " + (r === 0 ? "done" : r <= 30 ? "warn" : "");
+}
+
+function startDrillTimer() {
+  if (APP.drill.running) return;
+  if (APP.drill.remainingSec <= 0) APP.drill.remainingSec = APP.drill.durationSec;
+  APP.drill.running = true;
+  APP.drill.interval = setInterval(() => {
+    APP.drill.remainingSec = Math.max(0, APP.drill.remainingSec - 1);
+    updateDrillClock();
+    if (APP.drill.remainingSec <= 0) {
+      pauseDrillTimer();
+      showToast("⏰ タイムアップ！今の思考を3択で記録しましょう");
+    }
+  }, 1000);
+}
+
+function pauseDrillTimer() {
+  APP.drill.running = false;
+  if (APP.drill.interval) {
+    clearInterval(APP.drill.interval);
+    APP.drill.interval = null;
+  }
+}
+
+function resetDrillTimer() {
+  pauseDrillTimer();
+  APP.drill.remainingSec = APP.drill.durationSec;
+  updateDrillClock();
+}
+
+function renderDrillFoot() {
+  const el = document.getElementById("drill-stats-foot");
+  if (!el) return;
+  let logs = APP.data?.daily_plan?.flash_drill_logs || [];
+  if (!APP.serverMode) {
+    try {
+      const local = JSON.parse(localStorage.getItem(LOCAL_STORAGE_DRILL_KEY) || "[]");
+      if (Array.isArray(local) && local.length) logs = local;
+    } catch (_) {}
+  }
+  const matched = logs.filter(x => x.outcome === "matched").length;
+  const close = logs.filter(x => x.outcome === "close").length;
+  const inv = logs.filter(x => x.outcome === "invisible").length;
+  el.textContent = `累計フラッシュドリル: ${logs.length}問（方針一致 ${matched} / 惜しい ${close} / 見えず ${inv}）`;
+}
+
+async function recordDrillOutcome(outcome) {
+  const p = APP.drill.problem;
+  if (!p) return;
+  pauseDrillTimer();
+  const memo = (document.getElementById("drill-memo")?.value || "").trim();
+  const addQueue = outcome === "invisible";
+
+  if (APP.serverMode) {
+    try {
+      const res = await apiPost("/api/flash_drill/record", {
+        problem_id: p.id,
+        outcome,
+        memo,
+        add_to_queue: addQueue,
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "保存失敗");
+      if (json.weekly_tasks) {
+        APP.data.state.weekly_tasks = json.weekly_tasks;
+        renderWeeklyPanel();
+      }
+      if (APP.data.daily_plan && json.flash_drill_logs) {
+        APP.data.daily_plan.flash_drill_logs = json.flash_drill_logs;
+      }
+      showToast(addQueue ? `「${p.id}」を実装キュー（今週のタスク）に追加しました！` : `ドリル結果を記録しました（${p.id}）`);
+    } catch (err) {
+      showToast("記録エラー: " + err.message);
+      return;
+    }
+  } else {
+    try {
+      const prev = JSON.parse(localStorage.getItem(LOCAL_STORAGE_DRILL_KEY) || "[]");
+      prev.unshift({ date: new Date().toISOString().slice(0, 10), problem_id: p.id, outcome, memo });
+      localStorage.setItem(LOCAL_STORAGE_DRILL_KEY, JSON.stringify(prev.slice(0, 60)));
+      showToast(addQueue ? `「${p.id}」をブラウザ(localStorage)の要実装メモに保存しました` : `ドリル結果をブラウザ保存しました（${p.id}）`);
+    } catch (_) {}
+  }
+  renderDrillFoot();
+  pickDrillProblem();
+}
+
+/* PRE-CONTEST 15-MINUTE CHECK MODAL */
+function openPreContestModal() {
+  const dnaTop3 = APP.data?.bug_dna?.top3 || [];
+  const dnaEl = document.getElementById("pre-dna-list");
+  if (dnaEl) {
+    dnaEl.innerHTML = dnaTop3.length
+      ? dnaTop3.map((d, i) => `
+          <div style="margin-bottom:7px;font-size:12.5px;">
+            <strong>#${i + 1} ${escapeHtml(d.label)}</strong>
+            <span class="pill" style="margin-left:6px;">${d.pct}%</span>
+            <div class="card-sub">${escapeHtml(d.tip)}</div>
+          </div>`).join("")
+      : `<div class="card-sub">バグDNAデータ蓄積中（提出前4点チェックを意識して臨みましょう）</div>`;
+  }
+  if (!APP.warmupProblem) pickPreWarmup(false);
+  else renderPreWarmup();
+  document.getElementById("precontest-modal").classList.add("open");
+}
+
+function closePreContestModal() {
+  document.getElementById("precontest-modal").classList.remove("open");
+}
+
+function pickPreWarmup(avoidCurrent = true) {
+  const pool = APP.data?.warmup_pool || [];
+  if (!pool.length) {
+    APP.warmupProblem = null;
+    renderPreWarmup();
+    return;
+  }
+  const curId = APP.warmupProblem?.id;
+  const filtered = avoidCurrent && pool.length > 1 ? pool.filter(x => x.id !== curId) : pool;
+  APP.warmupProblem = filtered[Math.floor(Math.random() * filtered.length)];
+  renderPreWarmup();
+}
+
+function renderPreWarmup() {
+  const el = document.getElementById("pre-warmup-box");
+  if (!el) return;
+  const w = APP.warmupProblem;
+  if (!w) {
+    el.innerHTML = `<div class="card-sub">脳慣らし候補が見つかりません。</div>`;
+    return;
+  }
+  el.innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+      <div class="wl-title">
+        <a class="mono" href="${safeHref(w.url)}" target="_blank" rel="noopener">${escapeHtml(w.id)}</a>
+        <span>${escapeHtml(w.title)}</span>
+        ${diffBadgeHtml(w.difficulty)}
+        <span class="pill">${w.ac ? "既AC再確認" : "未AC"}</span>
+      </div>
+      <a class="btn btn-sm btn-primary" href="${safeHref(w.url)}" target="_blank" rel="noopener">5分で解く ↗</a>
+    </div>
+  `;
 }
 
 /* ============================================================
