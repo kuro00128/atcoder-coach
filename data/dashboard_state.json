@@ -1,0 +1,394 @@
+{
+  "profile": {
+    "user": "kurooo",
+    "current_rating": 1469,
+    "highest_rating": 1562,
+    "weekly_hours_target_min": 15,
+    "weekly_hours_target_max": 20,
+    "weekly_hours_logged": 0.0,
+    "week_label": "2026-12-09 〜 2026-12-15",
+    "goal_blue_date": "2027-03-31",
+    "goal_blue_rating": 1600,
+    "goal_yellow_date": "2027-12-31",
+    "goal_yellow_rating": 2000
+  },
+  "roadmap": [
+    {
+      "id": "phase-1",
+      "phase": "Phase 1",
+      "period": "2026年12月 〜 2027年1月",
+      "title": "大崩れ撲滅 & 土台穴埋め",
+      "target": "Rate 1550+ 安定 / Perf下限 1350〜1400+",
+      "status": "active",
+      "items": [
+        "直近ABC（467〜487）未AC D〜Fを全回収し敗因をカルテ化",
+        "緑・水Diff（800〜1599）の苦手ジャンルを集中穴埋め",
+        "テンプレート安全化＋座標圧縮・lazy_segtree定番モノイド整備"
+      ]
+    },
+    {
+      "id": "phase-2",
+      "phase": "Phase 2",
+      "period": "2027年2月 〜 2027年3月末",
+      "title": "年度内入青（Rate 1600）達成",
+      "target": "Rate 1600（青色）到達 / ABC-F 再現性確立",
+      "status": "upcoming",
+      "items": [
+        "青Diff（1600〜1850）を主戦場にF問題35〜45分完答の型を構築",
+        "LCA/ダブリング・SCC縮約DAG・最短経路テンプレを実戦投入",
+        "週1〜2回バチャ＋/similar で頻出弱点を3〜5問ずつ潰し込み"
+      ]
+    },
+    {
+      "id": "phase-3",
+      "phase": "Phase 3",
+      "period": "2027年4月 〜 2027年8月",
+      "title": "青定着 & 青Diff上位（1750〜1999）完全定着",
+      "target": "Rate 1800+ / 青Diff消化率 75%+",
+      "status": "upcoming",
+      "items": [
+        "青Diff上位（1750〜1999）の複合典型を高速処理",
+        "ARC-B/Cでアドホック考察力強化・ABC-G下位（1900〜2100）着手",
+        "行列累乗・オイラーツアー・ACL文字列/フロー/2-SAT整備"
+      ]
+    },
+    {
+      "id": "phase-4",
+      "phase": "Phase 4",
+      "period": "2027年9月 〜 2027年12月末",
+      "title": "入黄（Rate 2000）達成",
+      "target": "Rate 2000（黄色）到達 / 安定 Perf 1900〜2150",
+      "status": "upcoming",
+      "items": [
+        "黄Diff（2000〜2300）・ABC-G / ARC-C, D の実戦演習",
+        "A〜Eを30分以内ノーペナで抜けてF/Gに70分残す時間配分",
+        "HLD・全方位木DP・CHT・NTT/FPSなど上級ライブラリ整備"
+      ]
+    }
+  ],
+  "weekly_tasks": [
+    {
+      "id": "task-abc-1",
+      "group": "直近ABC未AC回収",
+      "problem_id": "abc487_d",
+      "text": "abc487_d D. Two stamps (Diff 1200 水)",
+      "note": "直近ABCのD取りこぼし。本番で詰まった/解けなかった原因を確認",
+      "url": "https://atcoder.jp/contests/abc487/tasks/abc487_d",
+      "done": false
+    },
+    {
+      "id": "task-abc-2",
+      "group": "直近ABC未AC回収",
+      "problem_id": "abc487_f",
+      "text": "abc487_f F. Uninchet (Diff 1723 青)",
+      "note": "提出あり未AC。WA/TLE箇所または方針ミスを検証",
+      "url": "https://atcoder.jp/contests/abc487/tasks/abc487_f",
+      "done": false
+    },
+    {
+      "id": "task-abc-3",
+      "group": "直近ABC未AC回収",
+      "problem_id": "abc482_f",
+      "text": "abc482_f F. Mod M Divisor (Diff 2277 黄)",
+      "note": "提出あり未AC。黄Diff帯の考察・実装ギャップを切り分け",
+      "url": "https://atcoder.jp/contests/abc482/tasks/abc482_f",
+      "done": false
+    },
+    {
+      "id": "task-abc-4",
+      "group": "直近ABC未AC回収",
+      "problem_id": "abc478_e",
+      "text": "abc478_e E. lt and le (Diff 1376 水)",
+      "note": "提出あり未AC。水DiffのEでの詰まりパターンを特定",
+      "url": "https://atcoder.jp/contests/abc478/tasks/abc478_e",
+      "done": false
+    },
+    {
+      "id": "task-abc-5",
+      "group": "直近ABC未AC回収",
+      "problem_id": "abc474_e",
+      "text": "abc474_e E. One Time Coupon (Diff 1153 緑)",
+      "note": "提出あり未AC。緑Diff帯の取りこぼし原因を最優先で解消",
+      "url": "https://atcoder.jp/contests/abc474/tasks/abc474_e",
+      "done": false
+    },
+    {
+      "id": "task-abc-6",
+      "group": "直近ABC未AC回収",
+      "problem_id": "abc470_e",
+      "text": "abc470_e E. Concentration (Diff 2096 黄)",
+      "note": "E未AC（黄Diff回）。初見での着眼点と計算量見積もりを確認",
+      "url": "https://atcoder.jp/contests/abc470/tasks/abc470_e",
+      "done": false
+    },
+    {
+      "id": "task-abc-7",
+      "group": "直近ABC未AC回収",
+      "problem_id": "abc469_d",
+      "text": "abc469_d D. The Big Two (Diff 1102 緑)",
+      "note": "D取りこぼし（緑Diff）。下振れ防止のため最優先で確認",
+      "url": "https://atcoder.jp/contests/abc469/tasks/abc469_d",
+      "done": false
+    },
+    {
+      "id": "task-abc-8",
+      "group": "直近ABC未AC回収",
+      "problem_id": "abc467_e",
+      "text": "abc467_e E. Adjacent Sums (hard) (Diff 1694 青)",
+      "note": "E未AC（青Diff下位）。苦手分野に該当するか確認",
+      "url": "https://atcoder.jp/contests/abc467/tasks/abc467_e",
+      "done": false
+    },
+    {
+      "id": "task-routine-1",
+      "group": "週次ルーティン",
+      "problem_id": null,
+      "text": "土曜ABC本番参加 ＋ 終了後24時間以内に未AC1〜2問を復習・/review実施",
+      "note": "本番下振れ要因の即時言語化",
+      "url": "https://atcoder.jp/contests/",
+      "done": false
+    },
+    {
+      "id": "task-routine-2",
+      "group": "週次ルーティン",
+      "problem_id": null,
+      "text": "週1回バーチャルコンテスト（ABC D〜Fスピード＆ノーペナ訓練）",
+      "note": "A〜Eの事故率ゼロを目指す",
+      "url": "https://kenkoooo.com/atcoder#/contest/recent",
+      "done": false
+    },
+    {
+      "id": "task-routine-3",
+      "group": "週次ルーティン",
+      "problem_id": null,
+      "text": "緑・水Diff未ACの穴埋め演習（週5〜8問）",
+      "note": "Attempted優先で苦手ジャンルを潰す",
+      "url": null,
+      "done": false
+    },
+    {
+      "id": "task-routine-4",
+      "group": "週次ルーティン",
+      "problem_id": null,
+      "text": "青Diff（1600–1999）演習（週4〜6問）＆ テンプレート安全化（rle空チェック等）",
+      "note": "年度内入青に向けた主戦場強化",
+      "url": null,
+      "done": false
+    }
+  ],
+  "weakness_logs": [
+    {
+      "id": "wl-init-1",
+      "date": "2026-12-09",
+      "problem_id": "abc487_d",
+      "title": "D. Two stamps",
+      "difficulty": 1200,
+      "color": "水",
+      "url": "https://atcoder.jp/contests/abc487/tasks/abc487_d",
+      "status": "Unsolved",
+      "tags": [
+        "未分析"
+      ],
+      "memo": "直近ABCのD取りこぼし。本番で詰まった/解けなかった原因を確認",
+      "prevention": ""
+    },
+    {
+      "id": "wl-init-2",
+      "date": "2026-12-09",
+      "problem_id": "abc487_f",
+      "title": "F. Uninchet",
+      "difficulty": 1723,
+      "color": "青",
+      "url": "https://atcoder.jp/contests/abc487/tasks/abc487_f",
+      "status": "Attempted",
+      "tags": [
+        "未分析"
+      ],
+      "memo": "提出あり未AC。WA/TLE箇所または方針ミスを検証",
+      "prevention": ""
+    },
+    {
+      "id": "wl-init-3",
+      "date": "2026-12-09",
+      "problem_id": "abc482_f",
+      "title": "F. Mod M Divisor",
+      "difficulty": 2277,
+      "color": "黄",
+      "url": "https://atcoder.jp/contests/abc482/tasks/abc482_f",
+      "status": "Attempted",
+      "tags": [
+        "未分析"
+      ],
+      "memo": "提出あり未AC。黄Diff帯の考察・実装ギャップを切り分け",
+      "prevention": ""
+    },
+    {
+      "id": "wl-init-4",
+      "date": "2026-12-09",
+      "problem_id": "abc478_e",
+      "title": "E. lt and le",
+      "difficulty": 1376,
+      "color": "水",
+      "url": "https://atcoder.jp/contests/abc478/tasks/abc478_e",
+      "status": "Attempted",
+      "tags": [
+        "未分析"
+      ],
+      "memo": "提出あり未AC。水DiffのEでの詰まりパターンを特定",
+      "prevention": ""
+    },
+    {
+      "id": "wl-init-5",
+      "date": "2026-12-09",
+      "problem_id": "abc474_e",
+      "title": "E. One Time Coupon",
+      "difficulty": 1153,
+      "color": "緑",
+      "url": "https://atcoder.jp/contests/abc474/tasks/abc474_e",
+      "status": "Attempted",
+      "tags": [
+        "未分析"
+      ],
+      "memo": "提出あり未AC。緑Diff帯の取りこぼし原因を最優先で解消",
+      "prevention": ""
+    },
+    {
+      "id": "wl-init-6",
+      "date": "2026-12-09",
+      "problem_id": "abc470_e",
+      "title": "E. Concentration",
+      "difficulty": 2096,
+      "color": "黄",
+      "url": "https://atcoder.jp/contests/abc470/tasks/abc470_e",
+      "status": "Unsolved",
+      "tags": [
+        "未分析"
+      ],
+      "memo": "E未AC（黄Diff回）。初見での着眼点と計算量見積もりを確認",
+      "prevention": ""
+    },
+    {
+      "id": "wl-init-7",
+      "date": "2026-12-09",
+      "problem_id": "abc469_d",
+      "title": "D. The Big Two",
+      "difficulty": 1102,
+      "color": "緑",
+      "url": "https://atcoder.jp/contests/abc469/tasks/abc469_d",
+      "status": "Unsolved",
+      "tags": [
+        "未分析"
+      ],
+      "memo": "D取りこぼし（緑Diff）。下振れ防止のため最優先で確認",
+      "prevention": ""
+    },
+    {
+      "id": "wl-init-8",
+      "date": "2026-12-09",
+      "problem_id": "abc467_e",
+      "title": "E. Adjacent Sums (hard)",
+      "difficulty": 1694,
+      "color": "青",
+      "url": "https://atcoder.jp/contests/abc467/tasks/abc467_e",
+      "status": "Unsolved",
+      "tags": [
+        "未分析"
+      ],
+      "memo": "E未AC（青Diff下位）。苦手分野に該当するか確認",
+      "prevention": ""
+    }
+  ],
+  "updated_at_jst": "2026-12-09 15:21:41 JST",
+  "library_tasks": [
+    {
+      "id": "lib-s1",
+      "priority": "S",
+      "text": "既存テンプレートの安全化（rle空チェック・dist2シャドーイング解消・powmod __int128化）",
+      "done": false
+    },
+    {
+      "id": "lib-s2",
+      "priority": "S",
+      "text": "座標圧縮ヘルパー (Compress<T>) の整備",
+      "done": false
+    },
+    {
+      "id": "lib-s3",
+      "priority": "S",
+      "text": "lazy_segtree 定番モノイド・スニペット集（区間加算和/min/代入/アフィン）",
+      "done": false
+    },
+    {
+      "id": "lib-s4",
+      "priority": "S",
+      "text": "LCA / ダブリング（木上k個先祖先・距離・パス集約）",
+      "done": false
+    },
+    {
+      "id": "lib-s5",
+      "priority": "S",
+      "text": "強連結成分分解（ACL scc_graph）＋ 縮約DAGラッパー",
+      "done": false
+    },
+    {
+      "id": "lib-s6",
+      "priority": "S",
+      "text": "最短経路テンプレート（Dijkstra / 01-BFS / 経路復元）",
+      "done": false
+    },
+    {
+      "id": "lib-a1",
+      "priority": "A",
+      "text": "行列累乗 (Matrix<T>) テンプレート",
+      "done": false
+    },
+    {
+      "id": "lib-a2",
+      "priority": "A",
+      "text": "ACL 文字列（z_algorithm / suffix_array / lcp_array）スニペット",
+      "done": false
+    },
+    {
+      "id": "lib-a3",
+      "priority": "A",
+      "text": "オイラーツアー（部分木区間 [in[v], out[v])）ヘルパー",
+      "done": false
+    },
+    {
+      "id": "lib-a4",
+      "priority": "A",
+      "text": "高速素因数分解（SPF / エラトステネス）＆ 約数列挙",
+      "done": false
+    },
+    {
+      "id": "lib-a5",
+      "priority": "A",
+      "text": "ACL フロー・2-SAT（mf_graph / mcf_graph / two_sat）典型集",
+      "done": false
+    },
+    {
+      "id": "lib-b1",
+      "priority": "B",
+      "text": "重軽分解（HLD）＆ 全方位木DP（Rerooting）テンプレート",
+      "done": false
+    },
+    {
+      "id": "lib-b2",
+      "priority": "B",
+      "text": "XOR基底（Linear Basis）＆ 凸包（Andrew's Monotone Chain）",
+      "done": false
+    },
+    {
+      "id": "lib-b3",
+      "priority": "B",
+      "text": "Mo's Algorithm / CHT（Li Chao Tree）",
+      "done": false
+    },
+    {
+      "id": "lib-b4",
+      "priority": "B",
+      "text": "ACL convolution（NTT）＆ 最小FPS（多項式操作）",
+      "done": false
+    }
+  ]
+}

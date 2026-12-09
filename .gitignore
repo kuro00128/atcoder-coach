@@ -1,0 +1,13 @@
+# Heavy local AtCoder Problems API caches (keep repository lightweight)
+data/cache/*.json
+data/cache/*.tmp
+
+# Local standalone copy (GitHub Pages uses docs/index.html)
+dashboard.html
+
+# Python / OS / Editor artifacts
+__pycache__/
+*.py[cod]
+*.tmp
+.DS_Store
+Thumbs.db
