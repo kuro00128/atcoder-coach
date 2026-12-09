@@ -1565,6 +1565,57 @@ def fetch_or_load_contests(
     return load_json(contests_path) if contests_path.exists() else []
 
 
+FOCUS_MODES: dict[str, dict[str, Any]] = {
+    "balanced": {
+        "id": "balanced",
+        "label": "バランス（通常）",
+        "short_label": "バランス",
+        "tags": [],
+    },
+    "dp": {
+        "id": "dp",
+        "label": "DP特化",
+        "short_label": "DP",
+        "tags": ["DP", "区間DP", "bitDP", "木DP", "期待値DP", "桁DP", "挿入DP", "高速化DP"],
+    },
+    "ds": {
+        "id": "ds",
+        "label": "データ構造・クエリ特化",
+        "short_label": "データ構造",
+        "tags": ["データ構造", "セグ木", "遅延セグ木", "BIT", "座標圧縮", "オフラインクエリ"],
+    },
+    "graph": {
+        "id": "graph",
+        "label": "グラフ・木・フロー特化",
+        "short_label": "グラフ・木",
+        "tags": ["グラフ", "木", "最短経路", "SCC", "LCA", "オイラーツアー", "フロー", "UnionFind"],
+    },
+    "math": {
+        "id": "math",
+        "label": "数え上げ・数学特化",
+        "short_label": "数え上げ・数学",
+        "tags": ["数え上げ", "数学", "組み合わせ", "包除原理", "主客転倒", "期待値", "整数論"],
+    },
+    "adhoc": {
+        "id": "adhoc",
+        "label": "考察・貪欲・構築特化",
+        "short_label": "考察・構築",
+        "tags": ["考察", "貪欲", "構築", "二分探索", "逆順操作", "ゲーム"],
+    },
+    "special": {
+        "id": "special",
+        "label": "文字列・ビット・幾何特化",
+        "short_label": "文字列・ビット・幾何",
+        "tags": ["文字列", "Trie", "RollingHash", "ビット演算", "XOR", "幾何"],
+    },
+}
+
+
+def normalize_focus_mode(focus: str | None) -> str:
+    key = str(focus or "balanced").strip().lower()
+    return key if key in FOCUS_MODES else "balanced"
+
+
 def load_problem_tags(data_dir: Path) -> dict[str, list[str]]:
     path = data_dir / "problem_tags.json"
     if not path.exists():
@@ -1576,6 +1627,60 @@ def load_problem_tags(data_dir: Path) -> dict[str, list[str]]:
     except Exception:
         pass
     return {}
+
+
+def load_merged_problem_tags(data_dir: Path) -> dict[str, list[str]]:
+    """Merge data/problem_tags.json with problem_ids+tags from data/pattern_book.json."""
+    merged: dict[str, list[str]] = {}
+    for pid, tags in load_problem_tags(data_dir).items():
+        merged[pid] = list(dict.fromkeys(str(t).strip() for t in tags if str(t).strip()))
+
+    pat_path = data_dir / "pattern_book.json"
+    if pat_path.exists():
+        try:
+            pats = load_json(pat_path)
+            if isinstance(pats, list):
+                for entry in pats:
+                    ptags = [str(t).strip() for t in (entry.get("tags") or []) if str(t).strip()]
+                    if not ptags:
+                        continue
+                    for raw_pid in entry.get("problem_ids") or []:
+                        pid = str(raw_pid).strip().lower()
+                        if not pid:
+                            continue
+                        cur = merged.setdefault(pid, [])
+                        for t in ptags:
+                            if t not in cur:
+                                cur.append(t)
+        except Exception:
+            pass
+    return merged
+
+
+def upsert_problem_tags(data_dir: Path, problem_id: str, new_tags: list[str]) -> dict[str, list[str]]:
+    """Persist new genre tags for problem_id into data/problem_tags.json and return merged map."""
+    pid = str(problem_id or "").strip().lower()
+    cleaned = [str(t).strip() for t in (new_tags or []) if str(t).strip()]
+    if pid and cleaned:
+        raw_map = load_problem_tags(data_dir)
+        cur = raw_map.setdefault(pid, [])
+        changed = False
+        for t in cleaned:
+            if t not in cur:
+                cur.append(t)
+                changed = True
+        if changed:
+            save_json(data_dir / "problem_tags.json", dict(sorted(raw_map.items())))
+    return load_merged_problem_tags(data_dir)
+
+
+def problem_matches_focus(problem_id: str, focus: str, tag_map: dict[str, list[str]]) -> list[str]:
+    fk = normalize_focus_mode(focus)
+    if fk == "balanced":
+        return []
+    target_tags = set(FOCUS_MODES[fk]["tags"])
+    ptags = tag_map.get(str(problem_id or "").lower(), [])
+    return [t for t in ptags if t in target_tags]
 
 
 DEFAULT_PATTERN_BOOK: list[dict[str, Any]] = [
@@ -1880,6 +1985,8 @@ def _pick_daily_unsolved(
     spec: dict[str, Any],
     exclude_ids: set[str],
     review_queue: list[dict[str, Any]],
+    focus: str = "balanced",
+    tag_map: dict[str, list[str]] | None = None,
 ) -> dict[str, Any] | None:
     ac_set = set(stats["ac_problems"].keys())
     att_set = stats["attempted_only"]
@@ -1887,6 +1994,56 @@ def _pick_daily_unsolved(
     hi = int(spec.get("max_diff", 1850))
     series = str(spec.get("series") or "abc_arc")
     prefer_recent = bool(spec.get("prefer_recent", False))
+    fk = normalize_focus_mode(focus)
+    focus_label = FOCUS_MODES[fk]["label"]
+    tmap = tag_map or {}
+
+    if fk != "balanced":
+        def collect_focus(d_lo: int, d_hi: int, allow_unrated: bool = False) -> list[tuple[dict[str, Any], list[str]]]:
+            out = []
+            for pid, p in catalog.items():
+                if pid in ac_set or pid in exclude_ids:
+                    continue
+                matched = problem_matches_focus(pid, fk, tmap)
+                if not matched:
+                    continue
+                d = p["difficulty"]
+                if d is None:
+                    if not allow_unrated:
+                        continue
+                elif d < d_lo or d > d_hi:
+                    continue
+                out.append((p, matched))
+            return out
+
+        fpool = collect_focus(lo, hi, allow_unrated=False)
+        if not fpool:
+            fpool = collect_focus(max(0, lo - 250), hi + 250, allow_unrated=False)
+        if not fpool:
+            fpool = collect_focus(600, 2250, allow_unrated=True)
+        if fpool:
+            att_fp = [x for x in fpool if x[0]["id"] in att_set]
+            if att_fp and random.random() < 0.72:
+                chosen, matched = random.choice(att_fp)
+                tag_s = "/".join(matched[:3])
+                reason = f"【{focus_label}】({tag_s}) Attempted未回収を優先消化"
+            else:
+                fpool.sort(key=lambda x: (0 if x[0]["difficulty"] is not None else 1, -x[0]["contest_num"]))
+                chosen, matched = random.choice(fpool[: min(24, len(fpool))])
+                tag_s = "/".join(matched[:3])
+                d_label = f"Diff {chosen['difficulty']} {chosen['color']}" if chosen["difficulty"] is not None else "典型/演習枠"
+                reason = f"【{focus_label}】({tag_s}) {spec.get('role', '未AC演習')}（{d_label}）"
+            return {
+                "problem_id": chosen["id"],
+                "title": chosen["title"],
+                "difficulty": chosen["difficulty"],
+                "color": chosen["color"],
+                "band": chosen["band"],
+                "url": chosen["url"],
+                "reason": reason,
+                "tags": tmap.get(chosen["id"].lower(), []),
+                "target_min": int(spec.get("target_min", 25)),
+            }
 
     if prefer_recent:
         rq_cands = []
@@ -1906,6 +2063,7 @@ def _pick_daily_unsolved(
                 "band": p["band"],
                 "url": p["url"],
                 "reason": f"直近の{cat}（未AC優先回収）",
+                "tags": tmap.get(p["id"].lower(), []),
                 "target_min": int(spec.get("target_min", 25)),
             }
 
@@ -1955,6 +2113,7 @@ def _pick_daily_unsolved(
         "band": chosen["band"],
         "url": chosen["url"],
         "reason": reason,
+        "tags": tmap.get(chosen["id"].lower(), []),
         "target_min": int(spec.get("target_min", 25)),
     }
 
@@ -1967,12 +2126,15 @@ def generate_daily_plan(
     state: dict[str, Any],
     review_queue: list[dict[str, Any]],
     mode: str = "standard",
+    focus: str = "balanced",
     date_str: str | None = None,
     force_regenerate: bool = False,
 ) -> dict[str, Any]:
-    """Build or retrieve today's JST daily mission plan (re-AC + unsolved)."""
+    """Build or retrieve today's JST daily mission plan (re-AC + unsolved + optional focus)."""
     if mode not in DAILY_MODES:
         mode = "standard"
+    fk = normalize_focus_mode(focus)
+    focus_label = FOCUS_MODES[fk]["label"]
     now_jst = datetime.now(JST)
     today_iso = date_str or now_jst.date().isoformat()
     today_dt = datetime.strptime(today_iso, "%Y-%m-%d").date()
@@ -1986,8 +2148,17 @@ def generate_daily_plan(
 
     store = load_daily_plan_store(data_dir)
     existing = store.get("plans", {}).get(today_iso)
-    if existing and not force_regenerate and existing.get("mode") == mode:
+    if (
+        existing
+        and not force_regenerate
+        and existing.get("mode") == mode
+        and normalize_focus_mode(existing.get("focus")) == fk
+    ):
         auto_changed = False
+        if "focus" not in existing:
+            existing["focus"] = fk
+            existing["focus_label"] = focus_label
+            auto_changed = True
         for it in existing.get("items", []):
             if it.get("problem_id") in today_ac_pids and not it.get("done"):
                 it["done"] = True
@@ -1999,8 +2170,10 @@ def generate_daily_plan(
             "sr_schedule": store.get("sr_schedule", {}),
             "flash_drill_logs": store.get("flash_drill_logs", [])[:30],
             "modes": DAILY_MODES,
+            "focus_modes": list(FOCUS_MODES.values()),
         }
 
+    tag_map = load_merged_problem_tags(data_dir)
     weekday = today_dt.weekday()
     theme = WEEKDAY_THEMES[weekday]
     m_cfg = DAILY_MODES[mode]
@@ -2019,13 +2192,27 @@ def generate_daily_plan(
     used_ids: set[str] = set()
     slot_idx = 0
 
-    reac_pool_top = reac_cands[: max(12, m_cfg["reac_count"] * 4)]
+    if fk != "balanced":
+        focused_reac = [c for c in reac_cands if problem_matches_focus(c["problem_id"], fk, tag_map)]
+        fallback_reac = [c for c in reac_cands if not problem_matches_focus(c["problem_id"], fk, tag_map)]
+    else:
+        focused_reac = []
+        fallback_reac = reac_cands[: max(12, m_cfg["reac_count"] * 4)]
+
     for _i in range(m_cfg["reac_count"]):
-        avail = [c for c in reac_pool_top if c["problem_id"] not in used_ids]
-        if not avail:
-            break
-        due_only = [c for c in avail if c["is_sr_due"]]
-        chosen = due_only[0] if due_only else random.choice(avail[: min(6, len(avail))])
+        f_avail = [c for c in focused_reac if c["problem_id"] not in used_ids]
+        if f_avail:
+            due_only = [c for c in f_avail if c["is_sr_due"]]
+            chosen = due_only[0] if due_only else random.choice(f_avail[: min(8, len(f_avail))])
+            matched = problem_matches_focus(chosen["problem_id"], fk, tag_map)
+            reason = f"【{focus_label}】({'/'.join(matched[:2])}) {chosen['reason']}"
+        else:
+            avail = [c for c in fallback_reac if c["problem_id"] not in used_ids]
+            if not avail:
+                break
+            due_only = [c for c in avail if c["is_sr_due"]]
+            chosen = due_only[0] if due_only else random.choice(avail[: min(6, len(avail))])
+            reason = chosen["reason"]
         used_ids.add(chosen["problem_id"])
         items.append(
             {
@@ -2038,12 +2225,13 @@ def generate_daily_plan(
                 "color": chosen["color"],
                 "band": chosen["band"],
                 "url": chosen["url"],
-                "reason": chosen["reason"],
+                "reason": reason,
+                "tags": tag_map.get(chosen["problem_id"].lower(), []),
                 "target_min": 20 if (chosen["difficulty"] or 0) < 1600 else 25,
                 "done": False,
                 "sr_rating": None,
                 "next_due_date": None,
-                "slot_spec": {"kind": "reac"},
+                "slot_spec": {"kind": "reac", "focus": fk},
             }
         )
         slot_idx += 1
@@ -2051,7 +2239,9 @@ def generate_daily_plan(
     focus_specs = theme["unsolved_focus"]
     for i in range(m_cfg["unsolved_count"]):
         spec = focus_specs[i % len(focus_specs)]
-        picked = _pick_daily_unsolved(catalog, stats, spec, used_ids, review_queue)
+        picked = _pick_daily_unsolved(
+            catalog, stats, spec, used_ids, review_queue, focus=fk, tag_map=tag_map
+        )
         if not picked:
             continue
         used_ids.add(picked["problem_id"])
@@ -2067,11 +2257,12 @@ def generate_daily_plan(
                 "band": picked["band"],
                 "url": picked["url"],
                 "reason": picked["reason"],
+                "tags": picked.get("tags", []),
                 "target_min": picked["target_min"],
                 "done": False,
                 "sr_rating": None,
                 "next_due_date": None,
-                "slot_spec": {"kind": "unsolved", **spec},
+                "slot_spec": {"kind": "unsolved", "focus": fk, **spec},
             }
         )
         slot_idx += 1
@@ -2084,10 +2275,13 @@ def generate_daily_plan(
         "theme_desc": theme["desc"],
         "mode": mode,
         "mode_label": m_cfg["label"],
+        "focus": fk,
+        "focus_label": focus_label,
         "total_target_min": sum(int(x.get("target_min") or 20) for x in items),
         "generated_at_jst": now_jst.strftime("%Y-%m-%d %H:%M JST"),
         "items": items,
     }
+    store["selected_focus"] = fk
     store.setdefault("plans", {})[today_iso] = plan
     all_dates = sorted(store["plans"].keys())
     if len(all_dates) > 30:
@@ -2100,6 +2294,7 @@ def generate_daily_plan(
         "sr_schedule": store.get("sr_schedule", {}),
         "flash_drill_logs": store.get("flash_drill_logs", [])[:30],
         "modes": DAILY_MODES,
+        "focus_modes": list(FOCUS_MODES.values()),
     }
 
 
@@ -2126,6 +2321,9 @@ def reroll_daily_slot(
     cur = items[idx]
     used_ids = {x["problem_id"] for x in items}
     spec = cur.get("slot_spec") or {"kind": cur.get("kind", "unsolved")}
+    fk = normalize_focus_mode(plan.get("focus"))
+    focus_label = FOCUS_MODES[fk]["label"]
+    tag_map = load_merged_problem_tags(data_dir)
 
     if cur.get("kind") == "reac":
         cands = collect_beneficial_reac_candidates(
@@ -2138,9 +2336,15 @@ def reroll_daily_slot(
             today_date=today_iso,
         )
         avail = [c for c in cands if c["problem_id"] not in used_ids]
+        if fk != "balanced":
+            f_avail = [c for c in avail if problem_matches_focus(c["problem_id"], fk, tag_map)]
+            if f_avail:
+                avail = f_avail
         if not avail:
             raise ValueError("差し替え可能な有益既AC候補が見つかりませんでした。")
         chosen = random.choice(avail[: min(15, len(avail))])
+        matched = problem_matches_focus(chosen["problem_id"], fk, tag_map)
+        reason = f"【{focus_label}】({'/'.join(matched[:2])}) {chosen['reason']}" if matched else chosen["reason"]
         items[idx] = {
             **cur,
             "problem_id": chosen["problem_id"],
@@ -2149,13 +2353,16 @@ def reroll_daily_slot(
             "color": chosen["color"],
             "band": chosen["band"],
             "url": chosen["url"],
-            "reason": chosen["reason"],
+            "reason": reason,
+            "tags": tag_map.get(chosen["problem_id"].lower(), []),
             "done": False,
             "sr_rating": None,
             "next_due_date": None,
         }
     else:
-        picked = _pick_daily_unsolved(catalog, stats, spec, used_ids, review_queue)
+        picked = _pick_daily_unsolved(
+            catalog, stats, spec, used_ids, review_queue, focus=fk, tag_map=tag_map
+        )
         if not picked:
             raise ValueError("差し替え可能な未AC問題が見つかりませんでした。")
         items[idx] = {
@@ -2167,6 +2374,7 @@ def reroll_daily_slot(
             "band": picked["band"],
             "url": picked["url"],
             "reason": picked["reason"],
+            "tags": picked.get("tags", []),
             "done": False,
         }
 
@@ -2176,6 +2384,7 @@ def reroll_daily_slot(
         "sr_schedule": store.get("sr_schedule", {}),
         "flash_drill_logs": store.get("flash_drill_logs", [])[:30],
         "modes": DAILY_MODES,
+        "focus_modes": list(FOCUS_MODES.values()),
     }
 
 
@@ -2621,20 +2830,36 @@ def _pick_slot_problem(
     exclude_ids: set[str],
     attempted_mode: str = "prefer",
     contest_scope: str = "abc_arc",
+    focus: str = "balanced",
+    tag_map: dict[str, list[str]] | None = None,
 ) -> dict[str, Any] | None:
     lo = int(slot_spec["min_diff"])
     hi = int(slot_spec["max_diff"])
     fb_hi = int(slot_spec.get("fallback_max", hi + 200))
+    fk = normalize_focus_mode(focus)
+    tmap = tag_map or {}
 
-    def collect(min_d: int, max_d: int, scope: str, allow_ac_fallback: bool = False) -> list[dict[str, Any]]:
+    def collect(
+        min_d: int,
+        max_d: int,
+        scope: str,
+        allow_ac_fallback: bool = False,
+        focus_only: bool = False,
+        allow_unrated_focus: bool = False,
+    ) -> list[dict[str, Any]]:
         out = []
         for pid, p in catalog.items():
             if pid in exclude_ids:
                 continue
             if not allow_ac_fallback and pid in ac_set:
                 continue
+            if focus_only and not problem_matches_focus(pid, fk, tmap):
+                continue
             d = p["difficulty"]
-            if d is None or d < min_d or d > max_d:
+            if d is None:
+                if not (focus_only and allow_unrated_focus):
+                    continue
+            elif d < min_d or d > max_d:
                 continue
             is_att = pid in attempted_set
             if attempted_mode == "exclude" and is_att:
@@ -2646,13 +2871,23 @@ def _pick_slot_problem(
             out.append(p)
         return out
 
-    pool = collect(lo, hi, contest_scope)
+    pool: list[dict[str, Any]] = []
+    if fk != "balanced":
+        pool = collect(lo, hi, contest_scope, focus_only=True)
+        if not pool and contest_scope != "all":
+            pool = collect(lo, hi, "all", focus_only=True)
+        if not pool:
+            pool = collect(max(0, lo - 150), fb_hi, "all", focus_only=True, allow_unrated_focus=True)
+        if not pool:
+            pool = collect(max(0, lo - 300), fb_hi + 200, "all", focus_only=True, allow_unrated_focus=True)
+
+    if not pool:
+        pool = collect(lo, hi, contest_scope)
     if not pool and contest_scope != "all":
         pool = collect(lo, hi, "all")
     if not pool:
         pool = collect(max(0, lo - 100), fb_hi, "all")
     if not pool:
-        # Extreme edge case (e.g. rerolling Grey when user solved 1359/1360 Grey): allow AC'd old problem
         pool = collect(lo, hi, "abc_arc", allow_ac_fallback=True)
     if not pool:
         return None
@@ -2660,13 +2895,13 @@ def _pick_slot_problem(
     if attempted_mode == "prefer":
         att_pool = [p for p in pool if p["id"] in attempted_set]
         if att_pool:
-            # 70% chance to prefer Attempted if available, keeping variety across rerolls
             if random.random() < 0.7 or len(att_pool) == len(pool):
                 pool = att_pool
 
     chosen = random.choice(pool)
     is_att = chosen["id"] in attempted_set
     is_ac_fb = chosen["id"] in ac_set
+    matched_tags = problem_matches_focus(chosen["id"], fk, tmap)
     return {
         "slot": slot_spec["label"],
         "target_min": slot_spec.get("target_min"),
@@ -2682,6 +2917,8 @@ def _pick_slot_problem(
         "color": chosen["color"],
         "status": "AC済(補充)" if is_ac_fb else ("Attempted" if is_att else "Unsolved"),
         "url": chosen["url"],
+        "tags": tmap.get(chosen["id"].lower(), []),
+        "focus_matched": bool(matched_tags),
     }
 
 
@@ -2692,9 +2929,12 @@ def generate_vcon_set(
     attempted_mode: str = "prefer",
     contest_scope: str = "abc_arc",
     exclude_ids: set[str] | None = None,
+    focus: str = "balanced",
+    tag_map: dict[str, list[str]] | None = None,
 ) -> dict[str, Any]:
     if preset_id not in VCON_PRESETS:
         raise ValueError(f"Unknown vcon preset: {preset_id}")
+    fk = normalize_focus_mode(focus)
     preset = VCON_PRESETS[preset_id]
     ac_set = set(stats["ac_problems"].keys())
     attempted_set = stats["attempted_only"]
@@ -2703,7 +2943,7 @@ def generate_vcon_set(
     picked: list[dict[str, Any]] = []
     for spec in preset["slots"]:
         item = _pick_slot_problem(
-            catalog, ac_set, attempted_set, spec, used, attempted_mode, contest_scope
+            catalog, ac_set, attempted_set, spec, used, attempted_mode, contest_scope, focus=fk, tag_map=tag_map
         )
         if item is not None:
             used.add(item["id"])
@@ -2716,6 +2956,8 @@ def generate_vcon_set(
         "description": preset["description"],
         "attempted_mode": attempted_mode,
         "contest_scope": contest_scope,
+        "focus": fk,
+        "focus_label": FOCUS_MODES[fk]["label"],
         "problems": picked,
     }
 
@@ -2728,16 +2970,27 @@ def reroll_vcon_slot(
     attempted_mode: str = "prefer",
     contest_scope: str = "abc_arc",
     exclude_ids: set[str] | None = None,
+    focus: str = "balanced",
+    tag_map: dict[str, list[str]] | None = None,
 ) -> dict[str, Any]:
     if preset_id not in VCON_PRESETS:
         raise ValueError(f"Unknown vcon preset: {preset_id}")
     slots = VCON_PRESETS[preset_id]["slots"]
     if slot_index < 0 or slot_index >= len(slots):
         raise ValueError(f"Invalid slot_index: {slot_index}")
+    fk = normalize_focus_mode(focus)
     ac_set = set(stats["ac_problems"].keys())
     attempted_set = stats["attempted_only"]
     item = _pick_slot_problem(
-        catalog, ac_set, attempted_set, slots[slot_index], set(exclude_ids or set()), attempted_mode, contest_scope
+        catalog,
+        ac_set,
+        attempted_set,
+        slots[slot_index],
+        set(exclude_ids or set()),
+        attempted_mode,
+        contest_scope,
+        focus=fk,
+        tag_map=tag_map,
     )
     if item is None:
         raise ValueError("該当条件で差し替え可能な候補が見つかりませんでした。")
@@ -3234,12 +3487,13 @@ def build_dashboard_bundle(
     vcon_history = load_vcon_history(data_dir)
     vcon_analytics = compute_vcon_analytics(vcon_history)
     review_queue = load_review_queue(data_dir)
-    problem_tags = load_problem_tags(data_dir)
+    problem_tags = load_merged_problem_tags(data_dir)
     pattern_book = load_pattern_book(data_dir)
     daily_store = load_daily_plan_store(data_dir)
     today_iso = datetime.now(JST).date().isoformat()
     existing_today = daily_store.get("plans", {}).get(today_iso)
     cur_mode = (existing_today or {}).get("mode") or "standard"
+    cur_focus = normalize_focus_mode((existing_today or {}).get("focus") or daily_store.get("selected_focus"))
     daily_plan = generate_daily_plan(
         data_dir=data_dir,
         catalog=catalog,
@@ -3248,6 +3502,7 @@ def build_dashboard_bundle(
         state=state,
         review_queue=review_queue,
         mode=cur_mode,
+        focus=cur_focus,
         date_str=today_iso,
         force_regenerate=False,
     )
@@ -3262,6 +3517,7 @@ def build_dashboard_bundle(
         "unsolved_problems": unsolved_problems,
         "problem_index": problem_index,
         "problem_tags": problem_tags,
+        "focus_modes": list(FOCUS_MODES.values()),
         "pattern_book": pattern_book,
         "daily_plan": daily_plan,
         "bug_dna": bug_dna,
@@ -3746,7 +4002,7 @@ def find_similar_problems(
 ) -> dict[str, Any]:
     ac_set = set(stats["ac_problems"].keys())
     attempted_set = stats["attempted_only"]
-    tags_map = problem_tags if problem_tags is not None else load_problem_tags(DEFAULT_DATA_DIR)
+    tags_map = problem_tags if problem_tags is not None else load_merged_problem_tags(DEFAULT_DATA_DIR)
 
     target: dict[str, Any] | None = None
     estimated = False
@@ -3939,6 +4195,7 @@ def cmd_daily(args: argparse.Namespace) -> int:
         state=state,
         review_queue=review_queue,
         mode=args.mode,
+        focus=args.focus,
         date_str=args.date,
         force_regenerate=args.regenerate,
     )
@@ -3947,8 +4204,9 @@ def cmd_daily(args: argparse.Namespace) -> int:
         return 0
 
     plan = payload["today"]
+    focus_badge = f" / フォーカス: `{plan.get('focus_label') or 'バランス（通常）'}`"
     print(f"# Today's Mission ({plan['date']} / {plan['weekday_ja']}曜) — {plan['theme_title']}")
-    print(f"- **モード**: `{plan['mode_label']}`（合計目安 `{plan['total_target_min']}分`）")
+    print(f"- **モード**: `{plan['mode_label']}`{focus_badge}（合計目安 `{plan['total_target_min']}分`）")
     print(f"- **テーマ方針**: {plan['theme_desc']}\n")
     print("| 枠 | 種別 | 問題ID | タイトル | Diff | 目安 | 選定理由 | 状態 | URL |")
     print("|---|---|---|---|---:|---:|---|---|---|")
@@ -4017,6 +4275,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_daily = sub.add_parser("daily", help="Generate or display today's daily mission plan (re-AC + unsolved)")
     p_daily.add_argument("--mode", choices=["light", "standard", "heavy"], default="standard", help="Time mode")
+    p_daily.add_argument(
+        "--focus",
+        choices=list(FOCUS_MODES.keys()),
+        default="balanced",
+        help="Domain focus mode (balanced/dp/ds/graph/math/adhoc/special)",
+    )
     p_daily.add_argument("--date", default=None, help="Target JST date (YYYY-MM-DD)")
     p_daily.add_argument("--regenerate", action="store_true", help="Force regenerate today's mission")
     p_daily.add_argument("--format", choices=["markdown", "json"], default="markdown")

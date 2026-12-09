@@ -83,7 +83,8 @@ def load_or_build_bundle(cfg: CoachAppConfig) -> dict[str, Any]:
     bundle["vcon_history"] = history
     bundle["vcon_analytics"] = coach_cli.compute_vcon_analytics(history)
     bundle["review_queue"] = coach_cli.load_review_queue(cfg.data_dir)
-    bundle["problem_tags"] = coach_cli.load_problem_tags(cfg.data_dir)
+    bundle["problem_tags"] = coach_cli.load_merged_problem_tags(cfg.data_dir)
+    bundle["focus_modes"] = list(coach_cli.FOCUS_MODES.values())
     bundle["pattern_book"] = coach_cli.load_pattern_book(cfg.data_dir)
     daily_store = coach_cli.load_daily_plan_store(cfg.data_dir)
     today_iso = datetime.now(coach_cli.JST).date().isoformat()
@@ -93,12 +94,14 @@ def load_or_build_bundle(cfg: CoachAppConfig) -> dict[str, Any]:
             "sr_schedule": daily_store.get("sr_schedule", {}),
             "flash_drill_logs": daily_store.get("flash_drill_logs", [])[:30],
             "modes": coach_cli.DAILY_MODES,
+            "focus_modes": list(coach_cli.FOCUS_MODES.values()),
         }
     elif "daily_plan" not in bundle or "bug_dna" not in bundle or "contest_time_loss" not in bundle:
         catalog, stats, submissions, contests = coach_cli.load_cached_full_state(cfg.user, cfg.cache_dir)
         st = bundle.get("state") or coach_cli.load_or_init_dashboard_state(cfg.data_dir, cfg.user, catalog, stats)
+        cur_focus = coach_cli.normalize_focus_mode(daily_store.get("selected_focus"))
         bundle["daily_plan"] = coach_cli.generate_daily_plan(
-            cfg.data_dir, catalog, submissions, stats, st, bundle["review_queue"], mode="standard", date_str=today_iso
+            cfg.data_dir, catalog, submissions, stats, st, bundle["review_queue"], mode="standard", focus=cur_focus, date_str=today_iso
         )
         bundle["bug_dna"] = coach_cli.compute_bug_dna(bundle["review_queue"], st.get("weakness_logs", []), submissions)
         bundle["contest_time_loss"] = coach_cli.compute_contest_time_loss(submissions, contests, catalog, limit=10)
@@ -122,7 +125,8 @@ def refresh_bundle_and_standalone(cfg: CoachAppConfig, state: dict[str, Any] | N
         bundle["vcon_history"] = history
         bundle["vcon_analytics"] = coach_cli.compute_vcon_analytics(history)
         bundle["review_queue"] = coach_cli.load_review_queue(cfg.data_dir)
-        bundle["problem_tags"] = coach_cli.load_problem_tags(cfg.data_dir)
+        bundle["problem_tags"] = coach_cli.load_merged_problem_tags(cfg.data_dir)
+        bundle["focus_modes"] = list(coach_cli.FOCUS_MODES.values())
         bundle["pattern_book"] = coach_cli.load_pattern_book(cfg.data_dir)
         daily_store = coach_cli.load_daily_plan_store(cfg.data_dir)
         today_iso = datetime.now(coach_cli.JST).date().isoformat()
@@ -132,6 +136,7 @@ def refresh_bundle_and_standalone(cfg: CoachAppConfig, state: dict[str, Any] | N
                 "sr_schedule": daily_store.get("sr_schedule", {}),
                 "flash_drill_logs": daily_store.get("flash_drill_logs", [])[:30],
                 "modes": coach_cli.DAILY_MODES,
+                "focus_modes": list(coach_cli.FOCUS_MODES.values()),
             }
         # Refresh Bug DNA whenever weakness_logs or review_queue changed
         try:
@@ -319,12 +324,13 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                 try:
                     qs = parse_qs(parsed.query)
                     mode = (qs.get("mode") or ["standard"])[0].strip()
+                    focus = coach_cli.normalize_focus_mode((qs.get("focus") or ["balanced"])[0])
                     with STATE_LOCK:
                         catalog, stats, submissions, _contests = coach_cli.load_cached_full_state(cfg.user, cfg.cache_dir)
                         state = coach_cli.load_or_init_dashboard_state(cfg.data_dir, cfg.user, catalog, stats)
                         rq = coach_cli.load_review_queue(cfg.data_dir)
                         dp = coach_cli.generate_daily_plan(
-                            cfg.data_dir, catalog, submissions, stats, state, rq, mode=mode, force_regenerate=False
+                            cfg.data_dir, catalog, submissions, stats, state, rq, mode=mode, focus=focus, force_regenerate=False
                         )
                     self._send_json(dp)
                 except Exception as exc:
@@ -371,7 +377,7 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                         return
 
                     catalog, stats = coach_cli.load_cached_state(cfg.user, cfg.cache_dir)
-                    problem_tags = coach_cli.load_problem_tags(cfg.data_dir)
+                    problem_tags = coach_cli.load_merged_problem_tags(cfg.data_dir)
                     payload = coach_cli.find_similar_problems(
                         catalog=catalog,
                         stats=stats,
@@ -464,7 +470,7 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                     similar_list: list[dict[str, Any]] = []
                     if pid and p_meta and (analysis.get("suggest_similar") or include_similar):
                         try:
-                            problem_tags = coach_cli.load_problem_tags(cfg.data_dir)
+                            problem_tags = coach_cli.load_merged_problem_tags(cfg.data_dir)
                             sim = coach_cli.find_similar_problems(
                                 catalog=catalog,
                                 stats=stats,
@@ -593,6 +599,12 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                             state.setdefault("weakness_logs", []).insert(0, wl_entry)
                             coach_cli.append_weakness_to_markdown(cfg.data_dir, wl_entry)
 
+                        # Optional genre tags learning into problem_tags.json
+                        raw_gtags = body.get("genre_tags") or []
+                        genre_tags = [str(t).strip() for t in raw_gtags if str(t).strip()] if isinstance(raw_gtags, list) else []
+                        if genre_tags:
+                            coach_cli.upsert_problem_tags(cfg.data_dir, pid, genre_tags)
+
                         # Optional 1-line Pattern Book registration during review save
                         pat_trigger = str(body.get("pattern_trigger") or "").strip()
                         pat_solution = str(body.get("pattern_solution") or "").strip()
@@ -600,7 +612,7 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                         if pat_trigger and pat_solution:
                             pat_tags = [
                                 t.strip()
-                                for t in (body.get("pattern_tags") or feedback.get("cause_tags") or ["典型"])
+                                for t in (body.get("pattern_tags") or genre_tags or feedback.get("cause_tags") or ["典型"])
                                 if str(t).strip()
                             ]
                             patterns.insert(
@@ -615,6 +627,7 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                                 },
                             )
                             coach_cli.save_pattern_book(cfg.data_dir, patterns)
+                            coach_cli.upsert_problem_tags(cfg.data_dir, pid, pat_tags)
 
                         bundle = refresh_bundle_and_standalone(cfg, state)
 
@@ -624,6 +637,7 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                             "review_queue": rq,
                             "weakness_logs": state.get("weakness_logs", []),
                             "pattern_book": patterns,
+                            "problem_tags": bundle.get("problem_tags", {}),
                             "bug_dna": bundle.get("bug_dna"),
                         }
                     )
@@ -694,8 +708,10 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                     preset_id = str(body.get("preset_id") or "df_75")
                     attempted_mode = str(body.get("attempted_mode") or "prefer")
                     contest_scope = str(body.get("contest_scope") or "abc_arc")
+                    focus = coach_cli.normalize_focus_mode(body.get("focus"))
                     exclude_ids = set(body.get("exclude_ids") or [])
                     catalog, stats = coach_cli.load_cached_state(cfg.user, cfg.cache_dir)
+                    tag_map = coach_cli.load_merged_problem_tags(cfg.data_dir)
                     vcon_set = coach_cli.generate_vcon_set(
                         catalog=catalog,
                         stats=stats,
@@ -703,6 +719,8 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                         attempted_mode=attempted_mode,
                         contest_scope=contest_scope,
                         exclude_ids=exclude_ids,
+                        focus=focus,
+                        tag_map=tag_map,
                     )
                     self._send_json(vcon_set)
                 except Exception as exc:
@@ -716,8 +734,10 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                     slot_index = int(body.get("slot_index", 0))
                     attempted_mode = str(body.get("attempted_mode") or "prefer")
                     contest_scope = str(body.get("contest_scope") or "abc_arc")
+                    focus = coach_cli.normalize_focus_mode(body.get("focus"))
                     exclude_ids = set(body.get("exclude_ids") or [])
                     catalog, stats = coach_cli.load_cached_state(cfg.user, cfg.cache_dir)
+                    tag_map = coach_cli.load_merged_problem_tags(cfg.data_dir)
                     replacement = coach_cli.reroll_vcon_slot(
                         catalog=catalog,
                         stats=stats,
@@ -726,6 +746,8 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                         attempted_mode=attempted_mode,
                         contest_scope=contest_scope,
                         exclude_ids=exclude_ids,
+                        focus=focus,
+                        tag_map=tag_map,
                     )
                     self._send_json(replacement)
                 except Exception as exc:
@@ -801,6 +823,7 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                 try:
                     body = self._read_json_body()
                     mode = str(body.get("mode") or "standard")
+                    focus = coach_cli.normalize_focus_mode(body.get("focus"))
                     regenerate = bool(body.get("regenerate", False))
                     with STATE_LOCK:
                         catalog, stats, submissions, _contests = coach_cli.load_cached_full_state(cfg.user, cfg.cache_dir)
@@ -814,6 +837,7 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                             state,
                             rq,
                             mode=mode,
+                            focus=focus,
                             force_regenerate=regenerate,
                         )
                         refresh_bundle_and_standalone(cfg, None)
@@ -894,8 +918,17 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                         patterns = coach_cli.load_pattern_book(cfg.data_dir)
                         patterns.insert(0, entry)
                         coach_cli.save_pattern_book(cfg.data_dir, patterns)
-                        refresh_bundle_and_standalone(cfg, None)
-                    self._send_json({"ok": True, "entry": entry, "pattern_book": patterns})
+                        for linked_pid in pids:
+                            coach_cli.upsert_problem_tags(cfg.data_dir, linked_pid, entry["tags"])
+                        bundle = refresh_bundle_and_standalone(cfg, None)
+                    self._send_json(
+                        {
+                            "ok": True,
+                            "entry": entry,
+                            "pattern_book": patterns,
+                            "problem_tags": bundle.get("problem_tags", {}),
+                        }
+                    )
                 except Exception as exc:
                     self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
                 return

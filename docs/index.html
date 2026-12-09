@@ -704,10 +704,20 @@
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <h2 class="card-title" id="dm-title">🎯 Today's Mission</h2>
             <span class="pill pill-cyan" id="dm-progress-pill">0 / 0 完了</span>
+            <span class="pill" id="dm-focus-pill" style="display:none;color:#d8b4fe;border-color:rgba(168,85,247,0.45);background:rgba(168,85,247,0.14);"></span>
           </div>
           <div class="card-sub" id="dm-subtitle">曜日テーマ × 時間モードから有益な既AC復習(SR)と未AC演習を自動編成</div>
         </div>
         <div class="chip-row" id="dm-mode-controls">
+          <select class="select server-only" id="dm-focus-select" style="padding:5px 9px;font-size:12px;" title="分野別フォーカスモード">
+            <option value="balanced">🎯 バランス（通常）</option>
+            <option value="dp">🎯 DP特化</option>
+            <option value="ds">🎯 データ構造・クエリ特化</option>
+            <option value="graph">🎯 グラフ・木・フロー特化</option>
+            <option value="math">🎯 数え上げ・数学特化</option>
+            <option value="adhoc">🎯 考察・貪欲・構築特化</option>
+            <option value="special">🎯 文字列・ビット・幾何特化</option>
+          </select>
           <button class="chip" type="button" data-action="set-daily-mode" data-mode="light">ライト 1h</button>
           <button class="chip active" type="button" data-action="set-daily-mode" data-mode="standard">標準 2h</button>
           <button class="chip" type="button" data-action="set-daily-mode" data-mode="heavy">ガッツリ 3.5h</button>
@@ -819,6 +829,17 @@
           <span style="width:10px;"></span>
           <button class="chip" id="toggle-attempted">Attemptedのみ</button>
           <button class="chip" id="toggle-recent-abc">直近ABC優先 (467〜487 D〜F)</button>
+        </div>
+
+        <div class="chip-row" id="unsolved-focus-chips">
+          <span class="card-sub" style="margin-right:4px;">分野フォーカス:</span>
+          <button class="chip active" type="button" data-action="set-unsolved-focus" data-focus="balanced">すべて</button>
+          <button class="chip" type="button" data-action="set-unsolved-focus" data-focus="dp">DP特化</button>
+          <button class="chip" type="button" data-action="set-unsolved-focus" data-focus="ds">データ構造</button>
+          <button class="chip" type="button" data-action="set-unsolved-focus" data-focus="graph">グラフ・木</button>
+          <button class="chip" type="button" data-action="set-unsolved-focus" data-focus="math">数え上げ・数学</button>
+          <button class="chip" type="button" data-action="set-unsolved-focus" data-focus="adhoc">考察・構築</button>
+          <button class="chip" type="button" data-action="set-unsolved-focus" data-focus="special">文字列・ビット・幾何</button>
         </div>
 
         <div class="chip-row">
@@ -1124,6 +1145,17 @@
           <option value="all">全コンテスト</option>
         </select>
 
+        <label class="card-sub">分野:</label>
+        <select class="select" id="vcon-focus">
+          <option value="balanced" selected>バランス（通常）</option>
+          <option value="dp">DP特化</option>
+          <option value="ds">データ構造・クエリ特化</option>
+          <option value="graph">グラフ・木・フロー特化</option>
+          <option value="math">数え上げ・数学特化</option>
+          <option value="adhoc">考察・貪欲・構築特化</option>
+          <option value="special">文字列・ビット・幾何特化</option>
+        </select>
+
         <label class="card-sub">制限時間(分):</label>
         <input class="input" id="vcon-duration-min" type="number" style="width:82px;" value="75" min="5" max="300" step="5" />
 
@@ -1323,6 +1355,33 @@
       </div>
 
       <div class="field">
+        <label>🏷 ジャンルタグ（任意・保存時に `problem_tags.json` へ自動学習）</label>
+        <div class="chip-row" id="rm-genre-selector">
+          <button type="button" class="chip" data-action="toggle-rm-genre" data-gtag="DP">DP</button>
+          <button type="button" class="chip" data-action="toggle-rm-genre" data-gtag="区間DP">区間DP</button>
+          <button type="button" class="chip" data-action="toggle-rm-genre" data-gtag="bitDP">bitDP</button>
+          <button type="button" class="chip" data-action="toggle-rm-genre" data-gtag="木DP">木DP</button>
+          <button type="button" class="chip" data-action="toggle-rm-genre" data-gtag="データ構造">データ構造</button>
+          <button type="button" class="chip" data-action="toggle-rm-genre" data-gtag="セグ木">セグ木</button>
+          <button type="button" class="chip" data-action="toggle-rm-genre" data-gtag="遅延セグ木">遅延セグ木</button>
+          <button type="button" class="chip" data-action="toggle-rm-genre" data-gtag="グラフ">グラフ</button>
+          <button type="button" class="chip" data-action="toggle-rm-genre" data-gtag="木">木</button>
+          <button type="button" class="chip" data-action="toggle-rm-genre" data-gtag="最短経路">最短経路</button>
+          <button type="button" class="chip" data-action="toggle-rm-genre" data-gtag="UnionFind">UnionFind</button>
+          <button type="button" class="chip" data-action="toggle-rm-genre" data-gtag="数え上げ">数え上げ</button>
+          <button type="button" class="chip" data-action="toggle-rm-genre" data-gtag="数学">数学</button>
+          <button type="button" class="chip" data-action="toggle-rm-genre" data-gtag="期待値">期待値</button>
+          <button type="button" class="chip" data-action="toggle-rm-genre" data-gtag="考察">考察</button>
+          <button type="button" class="chip" data-action="toggle-rm-genre" data-gtag="貪欲">貪欲</button>
+          <button type="button" class="chip" data-action="toggle-rm-genre" data-gtag="構築">構築</button>
+          <button type="button" class="chip" data-action="toggle-rm-genre" data-gtag="二分探索">二分探索</button>
+          <button type="button" class="chip" data-action="toggle-rm-genre" data-gtag="文字列">文字列</button>
+          <button type="button" class="chip" data-action="toggle-rm-genre" data-gtag="XOR">XOR</button>
+          <button type="button" class="chip" data-action="toggle-rm-genre" data-gtag="幾何">幾何</button>
+        </div>
+      </div>
+
+      <div class="field">
         <label for="rm-comment-reply">💬 ユーザーコメントへの回答・思考の振り返り</label>
         <textarea class="textarea" id="rm-comment-reply" style="min-height:60px;" placeholder="コード内コメントの疑問・迷いに対する整理や回答"></textarea>
       </div>
@@ -1378,6 +1437,7 @@
       <select class="select" id="drill-pool-mode" style="flex:1;min-width:170px;">
         <option value="blue-high-yellow" selected>青上位〜黄入門 (1750–2150)</option>
         <option value="blue">青Diff全体 (1600–1999)</option>
+        <option value="current-focus">現在の分野フォーカスから出題</option>
         <option value="current-filter">現在のTab2フィルタ結果から出題</option>
       </select>
       <button class="chip active" type="button" data-action="set-drill-dur" data-sec="180">3分</button>
@@ -1519,11 +1579,40 @@ const DEFAULT_VCON_PRESETS = [
   },
 ];
 
+const FOCUS_MODES_DEFAULT = {
+  balanced: { id: "balanced", label: "バランス（通常）", tags: [] },
+  dp:       { id: "dp",       label: "DP特化", tags: ["DP", "区間DP", "bitDP", "木DP", "期待値DP", "桁DP", "挿入DP", "高速化DP"] },
+  ds:       { id: "ds",       label: "データ構造・クエリ特化", tags: ["データ構造", "セグ木", "遅延セグ木", "BIT", "座標圧縮", "オフラインクエリ"] },
+  graph:    { id: "graph",    label: "グラフ・木・フロー特化", tags: ["グラフ", "木", "最短経路", "SCC", "LCA", "オイラーツアー", "フロー", "UnionFind"] },
+  math:     { id: "math",     label: "数え上げ・数学特化", tags: ["数え上げ", "数学", "組み合わせ", "包除原理", "主客転倒", "期待値", "整数論"] },
+  adhoc:    { id: "adhoc",    label: "考察・貪欲・構築特化", tags: ["考察", "貪欲", "構築", "二分探索", "逆順操作", "ゲーム"] },
+  special:  { id: "special",  label: "文字列・ビット・幾何特化", tags: ["文字列", "Trie", "RollingHash", "ビット演算", "XOR", "幾何"] },
+};
+
+function getFocusTagSet(focusKey) {
+  const k = focusKey || "balanced";
+  const modes = APP.data?.focus_modes;
+  if (Array.isArray(modes)) {
+    const found = modes.find(m => m.id === k);
+    if (found) return new Set(found.tags || []);
+  }
+  return new Set((FOCUS_MODES_DEFAULT[k] || FOCUS_MODES_DEFAULT.balanced).tags || []);
+}
+
+function problemMatchesFocusJs(pid, focusKey) {
+  if (!focusKey || focusKey === "balanced") return true;
+  const fset = getFocusTagSet(focusKey);
+  if (!fset.size) return true;
+  const ptags = (APP.data?.problem_tags || {})[String(pid || "").toLowerCase()] || [];
+  return ptags.some(t => fset.has(t));
+}
+
 const APP = {
   serverMode: false,
   data: null,
   unsolvedPreset: "blue",
   unsolvedSeries: "all",
+  unsolvedFocus: "balanced",
   unsolvedAttemptedOnly: false,
   unsolvedRecentAbc: false,
   unsolvedShowLimit: 60,
@@ -1972,6 +2061,9 @@ function updateUnsolvedChips() {
   });
   document.getElementById("toggle-attempted").classList.toggle("active-warn", APP.unsolvedAttemptedOnly);
   document.getElementById("toggle-recent-abc").classList.toggle("active", APP.unsolvedRecentAbc);
+  document.querySelectorAll("#unsolved-focus-chips .chip").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.focus === APP.unsolvedFocus);
+  });
 }
 
 function getFilteredUnsolved() {
@@ -1986,6 +2078,11 @@ function getFilteredUnsolved() {
   const filtered = list.filter(p => {
     if (APP.unsolvedRecentAbc) {
       if (!(p.s === "abc" && p.n >= 467 && p.n <= 487 && ["D", "E", "F"].includes(p.i))) return false;
+    } else if (APP.unsolvedFocus !== "balanced") {
+      if (!problemMatchesFocusJs(p.id, APP.unsolvedFocus)) return false;
+      if (APP.unsolvedSeries !== "all" && p.s !== APP.unsolvedSeries) return false;
+      if (minD !== null && p.d !== null && p.d < minD) return false;
+      if (maxD !== null && p.d !== null && p.d > maxD) return false;
     } else {
       if (APP.unsolvedSeries !== "all" && p.s !== APP.unsolvedSeries) return false;
       if (minD !== null && (p.d === null || p.d < minD)) return false;
@@ -1993,7 +2090,8 @@ function getFilteredUnsolved() {
     }
     if (APP.unsolvedAttemptedOnly && p.st !== "Attempted") return false;
     if (q) {
-      const hay = `${p.id} ${p.c} ${p.t} ${p.b}`.toLowerCase();
+      const ptags = ((APP.data?.problem_tags || {})[p.id] || []).join(" ");
+      const hay = `${p.id} ${p.c} ${p.t} ${p.b} ${ptags}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -2033,11 +2131,17 @@ function renderUnsolved() {
   if (!shown.length) {
     tbody.innerHTML = `<tr><td colspan="6" class="empty-state">条件に一致する未AC問題はありません。</td></tr>`;
   } else {
-    tbody.innerHTML = shown.map(p => `
+    const tagMap = APP.data?.problem_tags || {};
+    tbody.innerHTML = shown.map(p => {
+      const ptags = (tagMap[p.id] || []).slice(0, 4);
+      const tagsHtml = ptags.length
+        ? `<div>${ptags.map(t => `<span class="tag-pill">${escapeHtml(t)}</span>`).join("")}</div>`
+        : "";
+      return `
       <tr>
         <td class="mono"><a href="${safeHref(p.u)}" target="_blank" rel="noopener">${escapeHtml(p.id)}</a></td>
         <td class="col-band"><span class="pill">${escapeHtml(p.b)}</span></td>
-        <td><a href="${safeHref(p.u)}" target="_blank" rel="noopener">${escapeHtml(p.t)}</a></td>
+        <td><a href="${safeHref(p.u)}" target="_blank" rel="noopener">${escapeHtml(p.t)}</a>${tagsHtml}</td>
         <td>${diffBadgeHtml(p.d)}</td>
         <td>${statusBadgeHtml(p.st)}</td>
         <td style="white-space:nowrap;">
@@ -2047,7 +2151,8 @@ function renderUnsolved() {
           <button class="btn btn-sm btn-ghost server-only" type="button" data-action="open-review-modal" data-pid="${escapeHtml(p.id)}" data-url="${safeHref(p.u)}">🔍 レビュー</button>
         </td>
       </tr>
-    `).join("");
+    `;
+    }).join("");
   }
 
   const moreBtn = document.getElementById("btn-load-more");
@@ -2682,6 +2787,7 @@ function bindEvents() {
   document.getElementById("btn-reset-unsolved").addEventListener("click", () => {
     APP.unsolvedPreset = "blue";
     APP.unsolvedSeries = "all";
+    APP.unsolvedFocus = "balanced";
     APP.unsolvedAttemptedOnly = false;
     APP.unsolvedRecentAbc = false;
     APP.unsolvedShowLimit = 60;
@@ -2810,6 +2916,25 @@ function bindDelegatedActions() {
     else if (act === "set-rm-mode") setReviewModalMode(el.dataset.mode);
     else if (act === "set-hint-situation") setHintSituation(el.dataset.sit);
     else if (act === "set-hint-level") setHintLevel(el.dataset.lv);
+    else if (act === "set-unsolved-focus") {
+      APP.unsolvedFocus = el.dataset.focus || "balanced";
+      APP.unsolvedRecentAbc = false;
+      APP.unsolvedShowLimit = 60;
+      if (APP.unsolvedFocus !== "balanced") {
+        APP.unsolvedPreset = "all";
+        applyPresetBounds("all");
+      }
+      updateUnsolvedChips();
+      renderUnsolved();
+    }
+    else if (act === "toggle-rm-genre") {
+      const g = el.dataset.gtag;
+      if (g) {
+        if (RM.genreTags.has(g)) RM.genreTags.delete(g);
+        else RM.genreTags.add(g);
+        updateRmTagUi();
+      }
+    }
   });
 
   document.addEventListener("change", e => {
@@ -2835,6 +2960,7 @@ const RM = {
   userComments: [],
   similarProblems: [],
   tags: new Set(["考察漏れ"]),
+  genreTags: new Set(),
 };
 
 function setReviewModalMode(mode) {
@@ -3007,6 +3133,9 @@ function updateRmTagUi() {
   document.querySelectorAll("#rm-tag-selector .chip").forEach(btn => {
     btn.classList.toggle("active", RM.tags.has(btn.dataset.rtag));
   });
+  document.querySelectorAll("#rm-genre-selector .chip").forEach(btn => {
+    btn.classList.toggle("active", RM.genreTags.has(btn.dataset.gtag));
+  });
 }
 
 function renderRmCommentsAndSimilar() {
@@ -3074,6 +3203,8 @@ window.openReviewModal = function(item = null) {
   RM.userComments = Array.isArray(item && item.user_comments) ? [...item.user_comments] : [];
   RM.similarProblems = Array.isArray(fb.similar_problems) ? [...fb.similar_problems] : [];
   RM.tags = new Set(Array.isArray(fb.cause_tags) && fb.cause_tags.length ? fb.cause_tags : ["考察漏れ"]);
+  const existingGenre = pid ? ((APP.data?.problem_tags || {})[pid.toLowerCase()] || []) : [];
+  RM.genreTags = new Set(existingGenre);
   updateRmTagUi();
 
   document.getElementById("rm-comment-reply").value = fb.comment_reply || "";
@@ -3216,6 +3347,7 @@ async function submitInSiteReview(e) {
       user_comments: RM.userComments,
       feedback,
       also_add_weakness_log: alsoWl,
+      genre_tags: Array.from(RM.genreTags),
       pattern_trigger: patTrigger,
       pattern_solution: patSolution,
     });
@@ -3224,6 +3356,7 @@ async function submitInSiteReview(e) {
     APP.data.review_queue = json.review_queue;
     APP.data.state.weakness_logs = json.weakness_logs;
     if (json.pattern_book) APP.data.pattern_book = json.pattern_book;
+    if (json.problem_tags) APP.data.problem_tags = json.problem_tags;
     if (json.bug_dna) APP.data.bug_dna = json.bug_dna;
     APP.rqStatusFilter = "reviewed";
     closeReviewModal();
@@ -3278,12 +3411,20 @@ function bindInSiteEvents() {
     });
   });
 
-  // Daily Mission regen
+  // Daily Mission regen & focus switcher
   const dmRegen = document.getElementById("btn-dm-regen");
   if (dmRegen) {
     dmRegen.addEventListener("click", () => {
       const curMode = APP.data?.daily_plan?.today?.mode || "standard";
-      setDailyMode(curMode, true);
+      const curFocus = document.getElementById("dm-focus-select")?.value || APP.data?.daily_plan?.today?.focus || "balanced";
+      setDailyMode(curMode, true, curFocus);
+    });
+  }
+  const dmFocusSel = document.getElementById("dm-focus-select");
+  if (dmFocusSel) {
+    dmFocusSel.addEventListener("change", () => {
+      const curMode = APP.data?.daily_plan?.today?.mode || "standard";
+      setDailyMode(curMode, true, dmFocusSel.value || "balanced");
     });
   }
 
@@ -3305,9 +3446,10 @@ function bindInSiteEvents() {
         const json = await res.json();
         if (!res.ok) throw new Error(json.error || "登録失敗");
         APP.data.pattern_book = json.pattern_book;
+        if (json.problem_tags) APP.data.problem_tags = json.problem_tags;
         patForm.reset();
         renderWeakness();
-        showToast("逆引き典型図鑑に登録しました！");
+        showToast("逆引き典型図鑑（＋問題タグ）に登録しました！");
       } catch (err) {
         showToast("登録エラー: " + err.message);
       }
@@ -3364,11 +3506,25 @@ function renderDailyMission() {
   const doneCnt = plan.items.filter(x => x.done).length;
   document.getElementById("dm-progress-pill").textContent = `${doneCnt} / ${plan.items.length} 完了`;
 
+  const curFocus = plan.focus || "balanced";
+  const focusSel = document.getElementById("dm-focus-select");
+  if (focusSel) focusSel.value = curFocus;
+  const focusPill = document.getElementById("dm-focus-pill");
+  if (focusPill) {
+    if (curFocus !== "balanced") {
+      focusPill.textContent = `🎯 ${plan.focus_label || curFocus}`;
+      focusPill.style.display = "inline-flex";
+    } else {
+      focusPill.style.display = "none";
+    }
+  }
+
   document.querySelectorAll("#dm-mode-controls [data-mode]").forEach(btn => {
     btn.classList.toggle("active", btn.dataset.mode === plan.mode);
     if (!APP.serverMode) btn.disabled = true;
   });
 
+  const tagMap = APP.data?.problem_tags || {};
   box.innerHTML = plan.items.map(it => {
     const isReac = it.kind === "reac";
     const kindBadge = isReac
@@ -3376,6 +3532,10 @@ function renderDailyMission() {
       : `<span class="status-badge badge-new">未AC演習</span>`;
     const dueBadge = it.next_due_date
       ? `<span class="pill pill-live">次回: ${escapeHtml(it.next_due_date)}</span>`
+      : "";
+    const itemTags = (it.tags && it.tags.length ? it.tags : (tagMap[it.problem_id] || [])).slice(0, 4);
+    const itemTagsHtml = itemTags.length
+      ? `<div>${itemTags.map(t => `<span class="tag-pill">${escapeHtml(t)}</span>`).join("")}</div>`
       : "";
     const actionArea = isReac
       ? `
@@ -3408,6 +3568,7 @@ function renderDailyMission() {
           <span>${escapeHtml(it.title)}</span>
           ${diffBadgeHtml(it.difficulty)}
         </div>
+        ${itemTagsHtml}
         <div class="mission-reason"><strong>なぜ今日有益か:</strong> ${escapeHtml(it.reason || it.role || "")}</div>
         ${actionArea}
       </div>
@@ -3415,18 +3576,20 @@ function renderDailyMission() {
   }).join("");
 }
 
-async function setDailyMode(mode, regenerate = false) {
+async function setDailyMode(mode, regenerate = false, focusOverride = null) {
   if (!APP.serverMode) {
     showToast("モード切替・再編成はローカルサーバー接続中に利用できます");
     return;
   }
+  const focus = focusOverride || document.getElementById("dm-focus-select")?.value || APP.data?.daily_plan?.today?.focus || "balanced";
   try {
-    const res = await apiPost("/api/daily/generate", { mode, regenerate });
+    const res = await apiPost("/api/daily/generate", { mode, focus, regenerate });
     const json = await res.json();
     if (!res.ok) throw new Error(json.error || "生成失敗");
     APP.data.daily_plan = json.daily_plan;
     renderDailyMission();
-    showToast(regenerate ? "Today's Mission を再編成しました！" : `モードを「${json.daily_plan.today.mode_label}」に切り替えました`);
+    const fLbl = json.daily_plan?.today?.focus_label || "バランス";
+    showToast(regenerate ? `Today's Mission を再編成しました（${fLbl}）` : `モードを「${json.daily_plan.today.mode_label} / ${fLbl}」に切り替えました`);
   } catch (err) {
     showToast("日次ミッション更新エラー: " + err.message);
   }
@@ -3643,6 +3806,15 @@ function pickDrillProblem() {
   let pool = [];
   if (mode === "current-filter") {
     pool = getFilteredUnsolved();
+  } else if (mode === "current-focus") {
+    const activeFocus = APP.unsolvedFocus !== "balanced"
+      ? APP.unsolvedFocus
+      : (APP.data?.daily_plan?.today?.focus || "balanced");
+    if (activeFocus !== "balanced") {
+      pool = (APP.data.unsolved_problems || []).filter(p => problemMatchesFocusJs(p.id, activeFocus));
+    } else {
+      pool = (APP.data.unsolved_problems || []).filter(p => p.d !== null && p.d >= 1600 && p.d <= 2150);
+    }
   } else if (mode === "blue") {
     pool = (APP.data.unsolved_problems || []).filter(p => p.d !== null && p.d >= 1600 && p.d <= 1999);
   } else {
@@ -3910,21 +4082,33 @@ function restoreVconActive() {
   } catch (_) {}
 }
 
-function pickSlotClientSide(spec, excludeIds, attemptedMode, contestScope) {
+function pickSlotClientSide(spec, excludeIds, attemptedMode, contestScope, focus = "balanced") {
   const unsolved = APP.data.unsolved_problems || [];
   const lo = spec.min_diff, hi = spec.max_diff, fbHi = spec.fallback_max || (hi + 200);
-  function collect(minD, maxD, scope) {
+  function collect(minD, maxD, scope, focusOnly = false) {
     return unsolved.filter(p => {
-      if (excludeIds.has(p.id) || p.d === null || p.d < minD || p.d > maxD) return false;
+      if (excludeIds.has(p.id)) return false;
+      if (focusOnly && !problemMatchesFocusJs(p.id, focus)) return false;
+      if (p.d === null) {
+        if (!focusOnly) return false;
+      } else if (p.d < minD || p.d > maxD) {
+        return false;
+      }
       if (attemptedMode === "exclude" && p.st === "Attempted") return false;
       if (scope === "abc" && p.s !== "abc") return false;
       if (scope === "abc_arc" && p.s !== "abc" && p.s !== "arc") return false;
       return true;
     });
   }
-  let pool = collect(lo, hi, contestScope);
-  if (!pool.length && contestScope !== "all") pool = collect(lo, hi, "all");
-  if (!pool.length) pool = collect(Math.max(0, lo - 100), fbHi, "all");
+  let pool = [];
+  if (focus && focus !== "balanced") {
+    pool = collect(lo, hi, contestScope, true);
+    if (!pool.length && contestScope !== "all") pool = collect(lo, hi, "all", true);
+    if (!pool.length) pool = collect(Math.max(0, lo - 200), fbHi + 100, "all", true);
+  }
+  if (!pool.length) pool = collect(lo, hi, contestScope, false);
+  if (!pool.length && contestScope !== "all") pool = collect(lo, hi, "all", false);
+  if (!pool.length) pool = collect(Math.max(0, lo - 100), fbHi, "all", false);
   if (!pool.length) return null;
   if (attemptedMode === "prefer") {
     const att = pool.filter(p => p.st === "Attempted");
@@ -3947,6 +4131,7 @@ function pickSlotClientSide(spec, excludeIds, attemptedMode, contestScope) {
     color: c.col,
     status: c.st,
     url: c.u,
+    tags: (APP.data?.problem_tags || {})[c.id] || [],
   };
 }
 
@@ -3997,6 +4182,7 @@ async function generateVconSet() {
   const presetId = APP.vconSelectedPreset;
   const attemptedMode = document.getElementById("vcon-attempted-mode").value;
   const contestScope = document.getElementById("vcon-scope").value;
+  const focus = document.getElementById("vcon-focus")?.value || "balanced";
   const customMin = Math.max(5, Number(document.getElementById("vcon-duration-min").value || 75));
   const preset = getVconPresets().find(x => x.id === presetId) || getVconPresets()[1];
 
@@ -4007,6 +4193,7 @@ async function generateVconSet() {
         preset_id: presetId,
         attempted_mode: attemptedMode,
         contest_scope: contestScope,
+        focus,
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "編成に失敗しました");
@@ -4019,12 +4206,13 @@ async function generateVconSet() {
     const used = new Set();
     const picked = [];
     for (const spec of preset.slots) {
-      const item = pickSlotClientSide(spec, used, attemptedMode, contestScope);
+      const item = pickSlotClientSide(spec, used, attemptedMode, contestScope, focus);
       if (item) {
         used.add(item.id);
         picked.push(item);
       }
     }
+    const fObj = FOCUS_MODES_DEFAULT[focus] || FOCUS_MODES_DEFAULT.balanced;
     generated = {
       preset_id: preset.id,
       preset_name: preset.name,
@@ -4032,6 +4220,8 @@ async function generateVconSet() {
       description: preset.description,
       attempted_mode: attemptedMode,
       contest_scope: contestScope,
+      focus,
+      focus_label: fObj.label,
       problems: picked,
     };
   }
@@ -4044,6 +4234,8 @@ async function generateVconSet() {
     duration_sec: customMin * 60,
     attempted_mode: attemptedMode,
     contest_scope: contestScope,
+    focus: generated.focus || focus,
+    focus_label: generated.focus_label || (FOCUS_MODES_DEFAULT[focus]?.label || "バランス（通常）"),
     status: "ready",
     started_at_ms: null,
     started_at_epoch: null,
@@ -4060,7 +4252,8 @@ async function generateVconSet() {
   document.getElementById("vcon-reflection").value = "";
   saveVconActiveLocal();
   renderVconArena();
-  showToast(`バチャセット「${generated.preset_name}」を編成しました（Diffは非表示）`);
+  const fNote = APP.vconActive.focus !== "balanced" ? ` [${APP.vconActive.focus_label}]` : "";
+  showToast(`バチャセット「${generated.preset_name}」${fNote}を編成しました（Diffは非表示）`);
 }
 
 window.rerollVconSlot = async function(slotIdx) {
@@ -4077,6 +4270,7 @@ window.rerollVconSlot = async function(slotIdx) {
         slot_index: slotIdx,
         attempted_mode: vc.attempted_mode || "prefer",
         contest_scope: vc.contest_scope || "abc_arc",
+        focus: vc.focus || "balanced",
         exclude_ids: excludeIds,
       });
       const json = await res.json();
@@ -4093,7 +4287,8 @@ window.rerollVconSlot = async function(slotIdx) {
       preset.slots[slotIdx],
       new Set(excludeIds),
       vc.attempted_mode || "prefer",
-      vc.contest_scope || "abc_arc"
+      vc.contest_scope || "abc_arc",
+      vc.focus || "balanced"
     );
     if (!replacement) {
       showToast("差し替え候補が見つかりませんでした");
@@ -4530,7 +4725,8 @@ function renderVconArena() {
     return;
   }
 
-  document.getElementById("vcon-active-title").textContent = `${vc.preset_name}（${vc.duration_min}分）`;
+  const fTitle = vc.focus && vc.focus !== "balanced" ? ` [${vc.focus_label || vc.focus}]` : "";
+  document.getElementById("vcon-active-title").textContent = `${vc.preset_name}${fTitle}（${vc.duration_min}分）`;
   document.getElementById("vcon-active-sub").textContent =
     vc.reveal_diff ? "Difficulty公開中" : "ネタバレ防止のためDifficultyを非表示にしています（終了後または右上ボタンで公開）";
 

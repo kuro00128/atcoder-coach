@@ -50,7 +50,8 @@
 ### ルール3：カルテ（`data/weakness_log.md`）＆ WebダッシュボードJSON の同時更新
 **問題解説・コードレビュー・詰まり相談・`/sync`・`/review`・`/similar` を実行した後は、MarkdownだけでなくWebダッシュボードが参照するJSONデータも必ず同時に更新し、ブラウザ表示を最新状態に保つこと。**
 - `/review` 後: `data/weakness_log.md` に傾向・敗因・再発防止策を1〜3行で追記すると同時に、`data/dashboard_state.json` の `weakness_logs`（および該当する `weekly_tasks`）・必要なら逆引き典型図鑑 `data/pattern_book.json` にも同じ内容を反映し、`python scripts/coach_cli.py sync --offline` で `data/cache/dashboard_data.json`・`dashboard.html`・`docs/data.json` を再生成する。
-- **日次ミッション & Spaced Repetition（`data/daily_plan.json`）との連携**: `/today` 実行時や日々の学習開始時は `python scripts/coach_cli.py daily` で曜日テーマ×時間モードのメニュー（有益な既AC復習SR + テーマ未AC）を提示する。既AC復習の完了報告時は3択評価（`余裕 +90日` / `少し詰まった +21日` / `解けず +7日`）で次回出題日を更新する。
+- **日次ミッション & 分野別フォーカス & Spaced Repetition（`data/daily_plan.json`）との連携**: `/today [mode] [focus]` 実行時や日々の学習開始時は `python scripts/coach_cli.py daily --mode <mode> --focus <focus>` で曜日テーマ×時間モード×分野別フォーカス（`balanced` / `dp` / `ds` / `graph` / `math` / `adhoc` / `special`）のメニュー（有益な既AC復習SR + テーマ未AC）を提示する。既AC復習の完了報告時は3択評価（`余裕 +90日` / `少し詰まった +21日` / `解けず +7日`）で次回出題日を更新する。
+- **問題タグ辞書（`data/problem_tags.json`）の自動育成**: レビューや逆引き典型図鑑の登録時は、対象問題のジャンルタグを `data/problem_tags.json` にも追記し、分野別フォーカスモード（Today's Mission / Tab 2 / 3分ドリル / バチャ）の問題プールを継続的に育てること。
 - **バグDNA・本番Time-Loss・逆引き典型図鑑（`data/pattern_book.json`）との連携**: 解説・レビュー時は `data/pattern_book.json` に再利用可能な「Trigger（制約・構造）→ Pattern（解法・言い換え）」を1行で蓄積し、本番前にはバグDNA Top 3 と本番Time-Loss（D 15分・E 20分見切りルール）を意識させること。
 - **バチャ履歴（`data/vcon_history.json`）との連携**: `/review` 実行時や学習相談時は `data/vcon_history.json` も参照し、**時間内に解けなかった問題（`result != "AC"`）・WAを重ねた問題（`wa >= 2`）・警戒タイム（D 15分 / E 20分）を超えた問題**を優先的なレビュー対象として扱うこと。ユーザーが問題IDを省略して「バチャの振り返りをしたい」「直近バチャの未ACをレビューして」と依頼した場合は、`data/vcon_history.json` の最新セッションから対象問題を自動抽出して `/review` を開始する。
 - `/sync` 後: `python scripts/coach_cli.py sync` により `data/cache/summary_kurooo.json`・`data/cache/dashboard_data.json`・`data/dashboard_state.json`・`data/review_queue.json`・`data/daily_plan.json`・`dashboard.html`・`docs/index.html`・`docs/data.json`（GitHub Pages用）が自動更新される。`data/curriculum.md` を更新した場合は、`data/dashboard_state.json` の `weekly_tasks` とも整合を取る。**ワークスペースに Git リモートが設定されている場合（`git remote` が非空の場合）は、必ず `python scripts/coach_cli.py sync --push` を実行して GitHub Pages も同時に最新化すること。**
@@ -66,7 +67,7 @@
   - ローカルWebダッシュボード起動: `python scripts/server.py`（`http://localhost:8000`）
   - 未AC抽出: `python scripts/coach_cli.py unsolved --min-diff 800 --max-diff 1999 --limit 15 --contest-prefix abc`
   - 類題検索: `python scripts/coach_cli.py similar --problem <problem_id> --range 150 --limit 10`
-  - 日次ミッション生成（Today's Mission）: `python scripts/coach_cli.py daily --mode standard`（`light` / `standard` / `heavy`、`--regenerate`）
+  - 日次ミッション生成（Today's Mission）: `python scripts/coach_cli.py daily --mode standard --focus balanced`（`light` / `standard` / `heavy` × `balanced|dp|ds|graph|math|adhoc|special`、`--regenerate`）
   - 提出コード＆コメント抽出: `python scripts/coach_cli.py fetch-code --url <submission_url>`（または `--contest <cid> --id <sid>`）
 - スラッシュコマンド定義は `.agent/workflows/`（`sync.md`, `today.md`, `hint.md`, `review.md`, `similar.md`, `auto-review.md`）に従うこと。
 
