@@ -1847,7 +1847,7 @@ def collect_beneficial_reac_candidates(
 
         if score < 22:
             continue
-        if not is_sr_due and days_since_ac < 3 and pid.lower() not in wl_pids:
+        if not is_sr_due and days_since_ac < 7:
             continue
         if diff is not None and (diff < 600 or diff > 2250):
             if not is_sr_due and pid.lower() not in wl_pids:
@@ -1977,9 +1977,23 @@ def generate_daily_plan(
     today_iso = date_str or now_jst.date().isoformat()
     today_dt = datetime.strptime(today_iso, "%Y-%m-%d").date()
 
+    today_start_epoch = int(datetime.strptime(today_iso, "%Y-%m-%d").replace(tzinfo=JST).timestamp())
+    today_ac_pids = {
+        str(s.get("problem_id") or "")
+        for s in submissions
+        if s.get("result") == "AC" and int(s.get("epoch_second") or 0) >= today_start_epoch
+    }
+
     store = load_daily_plan_store(data_dir)
     existing = store.get("plans", {}).get(today_iso)
     if existing and not force_regenerate and existing.get("mode") == mode:
+        auto_changed = False
+        for it in existing.get("items", []):
+            if it.get("problem_id") in today_ac_pids and not it.get("done"):
+                it["done"] = True
+                auto_changed = True
+        if auto_changed:
+            save_daily_plan_store(data_dir, store)
         return {
             "today": existing,
             "sr_schedule": store.get("sr_schedule", {}),
@@ -2259,10 +2273,16 @@ def compute_bug_dna(
     counts: Counter[str] = Counter()
     samples: dict[str, list[str]] = defaultdict(list)
 
+    def _kw_match(kw: str, low_text: str) -> bool:
+        kl = kw.lower()
+        if re.fullmatch(r"[a-z0-9_]+", kl):
+            return bool(re.search(rf"(?<![a-z0-9_]){re.escape(kl)}(?![a-z0-9_])", low_text))
+        return kl in low_text
+
     def scan_text(text: str, pid: str, weight: int = 2) -> None:
         low = text.lower()
         for b in BUG_DNA_BUCKETS:
-            if any(k.lower() in low for k in b["keywords"]):
+            if any(_kw_match(k, low) for k in b["keywords"]):
                 counts[b["key"]] += weight
                 if pid and pid not in samples[b["key"]] and len(samples[b["key"]]) < 4:
                     samples[b["key"]].append(pid)
@@ -2423,7 +2443,17 @@ def compute_contest_time_loss(
             first_sub = int(psubs[0]["epoch_second"])
             ac_sub = next((x for x in psubs if x.get("result") == "AC"), None)
             prev_acs = [t for t in ac_times if t < first_sub]
-            base_ep = prev_acs[-1] if prev_acs else st
+            prev_other_subs = [
+                int(x["epoch_second"])
+                for x in live_subs
+                if str(x["problem_id"]) != pid and int(x["epoch_second"]) < first_sub
+            ]
+            base_candidates = [st]
+            if prev_acs:
+                base_candidates.append(prev_acs[-1])
+            if prev_other_subs:
+                base_candidates.append(prev_other_subs[-1])
+            base_ep = max(base_candidates)
             think_sec = max(0, first_sub - base_ep)
 
             if ac_sub:
@@ -3368,31 +3398,45 @@ def git_publish_dashboard(
             "message": "公開対象ファイル（docs/index.html 等）が見つかりません。",
         }
 
-    # H-3: Safely sync with remote if GitHub Actions pushed while local was idle
+    # H-1 / H-3: Safely sync with remote if GitHub Actions pushed while local was idle
     remote_check = run_git(["remote"])
     has_remote = remote_check.returncode == 0 and bool(remote_check.stdout.strip())
     if has_remote:
         run_git(["fetch", "origin"])
         ahead_res = run_git(["rev-list", "--count", "HEAD..@{u}"])
         if ahead_res.returncode == 0 and int(ahead_res.stdout.strip() or "0") > 0:
-            # Prefer our freshly generated local docs/ & data/ on rebase conflict
-            run_git(["stash", "push", "--", *existing])
+            # Include untracked new files (-u) so newly created data/*.json are preserved
+            stash_res = run_git(["stash", "push", "-u", "--", *existing])
+            did_stash = stash_res.returncode == 0 and "No local changes to save" not in (stash_res.stdout or "")
             rb = run_git(["pull", "--rebase"])
             if rb.returncode != 0:
                 run_git(["rebase", "--abort"])
-                run_git(["stash", "pop"])
+                if did_stash:
+                    run_git(["stash", "pop"])
                 return {
                     "ok": False,
                     "committed": False,
                     "pushed": False,
                     "message": "リモート変更との rebase で競合が発生しました。手動で `git pull --rebase` を解消してください。",
                 }
-            pop = run_git(["stash", "pop"])
-            if pop.returncode != 0:
-                # Resolve by taking our freshly generated local copies for auto-generated docs/
-                for gen in ("docs/index.html", "docs/data.json", "data/latest_sync.md"):
-                    run_git(["checkout", "--theirs", "--", gen])
-                run_git(["stash", "drop"])
+            if did_stash:
+                pop = run_git(["stash", "pop"])
+                if pop.returncode != 0:
+                    # Auto-resolve ONLY regenerated output files; never blindly drop stash on data/*.json conflicts
+                    for gen in ("docs/index.html", "docs/data.json", "data/latest_sync.md"):
+                        run_git(["checkout", "--theirs", "--", gen])
+                        run_git(["add", "--", gen])
+                    unmerged_res = run_git(["diff", "--name-only", "--diff-filter=U"])
+                    unresolved = [f.strip() for f in (unmerged_res.stdout or "").splitlines() if f.strip()]
+                    if unresolved:
+                        return {
+                            "ok": False,
+                            "committed": False,
+                            "pushed": False,
+                            "conflicts": unresolved,
+                            "message": f"データファイルに未解決の競合があるため安全に中断しました（stashは保持済み）: {', '.join(unresolved)}",
+                        }
+                    run_git(["stash", "drop"])
 
     add_res = run_git(["add", "--", *existing])
     if add_res.returncode != 0:

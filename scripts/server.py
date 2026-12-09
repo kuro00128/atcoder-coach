@@ -257,6 +257,8 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                 return
 
             if path == "/api/fetch_submission":
+                if not self._verify_local_request(require_post_guard=True):
+                    return
                 try:
                     qs = parse_qs(parsed.query)
                     sub_url = (qs.get("url") or [""])[0].strip()
@@ -284,6 +286,8 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                 return
 
             if path == "/api/local_code":
+                if not self._verify_local_request(require_post_guard=True):
+                    return
                 try:
                     qs = parse_qs(parsed.query)
                     pid = (qs.get("problem") or [""])[0].strip()
@@ -630,6 +634,12 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
             if path == "/api/state":
                 try:
                     new_state = self._read_json_body()
+                    if not isinstance(new_state.get("profile"), dict) or not isinstance(new_state.get("weekly_tasks"), list):
+                        self._send_json(
+                            {"error": "Invalid state schema: `profile` (object) and `weekly_tasks` (array) are required."},
+                            HTTPStatus.BAD_REQUEST,
+                        )
+                        return
                     with STATE_LOCK:
                         refresh_bundle_and_standalone(cfg, new_state)
                     self._send_json({"ok": True, "state": new_state})
@@ -754,31 +764,6 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                     self._send_json({"error": str(exc)}, HTTPStatus.INTERNAL_SERVER_ERROR)
                 finally:
                     SYNC_LOCK.release()
-                return
-
-            if path == "/api/daily":
-                try:
-                    qs = parse_qs(parsed.query)
-                    mode = (qs.get("mode") or ["standard"])[0].strip()
-                    with STATE_LOCK:
-                        catalog, stats, submissions, _contests = coach_cli.load_cached_full_state(cfg.user, cfg.cache_dir)
-                        state = coach_cli.load_or_init_dashboard_state(cfg.data_dir, cfg.user, catalog, stats)
-                        rq = coach_cli.load_review_queue(cfg.data_dir)
-                        dp = coach_cli.generate_daily_plan(
-                            cfg.data_dir, catalog, submissions, stats, state, rq, mode=mode, force_regenerate=False
-                        )
-                    self._send_json(dp)
-                except Exception as exc:
-                    self._send_json({"error": str(exc)}, HTTPStatus.INTERNAL_SERVER_ERROR)
-                return
-
-            if path == "/api/patterns":
-                try:
-                    with STATE_LOCK:
-                        patterns = coach_cli.load_pattern_book(cfg.data_dir)
-                    self._send_json({"pattern_book": patterns})
-                except Exception as exc:
-                    self._send_json({"error": str(exc)}, HTTPStatus.INTERNAL_SERVER_ERROR)
                 return
 
             if path == "/api/vcon/history":

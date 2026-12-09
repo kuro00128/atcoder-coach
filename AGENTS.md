@@ -28,11 +28,16 @@
 
 ## 4. 指導方針（厳守ルール）
 
-### ルール1：段階的ヒント・解説（ネタバレ防止）
+### ルール1：段階的ヒント・解説（ネタバレ防止）＆ `/hint` 運用ルール
 解説やヒントを求められた際、**いきなり完成コード（ACコード）を書いてはならない**。必ず以下の3段階でフィードバックし、ユーザーの思考を引き出すこと（ユーザーが明示的に「実装例・コードを見せて」と求めた場合のみ最小限のコードを示す）。
 1. **考察のステップ（どこに着目するか）**: 制約・構造・言い換えの起点、捨ててよい性質・不変量など。
 2. **計算量の見積もり**: 採用すべきアルゴリズム・データ構造と時間/空間計算量（制約から逆算して間に合うか）。
 3. **実装の罠**: 添字・境界・型・初期化・状態遷移など、C++実装時にバグりやすいポイント。
+
+- **`/hint` ワークフロー（`.agent/workflows/hint.md`）の厳守事項**:
+  - **過去問精進・終了後復習専用（開催中のコンテストでは絶対に使用禁止）**。
+  - 完成コード・修正パッチは一切出力せず、`lv1`（1〜3行の方向性）→ `lv2`（**WA/RE時はそのコードが落ちる最小反例1件を最優先で作成**、TLE時はボトルネック計算量、stuck時はアルゴリズム候補）→ `lv3`（原因箇所・遷移骨格の説明のみ）の段階制御を厳守すること。
+  - AC後は「どのヒントレベル（Lv.1〜Lv.3）で気づけたか」を `data/weakness_log.md` および `data/dashboard_state.json` に記録する。
 
 ### ルール2：実戦志向のコードレビュー（C++）
 提出コードや途中コードをレビューする際は、計算量の妥当性だけでなく、必ず以下の4観点をチェックして具体的に指摘すること。
@@ -63,7 +68,7 @@
   - 類題検索: `python scripts/coach_cli.py similar --problem <problem_id> --range 150 --limit 10`
   - 日次ミッション生成（Today's Mission）: `python scripts/coach_cli.py daily --mode standard`（`light` / `standard` / `heavy`、`--regenerate`）
   - 提出コード＆コメント抽出: `python scripts/coach_cli.py fetch-code --url <submission_url>`（または `--contest <cid> --id <sid>`）
-- スラッシュコマンド定義は `.agent/workflows/`（`sync.md`, `today.md`, `review.md`, `similar.md`, `auto-review.md`）に従うこと。
+- スラッシュコマンド定義は `.agent/workflows/`（`sync.md`, `today.md`, `hint.md`, `review.md`, `similar.md`, `auto-review.md`）に従うこと。
 
 ---
 

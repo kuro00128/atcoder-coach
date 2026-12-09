@@ -1209,7 +1209,7 @@
         <div class="card-header">
           <div>
             <h2 class="card-title">D・E 平均通過タイムの推移</h2>
-            <div class="card-sub">バチャごとのD・E AC平均タイム（破線 = 25分警戒ライン）</div>
+            <div class="card-sub">バチャごとのD・E AC平均タイム（破線 = 20分警戒ライン）</div>
           </div>
         </div>
         <div class="svg-chart-wrap" id="vcon-de-chart"></div>
@@ -1243,10 +1243,15 @@
   <div class="modal-dialog" role="dialog" aria-modal="true">
     <div class="modal-head">
       <div>
-        <h2 class="card-title" id="rm-title">🔍 サイト内コードレビュー &amp; 振り返り</h2>
-        <div class="card-sub" id="rm-subtitle">WSLのローカルコード読込または貼付 → テンプレ除外コメント抽出・自動静的チェック → カルテ＆レビューキュー保存までサイト内で完結</div>
+        <h2 class="card-title" id="rm-title">🔍 サイト内コードレビュー &amp; 解答前ヒント</h2>
+        <div class="card-sub" id="rm-subtitle">振り返りレビューと解答前ヒント（ネタバレなし）をモード切替で使い分けできます</div>
       </div>
       <button class="btn btn-sm btn-ghost" type="button" id="btn-close-rm">✕ 閉じる</button>
+    </div>
+
+    <div class="chip-row" style="margin-bottom:12px;">
+      <button class="chip active" type="button" data-action="set-rm-mode" data-mode="review">📝 振り返り・レビュー</button>
+      <button class="chip" type="button" data-action="set-rm-mode" data-mode="hint">💡 解答前ヒント（ネタバレなし）</button>
     </div>
 
     <div class="chip-row" style="margin-bottom:12px;">
@@ -1257,11 +1262,46 @@
     </div>
 
     <div class="field">
-      <label for="rm-code">提出C++コード（`#pragma region` 部分は自動除外し、`main()` 等のユーザーコメントを優先抽出します）</label>
-      <textarea class="textarea code-textarea" id="rm-code" placeholder="ここに提出コード（C++）を貼り付けるか、「📂 WSLからコード自動読込」を押してください..."></textarea>
+      <label for="rm-code">提出・作業中C++コード（`#pragma region` 部分は自動除外し、`main()` 等のユーザー領域を解析します）</label>
+      <textarea class="textarea code-textarea" id="rm-code" placeholder="ここにC++コードを貼り付けるか、「📂 WSLからコード自動読込」を押してください..."></textarea>
       <div class="card-sub" id="rm-code-status"></div>
     </div>
 
+    <!-- MODE B: PRE-SOLVE HINT (NO SPOILER) -->
+    <div id="rm-hint-pane" style="display:none; border-top:1px solid var(--border); padding-top:14px;">
+      <div class="pre-box" style="border-color:rgba(234,179,8,0.45); background:rgba(234,179,8,0.08); margin-bottom:12px; font-size:12.5px; color:#fde047;">
+        ⚠ <strong>過去問精進・終了後の復習専用（開催中のコンテストでは使用禁止）</strong> — 解法や修正パッチは出さず、段階的ヒント（Lv.1〜Lv.3）のみ提供します。
+      </div>
+
+      <div class="field">
+        <label>現在の状況</label>
+        <div class="chip-row" id="hint-sit-chips">
+          <button type="button" class="chip active" data-action="set-hint-situation" data-sit="wa">WA（答えが合わない）</button>
+          <button type="button" class="chip" data-action="set-hint-situation" data-sit="tle">TLE（時間超過）</button>
+          <button type="button" class="chip" data-action="set-hint-situation" data-sit="re">RE（実行時エラー）</button>
+          <button type="button" class="chip" data-action="set-hint-situation" data-sit="stuck">方針が立たない (stuck)</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label>ヒントレベル</label>
+        <div class="chip-row" id="hint-lv-chips">
+          <button type="button" class="chip active" data-action="set-hint-level" data-lv="lv1">Lv.1 方向性のみ</button>
+          <button type="button" class="chip" data-action="set-hint-level" data-lv="lv2">Lv.2 最小反例・アルゴリズム候補</button>
+          <button type="button" class="chip" data-action="set-hint-level" data-lv="lv3">Lv.3 原因特定（実装は自力）</button>
+        </div>
+      </div>
+
+      <div class="chip-row" style="margin-bottom:12px;">
+        <button class="btn" type="button" id="btn-hint-check">⚡ ローカル簡易バグチェック（ネタバレなし）</button>
+        <button class="btn btn-primary" type="button" id="btn-hint-copy">📋 Antigravity用 /hint 依頼をコピー</button>
+      </div>
+
+      <div id="rm-hint-output"></div>
+    </div>
+
+    <!-- MODE A: POST-SOLVE REVIEW -->
+    <div id="rm-review-pane">
     <div class="chip-row" style="margin-bottom:14px;">
       <button class="btn btn-primary" type="button" id="btn-rm-analyze">⚡ コメント抽出 &amp; 自動静的レビュー実行</button>
       <label class="card-sub" style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;">
@@ -1319,6 +1359,7 @@
         <button class="btn btn-primary" type="submit" id="btn-rm-save">✓ レビュー完了 &amp; 保存</button>
       </div>
     </form>
+    </div>
   </div>
 </div>
 
@@ -2765,6 +2806,9 @@ function bindDelegatedActions() {
     else if (act === "delete-pattern") deletePatternEntry(el.dataset.id);
     else if (act === "set-drill-dur") setDrillDuration(Number(el.dataset.sec || 180));
     else if (act === "record-drill") recordDrillOutcome(el.dataset.outcome);
+    else if (act === "set-rm-mode") setReviewModalMode(el.dataset.mode);
+    else if (act === "set-hint-situation") setHintSituation(el.dataset.sit);
+    else if (act === "set-hint-level") setHintLevel(el.dataset.lv);
   });
 
   document.addEventListener("change", e => {
@@ -2781,6 +2825,9 @@ function bindDelegatedActions() {
    IN-SITE COMPLETION: LIBRARY CHECKLIST, RATE EDITOR, QUICK ADD, REVIEW MODAL
    ============================================================ */
 const RM = {
+  mode: "review",
+  hintSituation: "wa",
+  hintLevel: "lv1",
   queueId: "",
   acUrl: "",
   nonAcUrl: "",
@@ -2788,6 +2835,112 @@ const RM = {
   similarProblems: [],
   tags: new Set(["考察漏れ"]),
 };
+
+function setReviewModalMode(mode) {
+  RM.mode = mode === "hint" ? "hint" : "review";
+  document.querySelectorAll('[data-action="set-rm-mode"]').forEach(b => {
+    b.classList.toggle("active", b.dataset.mode === RM.mode);
+  });
+  const revPane = document.getElementById("rm-review-pane");
+  const hintPane = document.getElementById("rm-hint-pane");
+  if (revPane) revPane.style.display = RM.mode === "review" ? "block" : "none";
+  if (hintPane) hintPane.style.display = RM.mode === "hint" ? "block" : "none";
+}
+
+function setHintSituation(sit) {
+  RM.hintSituation = sit || "wa";
+  document.querySelectorAll("#hint-sit-chips .chip").forEach(b => {
+    b.classList.toggle("active", b.dataset.sit === RM.hintSituation);
+  });
+}
+
+function setHintLevel(lv) {
+  RM.hintLevel = lv || "lv1";
+  document.querySelectorAll("#hint-lv-chips .chip").forEach(b => {
+    b.classList.toggle("active", b.dataset.lv === RM.hintLevel);
+  });
+}
+
+function stripCppTemplateClient(code) {
+  const lines = String(code || "").split(/\r?\n/);
+  let i = 0;
+  let depth = 0;
+  let stripped = false;
+  while (i < lines.length) {
+    const s = lines[i].trim();
+    if (depth === 0) {
+      if (!s || s.startsWith("//") || s.startsWith("#include") || s.startsWith("using ")) {
+        i++;
+        continue;
+      }
+      if (/^#\s*pragma\s+region\b/i.test(s)) {
+        depth = 1;
+        stripped = true;
+        i++;
+        continue;
+      }
+      break;
+    } else {
+      if (/^#\s*pragma\s+region\b/i.test(s)) depth++;
+      else if (/^#\s*pragma\s+endregion\b/i.test(s)) depth = Math.max(0, depth - 1);
+      i++;
+    }
+  }
+  return stripped ? lines.slice(i).join("\n").trim() : String(code || "").trim();
+}
+
+async function runHintQuickBugCheck() {
+  if (!APP.serverMode) {
+    showToast("ローカル簡易バグチェックはローカルサーバー接続中に利用できます");
+    return;
+  }
+  const pid = document.getElementById("rm-pid").value.trim().toLowerCase();
+  const code = document.getElementById("rm-code").value;
+  if (!code.trim()) {
+    showToast("チェックするC++コードを入力または読み込んでください");
+    return;
+  }
+  const out = document.getElementById("rm-hint-output");
+  out.innerHTML = `<div class="card-sub">静的チェック実行中...</div>`;
+  try {
+    const res = await apiPost("/api/review/analyze", { problem_id: pid, code, include_similar: false });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.error || "チェック失敗");
+    const df = json.draft_feedback || {};
+    out.innerHTML = `
+      <div class="ai-fb-box">
+        <div class="ai-fb-row"><strong>🔍 ローカル静的警告（ネタバレなし・テンプレート/典型罠チェック）</strong>${escapeHtml(df.why_wa_tle || "明らかな静的罠は検出されませんでした。")}</div>
+        ${df.library_suggestion ? `<div class="ai-fb-row"><strong>🧰 保有ライブラリ確認</strong>${escapeHtml(df.library_suggestion)}</div>` : ""}
+      </div>
+    `;
+    showToast("ローカル簡易バグチェックが完了しました");
+  } catch (err) {
+    out.innerHTML = `<div class="card-sub" style="color:#fca5a5;">チェックエラー: ${escapeHtml(err.message)}</div>`;
+  }
+}
+
+function copyHintRequestPrompt() {
+  const pid = document.getElementById("rm-pid").value.trim().toLowerCase() || "<problem_id>";
+  const rawCode = document.getElementById("rm-code").value;
+  const userCode = stripCppTemplateClient(rawCode);
+  const sitLabels = { wa: "WA（答えが合わない）", tle: "TLE（時間超過）", re: "RE（実行時エラー）", stuck: "方針が立たない(stuck)" };
+  const cmd = `/hint ${pid} ${RM.hintSituation} ${RM.hintLevel}`;
+  let text = `${cmd}\n\n【状況】${sitLabels[RM.hintSituation] || RM.hintSituation} / ヒントレベル: ${RM.hintLevel}\n※過去問精進・復習です。完成コードや修正パッチは出さず、ルール通り段階的ヒントのみお願いします。`;
+  if (userCode) {
+    text += `\n\n\`\`\`cpp\n${userCode}\n\`\`\``;
+  }
+  const out = document.getElementById("rm-hint-output");
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(text)
+      .then(() => {
+        showToast(`「${cmd}」の依頼文をコピーしました！Antigravityチャットに貼り付けてください`);
+        out.innerHTML = `<div class="ai-fb-lesson">✓ コピー完了: <code>${escapeHtml(cmd)}</code>（テンプレート除外済みコード付き）を Antigravity チャットへ貼り付けて送信してください。</div>`;
+      })
+      .catch(() => showToast(`Antigravityチャットで「${cmd}」を実行してください`));
+  } else {
+    showToast(`Antigravityチャットで「${cmd}」を実行してください`);
+  }
+}
 
 function renderLibraryChecklist() {
   const libs = APP.data.state.library_tasks || [];
@@ -2926,10 +3079,11 @@ window.openReviewModal = function(item = null) {
   document.getElementById("rm-why").value = fb.why_wa_tle || "";
   document.getElementById("rm-lib").value = fb.library_suggestion || "";
   document.getElementById("rm-lesson").value = fb.one_line_lesson || "";
-  const ptEl = document.getElementById("rm-pat-trigger");
-  const psEl = document.getElementById("rm-pat-solution");
-  if (ptEl) ptEl.value = "";
-  if (psEl) psEl.value = "";
+  document.getElementById("rm-pat-trigger") && (document.getElementById("rm-pat-trigger").value = "");
+  document.getElementById("rm-pat-solution") && (document.getElementById("rm-pat-solution").value = "");
+  const hintOut = document.getElementById("rm-hint-output");
+  if (hintOut) hintOut.innerHTML = "";
+  setReviewModalMode(item && item.initialMode === "hint" ? "hint" : "review");
   renderRmCommentsAndSimilar();
 
   document.getElementById("review-modal").classList.add("open");
@@ -2943,7 +3097,9 @@ window.fetchSubmissionIntoModal = async function(subUrl, label = "提出コー�
   const statusEl = document.getElementById("rm-code-status");
   statusEl.textContent = `AtCoder から ${label} を取得中...`;
   try {
-    const res = await fetch(`/api/fetch_submission?url=${encodeURIComponent(subUrl)}`);
+    const res = await fetch(`/api/fetch_submission?url=${encodeURIComponent(subUrl)}`, {
+      headers: { "X-Coach-Request": "1" },
+    });
     const json = await res.json();
     if (res.ok && json.found) {
       document.getElementById("rm-code").value = json.code;
@@ -2971,7 +3127,9 @@ async function loadLocalCodeForModal(silent = false) {
   }
   if (!APP.serverMode) return;
   try {
-    const res = await fetch(`/api/local_code?problem=${encodeURIComponent(pid)}`);
+    const res = await fetch(`/api/local_code?problem=${encodeURIComponent(pid)}`, {
+      headers: { "X-Coach-Request": "1" },
+    });
     const json = await res.json();
     if (res.ok && json.found) {
       document.getElementById("rm-code").value = json.code;
@@ -3167,6 +3325,11 @@ function bindInSiteEvents() {
   document.getElementById("btn-drill-start")?.addEventListener("click", startDrillTimer);
   document.getElementById("btn-drill-pause")?.addEventListener("click", pauseDrillTimer);
   document.getElementById("btn-drill-reset")?.addEventListener("click", resetDrillTimer);
+  document.getElementById("btn-hint-check")?.addEventListener("click", runHintQuickBugCheck);
+  document.getElementById("btn-hint-copy")?.addEventListener("click", copyHintRequestPrompt);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && APP.drill.running) syncDrillTimerFromClock();
+  });
 
   // Pre-Contest Mode Modal
   const preBtn = document.getElementById("btn-precontest");
@@ -3530,26 +3693,36 @@ function updateDrillClock() {
   el.className = "drill-clock mono " + (r === 0 ? "done" : r <= 30 ? "warn" : "");
 }
 
+function syncDrillTimerFromClock() {
+  if (!APP.drill.running || !APP.drill.endAtMs) return;
+  APP.drill.remainingSec = Math.max(0, Math.ceil((APP.drill.endAtMs - Date.now()) / 1000));
+  updateDrillClock();
+  if (APP.drill.remainingSec <= 0) {
+    pauseDrillTimer();
+    showToast("⏰ タイムアップ！今の思考を3択で記録しましょう");
+  }
+}
+
 function startDrillTimer() {
   if (APP.drill.running) return;
   if (APP.drill.remainingSec <= 0) APP.drill.remainingSec = APP.drill.durationSec;
   APP.drill.running = true;
-  APP.drill.interval = setInterval(() => {
-    APP.drill.remainingSec = Math.max(0, APP.drill.remainingSec - 1);
-    updateDrillClock();
-    if (APP.drill.remainingSec <= 0) {
-      pauseDrillTimer();
-      showToast("⏰ タイムアップ！今の思考を3択で記録しましょう");
-    }
-  }, 1000);
+  APP.drill.endAtMs = Date.now() + APP.drill.remainingSec * 1000;
+  updateDrillClock();
+  APP.drill.interval = setInterval(syncDrillTimerFromClock, 250);
 }
 
 function pauseDrillTimer() {
+  if (APP.drill.running && APP.drill.endAtMs) {
+    APP.drill.remainingSec = Math.max(0, Math.ceil((APP.drill.endAtMs - Date.now()) / 1000));
+  }
   APP.drill.running = false;
+  APP.drill.endAtMs = null;
   if (APP.drill.interval) {
     clearInterval(APP.drill.interval);
     APP.drill.interval = null;
   }
+  updateDrillClock();
 }
 
 function resetDrillTimer() {
@@ -4436,8 +4609,8 @@ function renderVconHistory() {
     </div>
     <div class="card kpi-card">
       <div class="kpi-label">D・E 平均通過タイム</div>
-      <div class="kpi-val" style="color:${an.de_avg_sec !== null && an.de_avg_sec <= 1500 ? 'var(--c-green)' : 'var(--c-cyan)'};">${deText}</div>
-      <div class="kpi-sub">対象AC数: ${an.de_ac_count || 0} 問（目標: 25:00以内）</div>
+      <div class="kpi-val" style="color:${an.de_avg_sec !== null && an.de_avg_sec <= 1200 ? 'var(--c-green)' : 'var(--c-cyan)'};">${deText}</div>
+      <div class="kpi-sub">対象AC数: ${an.de_ac_count || 0} 問（目標: 20:00以内）</div>
     </div>
     <div class="card kpi-card">
       <div class="kpi-label">F問題 完答率</div>
@@ -4465,10 +4638,10 @@ function renderVconHistory() {
     const plotW = W - padL - padR, plotH = H - padT - padB;
     const xAt = i => trend.length === 1 ? padL + plotW / 2 : padL + (i / (trend.length - 1)) * plotW;
     const yAt = m => padT + plotH - (m / maxMin) * plotH;
-    const y25 = yAt(25);
+    const y20 = yAt(20);
     const pts = trend.map((t, i) => `${xAt(i).toFixed(1)},${yAt(t.avg_min).toFixed(1)}`).join(" ");
     const dots = trend.map((t, i) => `
-      <circle cx="${xAt(i).toFixed(1)}" cy="${yAt(t.avg_min).toFixed(1)}" r="4.5" fill="${t.avg_min <= 25 ? '#22c55e' : '#f97316'}" stroke="#0b101b" stroke-width="1.5">
+      <circle cx="${xAt(i).toFixed(1)}" cy="${yAt(t.avg_min).toFixed(1)}" r="4.5" fill="${t.avg_min <= 20 ? '#22c55e' : '#f97316'}" stroke="#0b101b" stroke-width="1.5">
         <title>${escapeHtml(t.date)}: 平均 ${t.avg_min}分</title>
       </circle>
       <text x="${xAt(i).toFixed(1)}" y="${(yAt(t.avg_min) - 8).toFixed(1)}" fill="#e6edf7" font-size="10.5" text-anchor="middle">${t.avg_min}m</text>
@@ -4479,8 +4652,8 @@ function renderVconHistory() {
       <svg viewBox="0 0 ${W} ${H}" style="width:100%;max-width:${W}px;height:auto;display:block;">
         <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${H - padB}" stroke="#24324a" />
         <line x1="${padL}" y1="${H - padB}" x2="${W - padR}" y2="${H - padB}" stroke="#24324a" />
-        <line x1="${padL}" y1="${y25.toFixed(1)}" x2="${W - padR}" y2="${y25.toFixed(1)}" stroke="#ef4444" stroke-dasharray="4 4" opacity="0.7" />
-        <text x="${padL - 5}" y="${(y25 + 3).toFixed(1)}" fill="#fca5a5" font-size="10" text-anchor="end">25m</text>
+        <line x1="${padL}" y1="${y20.toFixed(1)}" x2="${W - padR}" y2="${y20.toFixed(1)}" stroke="#ef4444" stroke-dasharray="4 4" opacity="0.7" />
+        <text x="${padL - 5}" y="${(y20 + 3).toFixed(1)}" fill="#fca5a5" font-size="10" text-anchor="end">20m</text>
         <text x="${padL - 5}" y="${padT + 4}" fill="#93a4bd" font-size="10" text-anchor="end">${Math.round(maxMin)}m</text>
         <text x="${padL - 5}" y="${H - padB}" fill="#93a4bd" font-size="10" text-anchor="end">0m</text>
         ${trend.length > 1 ? `<polyline fill="none" stroke="#06b6d4" stroke-width="2.5" points="${pts}" />` : ""}
