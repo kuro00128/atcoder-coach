@@ -49,42 +49,43 @@
   a:hover { text-decoration: underline; }
   code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 
-  /* Header */
+  /* Header (Slim & Calm) */
   .header {
     position: sticky; top: 0; z-index: 40;
-    background: rgba(11, 16, 27, 0.88);
+    background: rgba(11, 16, 27, 0.9);
     backdrop-filter: blur(12px);
-    border-bottom: 1px solid var(--border);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   }
   .header-inner {
     max-width: 1280px; margin: 0 auto;
-    padding: 14px 20px;
+    padding: 8px 20px;
     display: flex; align-items: center; justify-content: space-between;
-    gap: 16px; flex-wrap: wrap;
+    gap: 12px; flex-wrap: wrap;
   }
-  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand { display: flex; align-items: center; gap: 10px; }
   .brand-logo {
-    width: 38px; height: 38px; border-radius: 10px;
+    width: 30px; height: 30px; border-radius: 8px;
     background: linear-gradient(135deg, var(--c-cyan), var(--c-blue));
     display: grid; place-items: center;
-    font-weight: 800; font-size: 16px; color: #fff;
-    box-shadow: 0 4px 14px rgba(6, 182, 212, 0.35);
+    font-weight: 800; font-size: 13px; color: #fff;
+    box-shadow: 0 3px 10px rgba(6, 182, 212, 0.28);
   }
-  .brand-title { font-size: 17px; font-weight: 700; letter-spacing: 0.01em; }
-  .brand-sub { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .brand-title { font-size: 15px; font-weight: 700; letter-spacing: 0.01em; line-height: 1.2; }
+  .brand-sub { font-size: 11.5px; color: var(--muted); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 1px; }
   .pill {
     display: inline-flex; align-items: center; gap: 5px;
-    padding: 2px 9px; border-radius: 999px;
-    font-size: 11.5px; font-weight: 600;
-    border: 1px solid var(--border);
+    padding: 2px 8px; border-radius: 999px;
+    font-size: 11px; font-weight: 600;
+    border: 1px solid rgba(255, 255, 255, 0.1);
     background: rgba(255, 255, 255, 0.04);
   }
-  .pill-cyan { color: #67e8f9; border-color: rgba(6, 182, 212, 0.45); background: rgba(6, 182, 212, 0.12); }
-  .pill-live { color: #86efac; border-color: rgba(34, 197, 94, 0.45); background: rgba(34, 197, 94, 0.12); }
-  .pill-offline { color: #fde047; border-color: rgba(234, 179, 8, 0.45); background: rgba(234, 179, 8, 0.12); }
+  .pill-cyan { color: #67e8f9; border-color: rgba(6, 182, 212, 0.38); background: rgba(6, 182, 212, 0.1); }
+  .pill-live { color: #86efac; border-color: rgba(34, 197, 94, 0.35); background: rgba(34, 197, 94, 0.1); }
+  .pill-offline { color: #fde047; border-color: rgba(234, 179, 8, 0.35); background: rgba(234, 179, 8, 0.1); }
+  .meta-inline { font-size: 11.5px; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 
-  .header-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-  .sync-meta { font-size: 12px; color: var(--muted); }
+  .header-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .sync-meta { font-size: 11.5px; color: var(--muted); margin-right: 2px; }
 
   .btn {
     display: inline-flex; align-items: center; justify-content: center; gap: 7px;
@@ -113,23 +114,23 @@
     display: flex; gap: 6px; overflow-x: auto;
   }
   .tab-btn {
-    padding: 11px 16px; background: transparent; border: none;
+    padding: 8px 14px; background: transparent; border: none;
     border-bottom: 2px solid transparent;
-    color: var(--muted); font-size: 13.5px; font-weight: 600;
+    color: var(--muted); font-size: 13px; font-weight: 600;
     cursor: pointer; white-space: nowrap;
     transition: color 0.15s, border-color 0.15s;
-    display: inline-flex; align-items: center; gap: 7px;
+    display: inline-flex; align-items: center; gap: 6px;
   }
   .tab-btn:hover { color: var(--text); }
   .tab-btn.active { color: #67e8f9; border-bottom-color: var(--accent); }
   .tab-count {
-    font-size: 11px; padding: 1px 6px; border-radius: 999px;
-    background: rgba(255,255,255,0.07); color: var(--muted);
+    font-size: 11px; padding: 0 6px; border-radius: 999px;
+    background: rgba(255,255,255,0.06); color: var(--muted);
   }
-  .tab-btn.active .tab-count { background: rgba(6, 182, 212, 0.2); color: #67e8f9; }
+  .tab-btn.active .tab-count { background: rgba(6, 182, 212, 0.18); color: #67e8f9; }
 
   /* Main Container */
-  .container { max-width: 1280px; margin: 0 auto; padding: 22px 20px 64px; }
+  .container { max-width: 1280px; margin: 0 auto; padding: 16px 20px 56px; }
   .tab-panel { display: none; animation: fadeIn 0.18s ease; }
   .tab-panel.active { display: block; }
   @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
@@ -146,20 +147,53 @@
 
   .card {
     background: var(--card);
-    border: 1px solid var(--border);
+    border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: var(--radius);
-    padding: 18px 20px;
+    padding: 16px 18px;
     box-shadow: var(--shadow);
   }
   .card-header {
     display: flex; align-items: center; justify-content: space-between;
-    gap: 10px; margin-bottom: 14px; flex-wrap: wrap;
+    gap: 10px; margin-bottom: 12px; flex-wrap: wrap;
   }
   .card-title { font-size: 15px; font-weight: 700; margin: 0; }
   .card-sub { font-size: 12px; color: var(--muted); }
 
-  /* Goal Gauges */
-  .goal-card { position: relative; overflow: hidden; }
+  /* Collapsible Cards (<details>) */
+  details.collapsible-card { padding: 0; overflow: hidden; }
+  details.collapsible-card > summary {
+    list-style: none; cursor: pointer;
+    min-height: 46px; padding: 11px 18px;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    user-select: none; transition: background 0.15s;
+  }
+  details.collapsible-card > summary::-webkit-details-marker { display: none; }
+  details.collapsible-card > summary:hover { background: rgba(255, 255, 255, 0.03); }
+  .collapse-title-wrap { display: flex; align-items: center; gap: 9px; min-width: 0; flex-wrap: wrap; }
+  .collapse-chevron {
+    display: inline-block; font-size: 11px; color: var(--muted);
+    transition: transform 0.18s ease; flex-shrink: 0;
+  }
+  details.collapsible-card[open] > summary .collapse-chevron { transform: rotate(90deg); color: var(--accent); }
+  .collapse-summary-meta { font-size: 12px; color: var(--muted); text-align: right; }
+  .collapse-body { padding: 4px 18px 16px; border-top: 1px solid rgba(255, 255, 255, 0.06); }
+
+  details.inline-details {
+    margin-top: 4px; border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 10px; background: rgba(255, 255, 255, 0.02);
+  }
+  details.inline-details > summary {
+    list-style: none; cursor: pointer;
+    min-height: 44px; padding: 8px 12px;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    font-size: 12.5px; font-weight: 600; color: var(--muted); user-select: none;
+  }
+  details.inline-details > summary::-webkit-details-marker { display: none; }
+  details.inline-details[open] > summary { color: var(--text); border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
+  details.inline-details .inline-details-body { padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; }
+
+  /* Goal Gauges (Compact) */
+  .goal-card { position: relative; overflow: hidden; padding: 13px 16px; }
   .goal-card.blue::before {
     content: ""; position: absolute; inset: 0 0 auto 0; height: 3px;
     background: linear-gradient(90deg, var(--c-cyan), var(--c-blue));
@@ -168,15 +202,15 @@
     content: ""; position: absolute; inset: 0 0 auto 0; height: 3px;
     background: linear-gradient(90deg, var(--c-blue), var(--c-yellow));
   }
-  .goal-top { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; margin-bottom: 10px; }
-  .goal-label { font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
-  .goal-target { font-size: 20px; font-weight: 800; margin-top: 2px; }
+  .goal-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .goal-label { font-size: 11px; color: var(--muted); font-weight: 600; letter-spacing: 0.03em; }
+  .goal-target { font-size: 16.5px; font-weight: 800; margin-top: 1px; }
   .goal-days { text-align: right; }
-  .goal-days-num { font-size: 22px; font-weight: 800; color: #f8fafc; }
-  .goal-days-sub { font-size: 11.5px; color: var(--muted); }
+  .goal-days-num { font-size: 17px; font-weight: 800; color: #f8fafc; }
+  .goal-days-sub { font-size: 11px; color: var(--muted); }
 
   .progress-track {
-    position: relative; height: 12px; border-radius: 999px;
+    position: relative; height: 9px; border-radius: 999px;
     background: rgba(255,255,255,0.07); overflow: hidden;
   }
   .progress-fill {
@@ -187,15 +221,15 @@
     background: #fff; border-radius: 2px; box-shadow: 0 0 8px rgba(255,255,255,0.8);
   }
   .goal-foot {
-    margin-top: 10px; display: flex; justify-content: space-between;
-    font-size: 12px; color: var(--muted); flex-wrap: wrap; gap: 6px;
+    margin-top: 7px; display: flex; justify-content: space-between;
+    font-size: 11.5px; color: var(--muted); flex-wrap: wrap; gap: 6px;
   }
 
-  /* KPI Strip */
-  .kpi-card { padding: 14px 16px; }
-  .kpi-label { font-size: 12px; color: var(--muted); }
-  .kpi-val { font-size: 24px; font-weight: 800; margin: 4px 0 2px; letter-spacing: -0.02em; }
-  .kpi-sub { font-size: 11.5px; color: var(--muted); }
+  /* KPI Strip (Compact) */
+  .kpi-card { padding: 11px 14px; }
+  .kpi-label { font-size: 11.5px; color: var(--muted); }
+  .kpi-val { font-size: 20px; font-weight: 800; margin: 2px 0; letter-spacing: -0.02em; }
+  .kpi-sub { font-size: 11px; color: var(--muted); }
 
   /* Difficulty Bars */
   .diff-row {
@@ -314,10 +348,10 @@
   .st-review { background: rgba(59, 130, 246, 0.18); color: #93c5fd; border: 1px solid rgba(59, 130, 246, 0.4); }
 
   /* Weakness Cards */
-  .wl-grid { display: grid; gap: 12px; }
+  .wl-grid { display: grid; gap: 10px; }
   .wl-card {
-    background: rgba(255,255,255,0.025);
-    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.025);
+    border: 1px solid rgba(255, 255, 255, 0.07);
     border-radius: 12px; padding: 14px 16px;
   }
   .wl-card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; flex-wrap: wrap; }
@@ -505,15 +539,15 @@
 
   /* Today's Mission, Bug DNA, Time-Loss, Pattern Book, Modals */
   .mission-card-wrap {
-    border: 1px solid rgba(6, 182, 212, 0.45);
-    background: linear-gradient(180deg, rgba(6, 182, 212, 0.08), rgba(21, 30, 47, 0.96));
-    margin-bottom: 16px;
+    border: 1px solid rgba(6, 182, 212, 0.32);
+    background: linear-gradient(180deg, rgba(6, 182, 212, 0.07), rgba(21, 30, 47, 0.96));
+    margin-bottom: 14px;
   }
   .mission-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   @media (max-width: 820px) { .mission-grid { grid-template-columns: 1fr; } }
   .mission-item {
-    background: rgba(11, 16, 27, 0.55); border: 1px solid var(--border);
-    border-radius: 12px; padding: 13px 14px; display: flex; flex-direction: column; gap: 8px;
+    background: rgba(11, 16, 27, 0.45); border: 1px solid rgba(255, 255, 255, 0.07);
+    border-radius: 12px; padding: 13px 15px; display: flex; flex-direction: column; gap: 8px;
   }
   .mission-item.done { border-color: rgba(34, 197, 94, 0.45); opacity: 0.85; }
   .mission-reason {
@@ -577,13 +611,16 @@
 
   /* Mobile Responsive (<= 480px) */
   @media (max-width: 480px) {
-    .header-inner { padding: 10px 12px; gap: 10px; }
-    .brand-logo { width: 32px; height: 32px; font-size: 13.5px; }
-    .brand-title { font-size: 15px; }
-    .brand-sub { font-size: 11px; gap: 5px; }
-    .header-actions { width: 100%; justify-content: space-between; gap: 6px; }
-    .header-actions .btn { flex: 1; min-height: 38px; font-size: 12px; padding: 7px 10px; }
-    .sync-meta { width: 100%; font-size: 11px; }
+    .header-inner { padding: 7px 10px; gap: 6px; }
+    .brand-logo { width: 26px; height: 26px; font-size: 11.5px; }
+    .brand-title { font-size: 13.5px; }
+    .brand-sub { font-size: 10.5px; gap: 5px; }
+    .header-actions { width: 100%; justify-content: flex-end; gap: 5px; }
+    .header-actions .btn { flex: 1; min-height: 34px; font-size: 11.5px; padding: 5px 8px; }
+    .sync-meta { display: none; }
+    details.collapsible-card > summary { padding: 10px 12px; min-height: 44px; flex-wrap: wrap; gap: 6px; }
+    .collapse-body { padding: 4px 12px 13px; }
+    .collapse-summary-meta { text-align: left; width: 100%; font-size: 11.5px; }
 
     .tabs-wrap {
       padding: 6px 10px 8px; gap: 5px;
@@ -652,26 +689,26 @@
     <div class="brand">
       <div class="brand-logo">AC</div>
       <div>
-        <div class="brand-title">AtCoder Coach Dashboard</div>
+        <div class="brand-title">AtCoder Coach</div>
         <div class="brand-sub">
-          <span class="pill pill-cyan" id="hdr-user">kurooo · Rate 1469 (Max 1562)</span>
-          <button class="btn btn-sm btn-ghost server-only" id="btn-edit-rate" type="button" style="padding:2px 8px;min-height:24px;font-size:11px;">✎ Rate更新</button>
-          <span class="pill" id="hdr-mode">接続確認中...</span>
+          <span class="pill pill-cyan" id="hdr-user">kurooo · 1469 (Max 1562)</span>
+          <button class="btn btn-sm btn-ghost server-only" id="btn-edit-rate" type="button" title="現在Rate・Highestを更新" style="padding:2px 6px;min-height:22px;font-size:11px;">✎</button>
+          <span class="pill" id="hdr-mode" title="接続状態を確認中">● ...</span>
         </div>
       </div>
     </div>
     <div class="header-actions">
-      <span class="sync-meta" id="hdr-synced">最終同期: -</span>
-      <button class="btn btn-warn" id="btn-precontest" type="button" title="本番15分前チェックカード（バグDNA・5分脳慣らし・目標タイムライン）">
-        <span>🚀 本番前モード</span>
+      <span class="sync-meta" id="hdr-synced" title="最終同期日時">同期: -</span>
+      <button class="btn btn-sm btn-warn" id="btn-precontest" type="button" title="本番15分前チェックカード（バグDNA・5分脳慣らし・目標タイムライン）">
+        <span>🚀 本番前</span>
       </button>
-      <button class="btn btn-primary server-only" id="btn-sync" type="button">
+      <button class="btn btn-sm btn-primary server-only" id="btn-sync" type="button" title="AtCoder Problems APIから最新提出を差分同期">
         <span id="sync-icon">↻</span>
-        <span>最新データを同期 (Sync)</span>
+        <span>Sync</span>
       </button>
-      <button class="btn server-only" id="btn-sync-push" type="button" title="最新データを同期し、docs/index.html を GitHub Pages へ自動プッシュ">
+      <button class="btn btn-sm btn-ghost server-only" id="btn-sync-push" type="button" title="最新データを同期し、docs/index.html を GitHub Pages へ自動プッシュ">
         <span id="sync-push-icon">⬆</span>
-        <span>Sync &amp; GitHub公開</span>
+        <span>公開</span>
       </button>
     </div>
   </div>
@@ -721,7 +758,7 @@
           <button class="chip" type="button" data-action="set-daily-mode" data-mode="light">ライト 1h</button>
           <button class="chip active" type="button" data-action="set-daily-mode" data-mode="standard">標準 2h</button>
           <button class="chip" type="button" data-action="set-daily-mode" data-mode="heavy">ガッツリ 3.5h</button>
-          <button class="btn btn-sm server-only" type="button" id="btn-dm-regen" title="今日のメニューを再編成">↻ 再編成</button>
+          <button class="btn btn-sm btn-ghost server-only" type="button" id="btn-dm-regen" title="今日のメニューを再編成">↻ 再編成</button>
         </div>
       </div>
       <div class="mission-grid" id="dm-items"></div>
@@ -730,24 +767,28 @@
     <div class="grid grid-2" id="goal-gauges"></div>
     <div class="grid grid-4 section-gap" id="kpi-strip"></div>
 
-    <div class="grid grid-overview-main section-gap">
-      <div class="card">
-        <div class="card-header">
-          <div>
-            <h2 class="card-title">Difficulty別 AC進捗・消化率</h2>
-            <div class="card-sub">各バーをクリックすると「未AC穴埋め」タブでその色帯を即絞り込みできます</div>
-          </div>
+    <div class="card section-gap">
+      <div class="card-header" style="margin-bottom:10px;">
+        <div>
+          <h2 class="card-title">Difficulty別 AC進捗・消化率</h2>
+          <div class="card-sub">各バーをクリックすると「未AC演習」タブでその色帯を即絞り込みできます</div>
         </div>
-        <div id="diff-bars"></div>
       </div>
+      <div id="diff-bars"></div>
+    </div>
 
-      <div class="card">
-        <div class="card-header">
-          <div>
-            <h2 class="card-title">今週の目標時間 & 演習チェックリスト</h2>
-            <div class="card-sub" id="week-label">週15〜20時間目標</div>
-          </div>
-          <span class="pill pill-cyan" id="task-progress-pill">0 / 0 完了</span>
+    <details class="card collapsible-card section-gap" id="weekly-details">
+      <summary>
+        <div class="collapse-title-wrap">
+          <span class="collapse-chevron">▶</span>
+          <span class="card-title">今週の目標時間 &amp; 演習チェックリスト</span>
+        </div>
+        <span class="collapse-summary-meta" id="weekly-summary-meta">0.0h / 15–20h · 0 / 0 完了</span>
+      </summary>
+      <div class="collapse-body">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+          <span class="card-sub" id="week-label">週15〜20時間目標</span>
+          <span class="meta-inline" id="task-progress-pill">0 / 0 完了</span>
         </div>
         <div class="hours-box">
           <div class="hours-top">
@@ -756,7 +797,7 @@
               <span class="card-sub" id="hours-pct" style="margin-left:8px;">(0%)</span>
             </div>
             <div class="hours-controls server-only">
-              <button class="btn btn-sm" type="button" data-action="adjust-hours" data-delta="-0.5">-0.5h</button>
+              <button class="btn btn-sm btn-ghost" type="button" data-action="adjust-hours" data-delta="-0.5">-0.5h</button>
               <button class="btn btn-sm" type="button" data-action="adjust-hours" data-delta="0.5">+0.5h</button>
               <button class="btn btn-sm" type="button" data-action="adjust-hours" data-delta="1.0">+1h</button>
               <button class="btn btn-sm btn-ghost" type="button" data-action="reset-hours">リセット</button>
@@ -772,28 +813,37 @@
           <button class="btn btn-sm btn-primary" type="submit">追加</button>
         </form>
       </div>
-    </div>
+    </details>
 
-    <div class="card section-gap">
-      <div class="card-header">
-        <div>
-          <h2 class="card-title">入青（2027年3月末）→ 入黄（2027年12月末）ロードマップ</h2>
-          <div class="card-sub">Phase 1〜4 学習戦略（週15〜20時間ベース）</div>
+    <details class="card collapsible-card section-gap" id="library-details">
+      <summary>
+        <div class="collapse-title-wrap">
+          <span class="collapse-chevron">▶</span>
+          <span class="card-title">テンプレート・ライブラリ拡充チェックリスト（青 1600 〜 黄 2000）</span>
         </div>
+        <span class="collapse-summary-meta" id="lib-summary-meta">0 / 15 整備済み</span>
+      </summary>
+      <div class="collapse-body">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+          <span class="card-sub">Priority S（入青まで）→ A（青上位定着）→ B（入黄）の整備進捗</span>
+          <span class="meta-inline" id="lib-progress-pill">0 / 0 整備済み</span>
+        </div>
+        <div class="lib-grid" id="library-tasks-grid"></div>
       </div>
-      <div class="roadmap-grid" id="roadmap-grid"></div>
-    </div>
+    </details>
 
-    <div class="card section-gap">
-      <div class="card-header">
-        <div>
-          <h2 class="card-title">テンプレート・ライブラリ拡充チェックリスト（青 1600 〜 黄 2000）</h2>
-          <div class="card-sub">Priority S（入青まで）→ A（青上位定着）→ B（入黄）の整備進捗をサイト内で直接管理</div>
+    <details class="card collapsible-card section-gap" id="roadmap-details">
+      <summary>
+        <div class="collapse-title-wrap">
+          <span class="collapse-chevron">▶</span>
+          <span class="card-title">入青（2027年3月末）→ 入黄（2027年12月末）ロードマップ</span>
         </div>
-        <span class="pill pill-cyan" id="lib-progress-pill">0 / 0 整備済み</span>
+        <span class="collapse-summary-meta">Phase 1〜4 · 週15〜20h</span>
+      </summary>
+      <div class="collapse-body">
+        <div class="roadmap-grid" id="roadmap-grid"></div>
       </div>
-      <div class="lib-grid" id="library-tasks-grid"></div>
-    </div>
+    </details>
   </section>
 
   <!-- TAB 2: UNSOLVED -->
@@ -807,32 +857,20 @@
         <button class="btn btn-primary" id="btn-open-drill" type="button" title="実装なし・3分で方針だけ立てるフラッシュ考察ドリル（スマホ対応）">⚡ 3分考察ドリル</button>
       </div>
 
-      <div class="filter-bar">
+      <div class="filter-bar" style="gap:8px; margin-bottom:12px;">
         <div class="chip-row" id="diff-preset-chips">
-          <span class="card-sub" style="margin-right:4px;">Diff帯:</span>
+          <input class="input" id="unsolved-search" style="min-width:190px; flex:1; max-width:260px;" placeholder="ID・タイトル検索 (例: abc487)" />
           <button class="chip" data-preset="all">すべて</button>
-          <button class="chip" data-preset="green">緑 (800–1199)</button>
-          <button class="chip" data-preset="cyan">水 (1200–1599)</button>
+          <button class="chip" data-preset="green">緑</button>
+          <button class="chip" data-preset="cyan">水</button>
           <button class="chip active" data-preset="blue">青 (1600–1999)</button>
-          <button class="chip" data-preset="blue-high">青上位 (1750–1999)</button>
+          <button class="chip" data-preset="blue-high">青上位 (1750+)</button>
           <button class="chip" data-preset="yellow">黄 (2000+)</button>
-          <button class="chip" data-preset="green-cyan">緑〜水 (800–1599)</button>
-        </div>
-
-        <div class="chip-row">
-          <span class="card-sub" style="margin-right:4px;">コンテスト:</span>
-          <button class="chip active" data-series="all">すべて</button>
-          <button class="chip" data-series="abc">ABC</button>
-          <button class="chip" data-series="arc">ARC</button>
-          <button class="chip" data-series="agc">AGC</button>
-
-          <span style="width:10px;"></span>
-          <button class="chip" id="toggle-attempted">Attemptedのみ</button>
-          <button class="chip" id="toggle-recent-abc">直近ABC優先 (467〜487 D〜F)</button>
+          <button class="chip" data-preset="green-cyan">緑〜水</button>
         </div>
 
         <div class="chip-row" id="unsolved-focus-chips">
-          <span class="card-sub" style="margin-right:4px;">分野フォーカス:</span>
+          <span class="meta-inline" style="margin-right:2px;">分野:</span>
           <button class="chip active" type="button" data-action="set-unsolved-focus" data-focus="balanced">すべて</button>
           <button class="chip" type="button" data-action="set-unsolved-focus" data-focus="dp">DP特化</button>
           <button class="chip" type="button" data-action="set-unsolved-focus" data-focus="ds">データ構造</button>
@@ -842,19 +880,36 @@
           <button class="chip" type="button" data-action="set-unsolved-focus" data-focus="special">文字列・ビット・幾何</button>
         </div>
 
-        <div class="chip-row">
-          <input class="input" id="unsolved-search" style="min-width:220px; flex:1; max-width:340px;" placeholder="問題ID・タイトル検索 (例: abc487, stamp)" />
-          <input class="input" id="unsolved-min" type="number" style="width:100px;" placeholder="Min Diff" />
-          <span class="card-sub">〜</span>
-          <input class="input" id="unsolved-max" type="number" style="width:100px;" placeholder="Max Diff" />
-          <select class="select" id="unsolved-sort">
-            <option value="attempted-newest">Attempted優先 / 新しい順</option>
-            <option value="newest">新しいコンテスト順</option>
-            <option value="diff-asc">Diff 昇順</option>
-            <option value="diff-desc">Diff 降順</option>
-          </select>
-          <button class="btn btn-sm" type="button" id="btn-reset-unsolved">条件リセット</button>
-        </div>
+        <details class="inline-details" id="unsolved-adv-details">
+          <summary>
+            <span>⚙ 詳細フィルタ（コンテスト種別・Attempted・Diff範囲・並び替え）</span>
+            <span class="meta-inline" id="unsolved-adv-meta"></span>
+          </summary>
+          <div class="inline-details-body">
+            <div class="chip-row">
+              <span class="meta-inline">コンテスト:</span>
+              <button class="chip active" data-series="all">すべて</button>
+              <button class="chip" data-series="abc">ABC</button>
+              <button class="chip" data-series="arc">ARC</button>
+              <button class="chip" data-series="agc">AGC</button>
+              <span style="width:6px;"></span>
+              <button class="chip" id="toggle-attempted">Attemptedのみ</button>
+              <button class="chip" id="toggle-recent-abc">直近ABC優先 (467〜487 D〜F)</button>
+            </div>
+            <div class="chip-row">
+              <input class="input" id="unsolved-min" type="number" style="width:96px;" placeholder="Min Diff" />
+              <span class="meta-inline">〜</span>
+              <input class="input" id="unsolved-max" type="number" style="width:96px;" placeholder="Max Diff" />
+              <select class="select" id="unsolved-sort">
+                <option value="attempted-newest">Attempted優先 / 新しい順</option>
+                <option value="newest">新しいコンテスト順</option>
+                <option value="diff-asc">Diff 昇順</option>
+                <option value="diff-desc">Diff 降順</option>
+              </select>
+              <button class="btn btn-sm btn-ghost" type="button" id="btn-reset-unsolved">条件リセット</button>
+            </div>
+          </div>
+        </details>
       </div>
 
       <div class="table-wrap">
@@ -880,29 +935,38 @@
 
   <!-- TAB 3: WEAKNESS LOG -->
   <section class="tab-panel" id="tab-weakness">
-    <!-- Top 2-Column Analytics: Bug DNA + Live Contest Time-Loss Anatomy -->
-    <div class="grid grid-2">
-      <div class="card">
-        <div class="card-header" style="margin-bottom:10px;">
-          <div>
-            <h2 class="card-title">🧬 自分のバグDNA Top 5</h2>
-            <div class="card-sub">レビューキュー・弱点カルテ・直近提出傾向から自動集計</div>
-          </div>
-          <span class="pill pill-cyan" id="dna-total-pill">0 件</span>
+    <!-- Top Collapsible Analytics: Bug DNA + Live Contest Time-Loss Anatomy -->
+    <details class="card collapsible-card" id="tab3-analytics-details" style="margin-bottom:12px;">
+      <summary>
+        <div class="collapse-title-wrap">
+          <span class="collapse-chevron">▶</span>
+          <span class="card-title">🧬 バグDNA Top 5 ＆ ⏱ 本番Time-Loss解剖</span>
         </div>
-        <div id="bug-dna-panel"></div>
-      </div>
+        <span class="collapse-summary-meta" id="tab3-analytics-summary-meta">集計中...</span>
+      </summary>
+      <div class="collapse-body">
+        <div class="grid grid-2">
+          <div style="background:rgba(15,23,42,0.5);border:1px solid rgba(255,255,255,0.06);border-radius:10px;padding:13px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
+              <div>
+                <div style="font-weight:700;font-size:13.5px;">🧬 自分のバグDNA Top 5</div>
+                <div class="card-sub">レビュー・カルテ・提出傾向から自動集計</div>
+              </div>
+              <span class="meta-inline" id="dna-total-pill">0 件</span>
+            </div>
+            <div id="bug-dna-panel"></div>
+          </div>
 
-      <div class="card">
-        <div class="card-header" style="margin-bottom:10px;">
-          <div>
-            <h2 class="card-title">⏱ 本番Time-Loss解剖（直近ABC 10回）</h2>
-            <div class="card-sub">考察＋実装時間 vs WAデバッグ時間・本番未提出D/Eの可視化</div>
+          <div style="background:rgba(15,23,42,0.5);border:1px solid rgba(255,255,255,0.06);border-radius:10px;padding:13px;">
+            <div style="margin-bottom:10px;">
+              <div style="font-weight:700;font-size:13.5px;">⏱ 本番Time-Loss解剖（直近ABC 10回）</div>
+              <div class="card-sub">考察＋実装 vs WAデバッグ・本番未提出D/E</div>
+            </div>
+            <div id="timeloss-panel"></div>
           </div>
         </div>
-        <div id="timeloss-panel"></div>
       </div>
-    </div>
+    </details>
 
     <!-- Tab 3 Sub-Navigation (Review Queue / Weakness Log / Pattern Book) -->
     <div class="subtab-bar" role="tablist">
@@ -921,7 +985,7 @@
           </div>
           <div class="chip-row">
             <button class="btn btn-sm btn-primary server-only" type="button" data-action="open-review-modal">🔍 新規コードレビュー</button>
-            <button class="btn btn-sm" type="button" data-action="copy-auto-review">📋 /auto-review をコピー</button>
+            <button class="btn btn-sm btn-ghost" type="button" data-action="copy-auto-review">📋 /auto-review</button>
           </div>
         </div>
         <div class="chip-row" id="rq-status-chips" style="margin-bottom:10px;"></div>
@@ -1782,16 +1846,22 @@ function renderHeader() {
   const prof = APP.data.state.profile;
   const sum = APP.data.summary;
   document.getElementById("hdr-user").textContent =
-    `${prof.user} · Rate ${prof.current_rating} (Max ${prof.highest_rating})`;
+    `${prof.user} · ${prof.current_rating} (Max ${prof.highest_rating})`;
   const modeEl = document.getElementById("hdr-mode");
   if (APP.serverMode) {
-    modeEl.textContent = "● ローカルサーバー接続中 (自動保存・Sync有効)";
+    modeEl.textContent = "● Local";
+    modeEl.title = "ローカルサーバー接続中 (自動保存・Sync有効)";
     modeEl.className = "pill pill-live";
   } else {
-    modeEl.textContent = "● 閲覧専用モード (GitHub Pages / 静的HTML)";
+    modeEl.textContent = "● Read-only";
+    modeEl.title = "閲覧専用モード (GitHub Pages / 静的HTML)";
     modeEl.className = "pill pill-offline";
   }
-  document.getElementById("hdr-synced").textContent = `最終同期: ${sum.synced_at_jst}`;
+  const syncEl = document.getElementById("hdr-synced");
+  const fullSync = String(sum.synced_at_jst || "-");
+  const shortSync = fullSync.replace(/^\d{4}-/, "").replace(/:\d{2}\s*JST$/i, "");
+  syncEl.textContent = `同期 ${shortSync}`;
+  syncEl.title = `最終同期: ${fullSync}`;
   document.getElementById("cnt-unsolved").textContent = APP.data.unsolved_problems.length;
   document.getElementById("cnt-weakness").textContent = (APP.data.state.weakness_logs || []).length;
   document.getElementById("cnt-vcon").textContent = (APP.data.vcon_history || []).length;
@@ -1938,6 +2008,8 @@ function renderWeeklyPanel() {
   const tasks = APP.data.state.weekly_tasks || [];
   const doneCnt = tasks.filter(t => t.done).length;
   document.getElementById("task-progress-pill").textContent = `${doneCnt} / ${tasks.length} 完了`;
+  const weeklyMeta = document.getElementById("weekly-summary-meta");
+  if (weeklyMeta) weeklyMeta.textContent = `${hrs.toFixed(1)}h / ${targetMin}–${targetMax}h · ${doneCnt} / ${tasks.length} 完了`;
 
   const groups = new Map();
   tasks.forEach(t => {
@@ -2064,6 +2136,19 @@ function updateUnsolvedChips() {
   document.querySelectorAll("#unsolved-focus-chips .chip").forEach(btn => {
     btn.classList.toggle("active", btn.dataset.focus === APP.unsolvedFocus);
   });
+  const advMeta = document.getElementById("unsolved-adv-meta");
+  if (advMeta) {
+    const parts = [];
+    if (APP.unsolvedSeries !== "all") parts.push(APP.unsolvedSeries.toUpperCase());
+    if (APP.unsolvedAttemptedOnly) parts.push("Attemptedのみ");
+    if (APP.unsolvedRecentAbc) parts.push("直近ABC D〜F");
+    if (APP.unsolvedPreset === "custom") {
+      const lo = document.getElementById("unsolved-min").value;
+      const hi = document.getElementById("unsolved-max").value;
+      if (lo || hi) parts.push(`Diff ${lo || 0}〜${hi || "∞"}`);
+    }
+    advMeta.textContent = parts.length ? `適用中: ${parts.join(" · ")}` : "";
+  }
 }
 
 function getFilteredUnsolved() {
@@ -2140,15 +2225,15 @@ function renderUnsolved() {
       return `
       <tr>
         <td class="mono"><a href="${safeHref(p.u)}" target="_blank" rel="noopener">${escapeHtml(p.id)}</a></td>
-        <td class="col-band"><span class="pill">${escapeHtml(p.b)}</span></td>
+        <td class="col-band"><span class="meta-inline">${escapeHtml(p.b)}</span></td>
         <td><a href="${safeHref(p.u)}" target="_blank" rel="noopener">${escapeHtml(p.t)}</a>${tagsHtml}</td>
         <td>${diffBadgeHtml(p.d)}</td>
         <td>${statusBadgeHtml(p.st)}</td>
         <td style="white-space:nowrap;">
           <a class="btn btn-sm" href="${safeHref(p.u)}" target="_blank" rel="noopener">開く ↗</a>
-          <button class="btn btn-sm server-only" type="button" data-action="quick-add-weekly" data-pid="${escapeHtml(p.id)}" title="今週のチェックリストへ追加">＋今週</button>
-          <button class="btn btn-sm" type="button" data-action="open-similar" data-pid="${escapeHtml(p.id)}">類題</button>
-          <button class="btn btn-sm btn-ghost server-only" type="button" data-action="open-review-modal" data-pid="${escapeHtml(p.id)}" data-url="${safeHref(p.u)}">🔍 レビュー</button>
+          <button class="btn btn-sm btn-ghost server-only" type="button" data-action="quick-add-weekly" data-pid="${escapeHtml(p.id)}" title="今週のチェックリストへ追加">＋今週</button>
+          <button class="btn btn-sm btn-ghost" type="button" data-action="open-similar" data-pid="${escapeHtml(p.id)}">類題</button>
+          <button class="btn btn-sm btn-ghost server-only" type="button" data-action="open-review-modal" data-pid="${escapeHtml(p.id)}" data-url="${safeHref(p.u)}" title="レビュー・ヒントを開く">🔍</button>
         </td>
       </tr>
     `;
@@ -2219,9 +2304,9 @@ function renderWeakness() {
       <div class="wl-memo">${escapeHtml(l.memo)}</div>
       ${l.prevention ? `<div class="wl-prev"><strong>再発防止策:</strong> ${escapeHtml(l.prevention)}</div>` : ""}
       <div class="wl-foot">
-        <span>記録日: ${escapeHtml(l.date || "-")}</span>
-        <div style="display:flex;gap:8px;">
-          <button class="btn btn-sm" type="button" data-action="open-similar" data-pid="${escapeHtml(l.problem_id)}">この問題の類題を探す</button>
+        <span class="meta-inline">記録日 ${escapeHtml(l.date || "-")}</span>
+        <div style="display:flex;gap:6px;">
+          <button class="btn btn-sm btn-ghost" type="button" data-action="open-similar" data-pid="${escapeHtml(l.problem_id)}">類題を探す</button>
           <button class="btn btn-sm btn-ghost server-only" type="button" data-action="delete-wl-entry" data-id="${escapeHtml(l.id)}">削除</button>
         </div>
       </div>
@@ -2307,10 +2392,10 @@ function renderReviewQueue() {
   el.innerHTML = items.map(item => {
     const elapsedMin = Math.floor((item.elapsed_sec || 0) / 60);
     const nonAcLink = item.latest_non_ac_url
-      ? `<a class="btn btn-sm btn-warn" href="${safeHref(item.latest_non_ac_url)}" target="_blank" rel="noopener">非AC提出 ↗</a>`
+      ? `<a class="btn btn-sm btn-ghost" style="color:#fde047;" href="${safeHref(item.latest_non_ac_url)}" target="_blank" rel="noopener">非AC提出 ↗</a>`
       : "";
     const acLink = item.ac_url
-      ? `<a class="btn btn-sm btn-ac-on" href="${safeHref(item.ac_url)}" target="_blank" rel="noopener">AC提出 ↗</a>`
+      ? `<a class="btn btn-sm btn-ghost" style="color:#86efac;" href="${safeHref(item.ac_url)}" target="_blank" rel="noopener">AC提出 ↗</a>`
       : "";
     const fb = item.feedback;
     const rawComments = Array.isArray(item.user_comments) && item.user_comments.length
@@ -2349,6 +2434,15 @@ function renderReviewQueue() {
       </div>
     ` : "";
 
+    const metaParts = [
+      item.status === "reviewed" ? "AIレビュー済" : "要レビュー",
+      `非AC ${item.wa_count || 0}回`,
+      `所要 ${elapsedMin}分`,
+    ];
+    if (Array.isArray(item.reasons) && item.reasons.length) {
+      metaParts.push(item.reasons.join(" / "));
+    }
+
     return `
       <div class="wl-card">
         <div class="wl-card-top">
@@ -2357,27 +2451,22 @@ function renderReviewQueue() {
             <a class="mono" href="${safeHref(item.problem_url)}" target="_blank" rel="noopener">${escapeHtml(item.problem_id)}</a>
             <span>${escapeHtml(item.title)}</span>
             ${diffBadgeHtml(item.difficulty)}
-            ${item.status === "reviewed" ? statusBadgeHtml("AC済").replace("AC済", "AIレビュー済") : `<span class="pill pill-offline">要レビュー</span>`}
           </div>
-          <span class="card-sub">${escapeHtml(item.submitted_at || item.detected_at || "")}</span>
+          <span class="meta-inline">${escapeHtml(item.submitted_at || item.detected_at || "")}</span>
         </div>
-        <div class="wl-tags">
-          ${(item.reasons || []).map(r => `<span class="wl-tag">${escapeHtml(r)}</span>`).join("")}
-          <span class="pill">非AC: ${item.wa_count || 0}回</span>
-          <span class="pill">所要: ${elapsedMin}分</span>
-        </div>
+        <div class="meta-inline" style="margin-bottom:8px;">${escapeHtml(metaParts.join(" · "))}</div>
         ${userMemoHtml}
         ${fbHtml}
         <div class="wl-foot">
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <a class="btn btn-sm" href="${safeHref(item.problem_url)}" target="_blank" rel="noopener">問題を開く ↗</a>
+          <div style="display:flex;gap:4px;flex-wrap:wrap;">
+            <a class="btn btn-sm btn-ghost" href="${safeHref(item.problem_url)}" target="_blank" rel="noopener">問題 ↗</a>
             ${nonAcLink}
             ${acLink}
           </div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button class="btn btn-sm btn-primary server-only" type="button" data-action="open-review-by-id" data-id="${escapeHtml(item.id)}">🔍 サイト内レビュー</button>
-            <button class="btn btn-sm server-only" type="button" data-action="quick-add-weekly" data-pid="${escapeHtml(item.problem_id)}">＋今週</button>
-            <button class="btn btn-sm" type="button" data-action="open-similar" data-pid="${escapeHtml(item.problem_id)}">類題</button>
+          <div style="display:flex;gap:4px;flex-wrap:wrap;">
+            <button class="btn btn-sm btn-primary server-only" type="button" data-action="open-review-by-id" data-id="${escapeHtml(item.id)}">🔍 レビュー</button>
+            <button class="btn btn-sm btn-ghost server-only" type="button" data-action="quick-add-weekly" data-pid="${escapeHtml(item.problem_id)}">＋今週</button>
+            <button class="btn btn-sm btn-ghost" type="button" data-action="open-similar" data-pid="${escapeHtml(item.problem_id)}">類題</button>
           </div>
         </div>
       </div>
@@ -2576,25 +2665,23 @@ async function runSimilarSearch() {
     const t = payload.target;
     const tTags = (t.tags || []).map(tg => `<span class="tag-pill">${escapeHtml(tg)}</span>`).join("");
     refCard.innerHTML = `
-      <div class="wl-card" style="padding:12px 14px;">
+      <div class="wl-card" style="padding:11px 14px;">
         <div class="wl-title">
-          <span class="card-sub">基準問題:</span>
+          <span class="meta-inline">基準問題:</span>
           <a class="mono" href="${safeHref(t.u || t.url)}" target="_blank" rel="noopener">${escapeHtml(t.id)}</a>
           <span>${escapeHtml(t.t || t.title)}</span>
           ${diffBadgeHtml(payload.reference_difficulty)}
-          <span class="pill">${escapeHtml(t.b || t.band)}</span>
-          <span class="card-sub">探索範囲: Diff ${lo}〜${hi} (±${payload.range})</span>
+          <span class="meta-inline">${escapeHtml(t.b || t.band)} · 探索 Diff ${lo}〜${hi} (±${payload.range})</span>
         </div>
         ${tTags ? `<div style="margin-top:6px;">${tTags}</div>` : ""}
       </div>`;
   } else {
     refCard.innerHTML = `
-      <div class="wl-card" style="padding:12px 14px;">
+      <div class="wl-card" style="padding:11px 14px;">
         <div class="wl-title">
-          <span class="card-sub">探索条件:</span>
+          <span class="meta-inline">探索条件:</span>
           ${diffBadgeHtml(payload.reference_difficulty)}
-          <span class="pill">範囲 ${lo}〜${hi} (±${payload.range})</span>
-          <span class="pill">帯: ${escapeHtml(payload.band_filter || "ALL")}</span>
+          <span class="meta-inline">範囲 ${lo}〜${hi} (±${payload.range}) · 帯 ${escapeHtml(payload.band_filter || "ALL")}</span>
         </div>
       </div>`;
   }
@@ -2613,7 +2700,7 @@ async function runSimilarSearch() {
     return `
       <tr>
         <td class="mono"><a href="${safeHref(c.u)}" target="_blank" rel="noopener">${escapeHtml(c.id)}</a></td>
-        <td class="col-band"><span class="pill">${escapeHtml(c.b)}</span></td>
+        <td class="col-band"><span class="meta-inline">${escapeHtml(c.b)}</span></td>
         <td>
           <a href="${safeHref(c.u)}" target="_blank" rel="noopener">${escapeHtml(c.t)}</a>
           ${tagHtml}
@@ -2622,7 +2709,7 @@ async function runSimilarSearch() {
         <td>${statusBadgeHtml(c.st)}</td>
         <td style="white-space:nowrap;">
           <a class="btn btn-sm" href="${safeHref(c.u)}" target="_blank" rel="noopener">開く ↗</a>
-          <button class="btn btn-sm server-only" type="button" data-action="quick-add-weekly" data-pid="${escapeHtml(c.id)}">＋今週</button>
+          <button class="btn btn-sm btn-ghost server-only" type="button" data-action="quick-add-weekly" data-pid="${escapeHtml(c.id)}">＋今週</button>
         </td>
       </tr>
     `;
@@ -3074,6 +3161,8 @@ function renderLibraryChecklist() {
   const doneCnt = libs.filter(x => x.done).length;
   const pill = document.getElementById("lib-progress-pill");
   if (pill) pill.textContent = `${doneCnt} / ${libs.length} 整備済み`;
+  const sumMeta = document.getElementById("lib-summary-meta");
+  if (sumMeta) sumMeta.textContent = `${doneCnt} / ${libs.length} 整備済み`;
 
   const grid = document.getElementById("library-tasks-grid");
   if (!grid) return;
@@ -3530,9 +3619,8 @@ function renderDailyMission() {
     const kindBadge = isReac
       ? `<span class="status-badge badge-reac">既AC復習 (SR)</span>`
       : `<span class="status-badge badge-new">未AC演習</span>`;
-    const dueBadge = it.next_due_date
-      ? `<span class="pill pill-live">次回: ${escapeHtml(it.next_due_date)}</span>`
-      : "";
+    const metaParts = [`目安 ${it.target_min || 20}分`];
+    if (it.next_due_date) metaParts.push(`次回 ${it.next_due_date}`);
     const itemTags = (it.tags && it.tags.length ? it.tags : (tagMap[it.problem_id] || [])).slice(0, 4);
     const itemTagsHtml = itemTags.length
       ? `<div>${itemTags.map(t => `<span class="tag-pill">${escapeHtml(t)}</span>`).join("")}</div>`
@@ -3552,13 +3640,12 @@ function renderDailyMission() {
     return `
       <div class="mission-item ${it.done ? "done" : ""}">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
-          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             ${kindBadge}
-            <span class="pill">目安 ${it.target_min || 20}分</span>
-            ${dueBadge}
+            <span class="meta-inline">${escapeHtml(metaParts.join(" · "))}</span>
           </div>
-          <div style="display:flex;gap:4px;">
-            <a class="btn btn-sm" href="${safeHref(it.url)}" target="_blank" rel="noopener">問題 ↗</a>
+          <div style="display:flex;gap:2px;">
+            <a class="btn btn-sm btn-ghost" href="${safeHref(it.url)}" target="_blank" rel="noopener">問題 ↗</a>
             <button type="button" class="btn btn-sm btn-ghost server-only" data-action="open-review-modal" data-pid="${escapeHtml(it.problem_id)}" data-url="${safeHref(it.url)}" data-mode="hint" title="解答前ヒント（ネタバレなし）を開く">💡</button>
             <button type="button" class="btn btn-sm btn-ghost server-only" data-action="reroll-daily-slot" data-slot="${escapeHtml(it.slot_id)}" title="この1枠だけ差し替え">↻</button>
           </div>
@@ -3644,7 +3731,22 @@ function switchTab3Sub(sub) {
   document.querySelectorAll(".subtab-panel").forEach(p => p.classList.toggle("active", p.id === `tab3-sub-${sub}`));
 }
 
+function updateTab3AnalyticsSummary() {
+  const el = document.getElementById("tab3-analytics-summary-meta");
+  if (!el) return;
+  const parts = [];
+  const top1 = APP.data?.bug_dna?.top5?.[0];
+  if (top1) parts.push(`最警戒DNA: ${top1.label} (${top1.pct}%)`);
+  const tls = APP.data?.contest_time_loss?.summary;
+  if (tls) {
+    parts.push(`平均WAロス: ${tls.avg_debug_min ?? 0}分`);
+    parts.push(`D/E逃し: D:${tls.missed_d_count || 0}/E:${tls.missed_e_count || 0}`);
+  }
+  el.textContent = parts.length ? parts.join(" · ") : "クリックして展開";
+}
+
 function renderBugDna() {
+  updateTab3AnalyticsSummary();
   const dna = APP.data?.bug_dna;
   const el = document.getElementById("bug-dna-panel");
   const pill = document.getElementById("dna-total-pill");
@@ -3673,6 +3775,7 @@ function renderBugDna() {
 }
 
 function renderContestTimeLoss() {
+  updateTab3AnalyticsSummary();
   const tl = APP.data?.contest_time_loss;
   const el = document.getElementById("timeloss-panel");
   if (!el) return;
@@ -3753,8 +3856,8 @@ function renderPatternBook() {
     const probLinks = (p.problem_ids || []).map(pid => {
       const info = pIndex[pid];
       const url = info ? info.u : `https://atcoder.jp/contests/${pid.split("_")[0]}/tasks/${pid}`;
-      return `<a class="pill mono" href="${safeHref(url)}" target="_blank" rel="noopener">${escapeHtml(pid)} ↗</a>`;
-    }).join(" ");
+      return `<a class="mono" style="font-size:12px;" href="${safeHref(url)}" target="_blank" rel="noopener">${escapeHtml(pid)} ↗</a>`;
+    }).join(" <span class=\"meta-inline\">·</span> ");
     return `
       <div class="wl-card">
         <div class="wl-card-top">
@@ -3842,7 +3945,7 @@ function renderDrillProblem() {
         <a class="mono" href="${safeHref(p.u)}" target="_blank" rel="noopener">${escapeHtml(p.id)}</a>
         <span>${escapeHtml(p.t)}</span>
         ${diffBadgeHtml(p.d)}
-        <span class="pill">${escapeHtml(p.b)}</span>
+        <span class="meta-inline">${escapeHtml(p.b)}</span>
       </div>
       <a class="btn btn-sm btn-primary" href="${safeHref(p.u)}" target="_blank" rel="noopener">問題文を開く ↗</a>
     </div>
