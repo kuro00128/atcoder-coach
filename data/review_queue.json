@@ -1,5 +1,57 @@
 [
   {
+    "id": "rq-abc127_f-81372336",
+    "detected_at": "2026-12-09 16:35 JST",
+    "submitted_at": "2026-12-09 15:36 JST",
+    "submitted_epoch": 1796798195,
+    "problem_id": "abc127_f",
+    "title": "F. Absolute Minima",
+    "difficulty": 2003,
+    "color": "黄",
+    "problem_url": "https://atcoder.jp/contests/abc127/tasks/abc127_f",
+    "category": "高難度AC",
+    "reasons": [
+      "高難度AC (Diff 2003 黄)"
+    ],
+    "wa_count": 0,
+    "elapsed_sec": 0,
+    "anchor_submission_id": 81372336,
+    "latest_non_ac_submission_id": null,
+    "latest_non_ac_url": null,
+    "ac_submission_id": 81372336,
+    "ac_url": "https://atcoder.jp/contests/abc127/submissions/81372336",
+    "status": "pending",
+    "reviewed_at": null,
+    "user_comments": [],
+    "feedback": null
+  },
+  {
+    "id": "rq-live-abc487_d",
+    "detected_at": "2026-12-09 16:35 JST",
+    "submitted_at": "2026-12-05 22:40 JST",
+    "submitted_epoch": 1796478000,
+    "problem_id": "abc487_d",
+    "title": "D. Two stamps",
+    "difficulty": 1200,
+    "color": "水",
+    "problem_url": "https://atcoder.jp/contests/abc487/tasks/abc487_d",
+    "category": "本番取りこぼし",
+    "reasons": [
+      "本番ABC(ABC487)時間内未AC / 未提出撤退"
+    ],
+    "wa_count": 0,
+    "elapsed_sec": 0,
+    "anchor_submission_id": null,
+    "latest_non_ac_submission_id": null,
+    "latest_non_ac_url": null,
+    "ac_submission_id": null,
+    "ac_url": null,
+    "status": "pending",
+    "reviewed_at": null,
+    "user_comments": [],
+    "feedback": null
+  },
+  {
     "id": "rq-abc486_f-81195872",
     "detected_at": "2026-12-09 14:50 JST",
     "submitted_at": "2026-11-30 12:26 JST",
@@ -72,6 +124,32 @@
     "ac_url": "https://atcoder.jp/contests/arc152/submissions/81100573",
     "status": "pending",
     "reviewed_at": null,
+    "feedback": null
+  },
+  {
+    "id": "rq-live-abc485_f",
+    "detected_at": "2026-12-09 16:35 JST",
+    "submitted_at": "2026-11-21 22:40 JST",
+    "submitted_epoch": 1795268400,
+    "problem_id": "abc485_f",
+    "title": "F. Big Bridge",
+    "difficulty": 2004,
+    "color": "黄",
+    "problem_url": "https://atcoder.jp/contests/abc485/tasks/abc485_f",
+    "category": "本番取りこぼし",
+    "reasons": [
+      "本番ABC(ABC485)時間内未AC / 未提出撤退"
+    ],
+    "wa_count": 0,
+    "elapsed_sec": 0,
+    "anchor_submission_id": null,
+    "latest_non_ac_submission_id": null,
+    "latest_non_ac_url": null,
+    "ac_submission_id": null,
+    "ac_url": null,
+    "status": "pending",
+    "reviewed_at": null,
+    "user_comments": [],
     "feedback": null
   },
   {
