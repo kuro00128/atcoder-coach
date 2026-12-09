@@ -1,30 +1,5 @@
 [
   {
-    "id": "rq-abc126_f-81364170",
-    "detected_at": "2026-12-09 14:50 JST",
-    "submitted_at": "2026-12-08 20:20 JST",
-    "submitted_epoch": 1796728831,
-    "problem_id": "abc126_f",
-    "title": "F. XOR Matching",
-    "difficulty": 1770,
-    "color": "青",
-    "problem_url": "https://atcoder.jp/contests/abc126/tasks/abc126_f",
-    "category": "高難度AC",
-    "reasons": [
-      "高難度AC (Diff 1770 青)"
-    ],
-    "wa_count": 0,
-    "elapsed_sec": 0,
-    "anchor_submission_id": 81364170,
-    "latest_non_ac_submission_id": null,
-    "latest_non_ac_url": null,
-    "ac_submission_id": 81364170,
-    "ac_url": "https://atcoder.jp/contests/abc126/submissions/81364170",
-    "status": "pending",
-    "reviewed_at": null,
-    "feedback": null
-  },
-  {
     "id": "rq-abc487_f-81320616",
     "detected_at": "2026-12-09 14:50 JST",
     "submitted_at": "2026-12-05 22:40 JST",
@@ -173,5 +148,176 @@
     "status": "pending",
     "reviewed_at": null,
     "feedback": null
+  },
+  {
+    "id": "rq-reviewed-abc127_f",
+    "detected_at": "2026-12-09 15:46 JST",
+    "submitted_at": "2026-12-09 15:36 JST",
+    "submitted_epoch": 1796798160,
+    "problem_id": "abc127_f",
+    "title": "F. Absolute Minima",
+    "difficulty": 2003,
+    "color": "黄",
+    "problem_url": "https://atcoder.jp/contests/abc127/tasks/abc127_f",
+    "category": "高難度AC",
+    "reasons": [
+      "高難度AC (Diff 2003 黄)",
+      "直近ローカルコードレビュー"
+    ],
+    "wa_count": 0,
+    "elapsed_sec": 0,
+    "anchor_submission_id": null,
+    "latest_non_ac_submission_id": null,
+    "latest_non_ac_url": null,
+    "ac_submission_id": null,
+    "ac_url": null,
+    "status": "reviewed",
+    "reviewed_at": "2026-12-09 15:46 JST",
+    "user_comments": [
+      "L227-L233: g(x) = Σ|x - a_i| + Σb_i と書ける。中央値（偶数の時は左側）で最小。座圧＋セグ木で計算。セグ木の二分探索の書き方に詰まった。"
+    ],
+    "feedback": {
+      "cause_tags": [
+        "実装バグ",
+        "時間配分"
+      ],
+      "comment_reply": "「セグ木の二分探索の書き方に詰まった」点について：ACL segtree::max_right<f>(0) は f(e())==true を満たす最大の右端 r を返す仕様で、今回の tar=(c+1)/2>=1 に対する v.cnt < tar は完全に正解です。ただしグローバル変数 ll tar を使う代わりに、C++20 のラムダ版 seg.max_right(0, [&](su v){ return v.cnt < tar; }) を使えばグローバル状態なし・書き忘れゼロで書けます。",
+      "why_wa_tle": "黄Diff(2003)を自力で座圧＋セグ木二分探索まで通し切った設計力は非常に高いです。改善点：① segtree のサイズを固定値 MAX=2e5+10 にしていますが、int M = comp.size() で初期化すべき（Q=3e5系でREする罠と定数倍ロスを防止）。② set<ll> 経由の座圧は定数倍が重いため sort + unique にすると高速化できます。③ 発展として本問は2本の priority_queue（左側max-heap / 右側min-heap、Slope Trick）で書くと座圧もセグ木も不要・20行・オンライン O(Q log Q) で書けます。",
+      "library_suggestion": "ACL segtree のラムダ版 max_right(0, [&](su v){ return v.cnt < tar; }) を活用しましょう。またカリキュラム Priority S の「座標圧縮ヘルパー (Compress<T>)」を整備しておくと、set<ll> 座圧と lower_bound のボイラープレートを毎回書かずに済みます。",
+      "one_line_lesson": "ACL segtree::max_right はグローバル変数ではなくラムダ渡し＋サイズは comp.size() 動的確保で書く（中央値＋絶対値和は2本heapも想起）。",
+      "similar_problems": [
+        {
+          "id": "abc233_f",
+          "title": "F. Swap and Sort",
+          "difficulty": 2038,
+          "url": "https://atcoder.jp/contests/abc233/tasks/abc233_f"
+        },
+        {
+          "id": "abc249_e",
+          "title": "E. RLE",
+          "difficulty": 1970,
+          "url": "https://atcoder.jp/contests/abc249/tasks/abc249_e"
+        },
+        {
+          "id": "abc441_g",
+          "title": "G. Takoyaki and Flip",
+          "difficulty": 1985,
+          "url": "https://atcoder.jp/contests/abc441/tasks/abc441_g"
+        }
+      ]
+    }
+  },
+  {
+    "id": "rq-reviewed-abc127_e",
+    "detected_at": "2026-12-09 15:46 JST",
+    "submitted_at": "2026-12-09 14:49 JST",
+    "submitted_epoch": 1796795340,
+    "problem_id": "abc127_e",
+    "title": "E. Cell Distance",
+    "difficulty": 1938,
+    "color": "青",
+    "problem_url": "https://atcoder.jp/contests/abc127/tasks/abc127_e",
+    "category": "高難度AC",
+    "reasons": [
+      "高難度AC (Diff 1938 青)",
+      "直近ローカルコードレビュー"
+    ],
+    "wa_count": 0,
+    "elapsed_sec": 0,
+    "anchor_submission_id": null,
+    "latest_non_ac_submission_id": null,
+    "latest_non_ac_url": null,
+    "ac_submission_id": null,
+    "ac_url": null,
+    "status": "reviewed",
+    "reviewed_at": "2026-12-09 15:46 JST",
+    "user_comments": [
+      "L227-L235: xとyを独立に考え、寄与は nCr(NM-2, K-2)。abs(xi-xj)=dを全探索し、d!=0の置き方 (N-d)*M*M を足し合わせる。"
+    ],
+    "feedback": {
+      "cause_tags": [
+        "コーナーケース",
+        "実装バグ"
+      ],
+      "comment_reply": "ブロックコメントの主客転倒＋x/y独立分解の立式が非常に明快で、実装も10行と極めて綺麗です（modint1000000007 への切り替えも正しくできています）。細部として、コメントの「dの範囲は[0, N]」は厳密には [0, N-1]（コード側では d=N で N-d=0 となるため結果に影響なし）です。",
+      "why_wa_tle": "ロジック・計算量 O(N + M + NM) ともに完璧です。本番で別問題に転用する際の注意点：① ans += (N - d) * M * M * d; は右辺を ll のまま掛け算してから mint へ暗黙変換しています。今回は NM<=2e5 で収まりますが、N,M<=10^6 の問題では即オーバーフローするため ans += mint(N - d) * M * M * d; と最初に mint 化する癖が安全です。② comb_init(1e6 + 10) は固定値ではなく comb_init(N * M) にすると無駄な前計算を省け、制約拡大時のREも防げます。",
+      "library_suggestion": "テンプレートの comb_init / nCr / modint1000000007 を過不足なく活用できており、車輪の再発明はありません。mint の積は最初の項を mint(...) で明示キャストする書き方だけ徹底しましょう。",
+      "one_line_lesson": "mint への加算式は右辺先頭を必ず mint(...) にキャストし、comb_init はマジックナンバーではなく comb_init(N * M) で確保する。",
+      "similar_problems": [
+        {
+          "id": "abc249_e",
+          "title": "E. RLE",
+          "difficulty": 1970,
+          "url": "https://atcoder.jp/contests/abc249/tasks/abc249_e"
+        },
+        {
+          "id": "abc438_f",
+          "title": "F. Sum of Mex",
+          "difficulty": 1852,
+          "url": "https://atcoder.jp/contests/abc438/tasks/abc438_f"
+        },
+        {
+          "id": "abc233_f",
+          "title": "F. Swap and Sort",
+          "difficulty": 2038,
+          "url": "https://atcoder.jp/contests/abc233/tasks/abc233_f"
+        }
+      ]
+    }
+  },
+  {
+    "id": "rq-abc126_f-81364170",
+    "detected_at": "2026-12-09 14:50 JST",
+    "submitted_at": "2026-12-08 20:20 JST",
+    "submitted_epoch": 1796728831,
+    "problem_id": "abc126_f",
+    "title": "F. XOR Matching",
+    "difficulty": 1770,
+    "color": "青",
+    "problem_url": "https://atcoder.jp/contests/abc126/tasks/abc126_f",
+    "category": "高難度AC",
+    "reasons": [
+      "高難度AC (Diff 1770 青)"
+    ],
+    "wa_count": 0,
+    "elapsed_sec": 0,
+    "anchor_submission_id": 81364170,
+    "latest_non_ac_submission_id": null,
+    "latest_non_ac_url": null,
+    "ac_submission_id": 81364170,
+    "ac_url": "https://atcoder.jp/contests/abc126/submissions/81364170",
+    "status": "reviewed",
+    "reviewed_at": "2026-12-09 15:46 JST",
+    "feedback": {
+      "cause_tags": [
+        "実装バグ",
+        "コーナーケース"
+      ],
+      "comment_reply": "（提出コード内にユーザーコメントはありませんでした）",
+      "why_wa_tle": "0..2^M-1 の全XOR=0 を使った対称構成と M=0, M=1, K>=2^M のコーナーケース切り分けが的確で、0WA で通し切った構成力は非常に良いです。今後の本番事故を防ぐ2点：① (1 << M) や (1 << (M + 1)) は 32bit int シフトのため、M>=31 の別問題で同じ癖が出ると即オーバーフロー(UB)します。常に (1LL << M) を使いましょう。② 早期リターン部が endl・末尾が '\\n' と混在しているため '\\n' に統一するとTLE事故を防げます（また先頭で K >= (1LL<<M) を弾いているため M==0 内の K!=0 分岐は不要）。",
+      "library_suggestion": "構成問題のため追加ライブラリ不要でシンプルに書けています。ビットシフトは 1LL << M、出力改行は '\\n' をテンプレート運用ルールとして統一するのがおすすめです。",
+      "one_line_lesson": "ビットシフトは制約が小さくても常に 1LL << M で書き、出力の改行もすべて '\\n' に統一する。",
+      "similar_problems": [
+        {
+          "id": "abc380_f",
+          "title": "F. Exchange Game",
+          "difficulty": 1769,
+          "url": "https://atcoder.jp/contests/abc380/tasks/abc380_f"
+        },
+        {
+          "id": "abc487_f",
+          "title": "F. Uninchet",
+          "difficulty": 1723,
+          "url": "https://atcoder.jp/contests/abc487/tasks/abc487_f"
+        },
+        {
+          "id": "abc438_f",
+          "title": "F. Sum of Mex",
+          "difficulty": 1852,
+          "url": "https://atcoder.jp/contests/abc438/tasks/abc438_f"
+        }
+      ]
+    },
+    "user_comments": []
   }
 ]

@@ -5,7 +5,7 @@
     "highest_rating": 1562,
     "weekly_hours_target_min": 15,
     "weekly_hours_target_max": 20,
-    "weekly_hours_logged": 0.0,
+    "weekly_hours_logged": 0,
     "week_label": "2026-12-09 〜 2026-12-15",
     "goal_blue_date": "2027-03-31",
     "goal_blue_rating": 1600,
@@ -178,6 +178,54 @@
   ],
   "weakness_logs": [
     {
+      "id": "wl-auto-abc126_f",
+      "date": "2026-12-09",
+      "problem_id": "abc126_f",
+      "title": "F. XOR Matching",
+      "difficulty": 1770,
+      "color": "青",
+      "url": "https://atcoder.jp/contests/abc126/tasks/abc126_f",
+      "status": "AC済",
+      "tags": [
+        "実装バグ",
+        "コーナーケース"
+      ],
+      "memo": "青上位(1770)を0WAで対称構成AC。32bitシフト (1 << M) と endl の混在を別問題での潜在バグ要因として記録。",
+      "prevention": "ビットシフトは制約が小さくても常に 1LL << M で書き、出力の改行もすべて '\\n' に統一する。"
+    },
+    {
+      "id": "wl-auto-abc127_e",
+      "date": "2026-12-09",
+      "problem_id": "abc127_e",
+      "title": "E. Cell Distance",
+      "difficulty": 1938,
+      "color": "青",
+      "url": "https://atcoder.jp/contests/abc127/tasks/abc127_e",
+      "status": "AC済",
+      "tags": [
+        "コーナーケース",
+        "実装バグ"
+      ],
+      "memo": "青上位(1938)を主客転倒＋comb_init/nCrで簡潔に完答。ans += (N-d)*M*M*d が ll のまま乗算される点と comb_init(1e6+10) の固定値指定を改善ポイントとして記録。",
+      "prevention": "mint への加算式は右辺先頭を必ず mint(...) にキャストし、comb_init はマジックナンバーではなく comb_init(N * M) で確保する。"
+    },
+    {
+      "id": "wl-auto-abc127_f",
+      "date": "2026-12-09",
+      "problem_id": "abc127_f",
+      "title": "F. Absolute Minima",
+      "difficulty": 2003,
+      "color": "黄",
+      "url": "https://atcoder.jp/contests/abc127/tasks/abc127_f",
+      "status": "AC済",
+      "tags": [
+        "実装バグ",
+        "時間配分"
+      ],
+      "memo": "黄Diff(2003)を座圧＋ACL segtree::max_rightで完答。コメント通りmax_rightの書き方に詰まり、グローバル変数tarと固定サイズMAX=2e5+10を使用していた。",
+      "prevention": "ACL segtree::max_right はグローバル変数ではなくラムダ渡し＋サイズは comp.size() 動的確保で書く（中央値＋絶対値和は2本heapも想起）。"
+    },
+    {
       "id": "wl-init-1",
       "date": "2026-12-09",
       "problem_id": "abc487_d",
@@ -298,7 +346,7 @@
       "prevention": ""
     }
   ],
-  "updated_at_jst": "2026-12-09 15:21:41 JST",
+  "updated_at_jst": "2026-12-09 15:46 JST",
   "library_tasks": [
     {
       "id": "lib-s1",
