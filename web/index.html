@@ -2180,8 +2180,9 @@ async function runSimilarSearch() {
 }
 
 function normalizeSimilarPayload(p) {
+  const tTags = (p.target && p.target.tags) || p.target_tags || [];
   return {
-    target: p.target ? { id: p.target.id, t: p.target.title, b: p.target.band, d: p.target.difficulty, u: p.target.url, tags: p.target.tags || [] } : null,
+    target: p.target ? { id: p.target.id, t: p.target.title, b: p.target.band, d: p.target.difficulty, u: p.target.url, tags: tTags } : null,
     reference_difficulty: p.reference_difficulty,
     range: p.range,
     band_filter: p.band_filter,
@@ -2899,7 +2900,9 @@ function pickSlotClientSide(spec, excludeIds, attemptedMode, contestScope) {
 }
 
 function normalizeVconProblemRow(p) {
-  const alertMin = p.alert_min !== undefined ? p.alert_min : (p.alert25 ? 25 : null);
+  const alertMin = (typeof p.alert_min === "number")
+    ? (p.alert_min > 0 ? p.alert_min : null)
+    : (p.alert25 ? 25 : null);
   return {
     ...p,
     alert_min: alertMin,
