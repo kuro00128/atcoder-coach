@@ -1,31 +1,5 @@
 [
   {
-    "id": "rq-abc127_f-81372336",
-    "detected_at": "2026-12-09 16:35 JST",
-    "submitted_at": "2026-12-09 15:36 JST",
-    "submitted_epoch": 1796798195,
-    "problem_id": "abc127_f",
-    "title": "F. Absolute Minima",
-    "difficulty": 2003,
-    "color": "黄",
-    "problem_url": "https://atcoder.jp/contests/abc127/tasks/abc127_f",
-    "category": "高難度AC",
-    "reasons": [
-      "高難度AC (Diff 2003 黄)"
-    ],
-    "wa_count": 0,
-    "elapsed_sec": 0,
-    "anchor_submission_id": 81372336,
-    "latest_non_ac_submission_id": null,
-    "latest_non_ac_url": null,
-    "ac_submission_id": 81372336,
-    "ac_url": "https://atcoder.jp/contests/abc127/submissions/81372336",
-    "status": "pending",
-    "reviewed_at": null,
-    "user_comments": [],
-    "feedback": null
-  },
-  {
     "id": "rq-live-abc487_d",
     "detected_at": "2026-12-09 16:35 JST",
     "submitted_at": "2026-12-05 22:40 JST",

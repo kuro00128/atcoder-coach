@@ -41,10 +41,24 @@ STATE_LOCK = threading.Lock()
 
 
 class CoachAppConfig:
-    def __init__(self, user: str, cache_dir: Path, data_dir: Path) -> None:
+    def __init__(self, user: str, cache_dir: Path, data_dir: Path, port: int = 8000) -> None:
         self.user = user
         self.cache_dir = cache_dir
         self.data_dir = data_dir
+        self.port = port
+        self.allowed_hosts = {
+            f"127.0.0.1:{port}",
+            f"localhost:{port}",
+            f"[::1]:{port}",
+        }
+        self.allowed_origins = {
+            f"http://127.0.0.1:{port}",
+            f"http://localhost:{port}",
+            f"http://[::1]:{port}",
+        }
+        if port == 80:
+            self.allowed_hosts.update({"127.0.0.1", "localhost", "[::1]"})
+            self.allowed_origins.update({"http://127.0.0.1", "http://localhost", "http://[::1]"})
 
 
 def load_or_build_bundle(cfg: CoachAppConfig) -> dict[str, Any]:
@@ -68,6 +82,7 @@ def load_or_build_bundle(cfg: CoachAppConfig) -> dict[str, Any]:
     bundle["vcon_history"] = history
     bundle["vcon_analytics"] = coach_cli.compute_vcon_analytics(history)
     bundle["review_queue"] = coach_cli.load_review_queue(cfg.data_dir)
+    bundle["problem_tags"] = coach_cli.load_problem_tags(cfg.data_dir)
     return bundle
 
 
@@ -87,10 +102,11 @@ def refresh_bundle_and_standalone(cfg: CoachAppConfig, state: dict[str, Any] | N
         bundle["vcon_history"] = history
         bundle["vcon_analytics"] = coach_cli.compute_vcon_analytics(history)
         bundle["review_queue"] = coach_cli.load_review_queue(cfg.data_dir)
+        bundle["problem_tags"] = coach_cli.load_problem_tags(cfg.data_dir)
         bundle["generated_at_jst"] = now_str
         coach_cli.save_json(bundle_path, bundle)
         coach_cli.build_standalone_dashboard_html(bundle, output_path=coach_cli.STANDALONE_DASHBOARD_PATH)
-        coach_cli.build_standalone_dashboard_html(bundle, output_path=coach_cli.DOCS_INDEX_PATH)
+        coach_cli.build_github_pages_files(bundle)
         return bundle
 
     _summary, bundle = coach_cli.run_sync_pipeline(
@@ -109,6 +125,8 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
             self.send_header("Content-Length", str(len(raw)))
             self.end_headers()
             self.wfile.write(raw)
@@ -121,14 +139,54 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
             self.send_header("Content-Length", str(len(raw)))
             self.end_headers()
             self.wfile.write(raw)
+
+        def _verify_local_request(self, require_post_guard: bool = False) -> bool:
+            """Protect local APIs against CSRF and DNS Rebinding attacks."""
+            host = (self.headers.get("Host") or "").strip().lower()
+            if host not in cfg.allowed_hosts:
+                self._send_json(
+                    {"error": f"Forbidden: invalid Host header ({host or 'empty'})."},
+                    HTTPStatus.FORBIDDEN,
+                )
+                return False
+
+            origin = (self.headers.get("Origin") or "").strip().lower()
+            if origin and origin not in cfg.allowed_origins:
+                self._send_json(
+                    {"error": f"Forbidden: invalid Origin header ({origin})."},
+                    HTTPStatus.FORBIDDEN,
+                )
+                return False
+
+            sec_fetch_site = (self.headers.get("Sec-Fetch-Site") or "").strip().lower()
+            if sec_fetch_site == "cross-site" and (require_post_guard or self.path.startswith("/api/")):
+                self._send_json(
+                    {"error": "Forbidden: cross-site request blocked."},
+                    HTTPStatus.FORBIDDEN,
+                )
+                return False
+
+            if require_post_guard:
+                if self.headers.get("X-Coach-Request") != "1":
+                    self._send_json(
+                        {"error": "Forbidden: missing X-Coach-Request header."},
+                        HTTPStatus.FORBIDDEN,
+                    )
+                    return False
+
+            return True
 
         def _read_json_body(self) -> dict[str, Any]:
             length = int(self.headers.get("Content-Length") or "0")
             if length <= 0:
                 return {}
+            if length > 5 * 1024 * 1024:
+                raise ValueError("Request body too large (max 5MB).")
             raw = self.rfile.read(length)
             data = json.loads(raw.decode("utf-8"))
             if not isinstance(data, dict):
@@ -136,6 +194,8 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
             return data
 
         def do_GET(self) -> None:  # noqa: N802
+            if not self._verify_local_request(require_post_guard=False):
+                return
             parsed = urlparse(self.path)
             path = parsed.path
 
@@ -154,6 +214,33 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                     self._send_json(bundle)
                 except Exception as exc:
                     self._send_json({"error": str(exc)}, HTTPStatus.INTERNAL_SERVER_ERROR)
+                return
+
+            if path == "/api/fetch_submission":
+                try:
+                    qs = parse_qs(parsed.query)
+                    sub_url = (qs.get("url") or [""])[0].strip()
+                    p_url = urlparse(sub_url)
+                    if p_url.scheme != "https" or p_url.hostname != "atcoder.jp" or "/submissions/" not in p_url.path:
+                        self._send_json(
+                            {"error": "有効な AtCoder 提出URL（https://atcoder.jp/contests/.../submissions/...）を指定してください。"},
+                            HTTPStatus.BAD_REQUEST,
+                        )
+                        return
+                    html_text = coach_cli.rate_limited_get_text(sub_url)
+                    code = coach_cli.extract_submission_code_from_html(html_text)
+                    if code is None:
+                        self._send_json(
+                            {
+                                "found": False,
+                                "error": "提出コードを取得できませんでした（セッション期限切れの可能性があります。WSLの ~/.atcoder_session を更新してください）。",
+                            },
+                            HTTPStatus.BAD_GATEWAY,
+                        )
+                        return
+                    self._send_json({"found": True, "url": sub_url, "code": code})
+                except Exception as exc:
+                    self._send_json({"found": False, "error": str(exc)}, HTTPStatus.INTERNAL_SERVER_ERROR)
                 return
 
             if path == "/api/local_code":
@@ -200,6 +287,7 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                     problem_id = (qs.get("problem") or [None])[0]
                     diff_raw = (qs.get("diff") or [None])[0]
                     band_filter = (qs.get("band") or [None])[0]
+                    tag_filter = (qs.get("tag") or [None])[0]
                     diff_range = int((qs.get("range") or ["150"])[0])
                     limit = int((qs.get("limit") or ["12"])[0])
                     all_contests = (qs.get("all_contests") or ["0"])[0] in {"1", "true", "yes"}
@@ -214,6 +302,7 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                         return
 
                     catalog, stats = coach_cli.load_cached_state(cfg.user, cfg.cache_dir)
+                    problem_tags = coach_cli.load_problem_tags(cfg.data_dir)
                     payload = coach_cli.find_similar_problems(
                         catalog=catalog,
                         stats=stats,
@@ -224,6 +313,8 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                         limit=limit,
                         all_contests=all_contests,
                         attempted_first=attempted_first,
+                        problem_tags=problem_tags,
+                        tag_filter=tag_filter,
                     )
                     self._send_json(payload)
                 except (KeyError, ValueError) as exc:
@@ -235,6 +326,8 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
             self._send_json({"error": f"Not found: {path}"}, HTTPStatus.NOT_FOUND)
 
         def do_POST(self) -> None:  # noqa: N802
+            if not self._verify_local_request(require_post_guard=True):
+                return
             parsed = urlparse(self.path)
             path = parsed.path
 
@@ -302,6 +395,7 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                     similar_list: list[dict[str, Any]] = []
                     if pid and p_meta and (analysis.get("suggest_similar") or include_similar):
                         try:
+                            problem_tags = coach_cli.load_problem_tags(cfg.data_dir)
                             sim = coach_cli.find_similar_problems(
                                 catalog=catalog,
                                 stats=stats,
@@ -309,6 +403,7 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                                 diff_range=150,
                                 limit=3,
                                 attempted_first=True,
+                                problem_tags=problem_tags,
                             )
                             similar_list = [
                                 {
@@ -319,6 +414,8 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                                     "band": c["band"],
                                     "status": c["status"],
                                     "url": c["url"],
+                                    "tags": c.get("tags", []),
+                                    "shared_tags": c.get("shared_tags", []),
                                 }
                                 for c in sim.get("candidates", [])
                             ]
@@ -365,6 +462,8 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                             target_item["reviewed_at"] = now_str
                             target_item["user_comments"] = user_comments
                             target_item["feedback"] = feedback
+                            if not target_item.get("submitted_epoch"):
+                                target_item["submitted_epoch"] = int(datetime.now().timestamp())
                         else:
                             new_item = {
                                 "id": f"rq-manual-{pid}-{int(datetime.now().timestamp())}",
@@ -636,15 +735,16 @@ def main(argv: list[str] | None = None) -> int:
         user=args.user,
         cache_dir=Path(args.cache_dir),
         data_dir=Path(args.data_dir),
+        port=args.port,
     )
 
     server = ThreadingHTTPServer((args.host, args.port), make_handler(cfg))
     url = f"http://localhost:{args.port}"
     print(f"AtCoder Coach Dashboard server running at {url}")
-    print(f"  User      : {cfg.user}")
+    print(f"  User        : {cfg.user}")
     print(f"  Web UI      : {coach_cli.WEB_INDEX_PATH}")
     print(f"  Standalone  : {coach_cli.STANDALONE_DASHBOARD_PATH}")
-    print(f"  GitHub Pages: {coach_cli.DOCS_INDEX_PATH}")
+    print(f"  GitHub Pages: {coach_cli.DOCS_INDEX_PATH} + {coach_cli.DOCS_DATA_PATH}")
     print("Press Ctrl+C to stop.")
     try:
         server.serve_forever()

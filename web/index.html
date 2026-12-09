@@ -434,6 +434,17 @@
   .rq-badge-struggle { background: rgba(249, 115, 22, 0.16); color: #fdba74; border: 1px solid rgba(249, 115, 22, 0.42); }
   .rq-badge-unsolved { background: rgba(239, 68, 68, 0.16); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.42); }
   .rq-badge-high { background: rgba(59, 130, 246, 0.18); color: #93c5fd; border: 1px solid rgba(59, 130, 246, 0.45); }
+  .rq-badge-contest { background: rgba(236, 72, 153, 0.18); color: #f9a8d4; border: 1px solid rgba(236, 72, 153, 0.48); }
+  .vcon-row-active td { background: rgba(6, 182, 212, 0.08) !important; }
+  .btn-focus-on { background: rgba(6, 182, 212, 0.22); border-color: var(--accent); color: #67e8f9; }
+  .tag-pill {
+    display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 6px;
+    font-size: 11px; font-weight: 600; margin-right: 4px; margin-top: 3px;
+    background: rgba(168, 85, 247, 0.14); color: #d8b4fe; border: 1px solid rgba(168, 85, 247, 0.32);
+  }
+  .tag-pill.shared {
+    background: rgba(34, 197, 94, 0.16); color: #86efac; border-color: rgba(34, 197, 94, 0.4);
+  }
   .ai-fb-box {
     margin-top: 10px; padding: 11px 13px; border-radius: 10px;
     background: rgba(6, 182, 212, 0.06); border: 1px solid rgba(6, 182, 212, 0.25);
@@ -507,14 +518,19 @@
     .sync-meta { width: 100%; font-size: 11px; }
 
     .tabs-wrap {
-      padding: 0 10px; gap: 2px;
-      -webkit-overflow-scrolling: touch;
-      scrollbar-width: none;
+      padding: 6px 10px 8px; gap: 6px;
+      flex-wrap: wrap; overflow-x: visible;
     }
-    .tabs-wrap::-webkit-scrollbar { display: none; }
     .tab-btn {
-      padding: 10px 11px; min-height: 44px;
-      font-size: 12.5px; flex-shrink: 0;
+      padding: 7px 10px; min-height: 36px;
+      font-size: 12px; flex-shrink: 0;
+      border: 1px solid var(--border); border-radius: 999px;
+      background: rgba(255,255,255,0.03);
+    }
+    .tab-btn.active {
+      background: rgba(6, 182, 212, 0.18);
+      border-color: var(--accent);
+      border-bottom-color: var(--accent);
     }
 
     .container { padding: 12px 10px 56px; }
@@ -542,6 +558,7 @@
     table { font-size: 12px; }
     th, td { padding: 8px 5px; }
     td a { display: inline-block; padding: 2px 0; word-break: break-word; }
+    .vcon-actions { white-space: normal !important; display: flex; flex-wrap: wrap; gap: 4px; }
     .diff-badge { font-size: 11px; padding: 2px 7px; }
     .status-badge { font-size: 10.5px; padding: 2px 6px; }
 
@@ -630,10 +647,10 @@
               <span class="card-sub" id="hours-pct" style="margin-left:8px;">(0%)</span>
             </div>
             <div class="hours-controls server-only">
-              <button class="btn btn-sm" type="button" onclick="adjustHours(-0.5)">-0.5h</button>
-              <button class="btn btn-sm" type="button" onclick="adjustHours(0.5)">+0.5h</button>
-              <button class="btn btn-sm" type="button" onclick="adjustHours(1.0)">+1h</button>
-              <button class="btn btn-sm btn-ghost" type="button" onclick="resetHours()">リセット</button>
+              <button class="btn btn-sm" type="button" data-action="adjust-hours" data-delta="-0.5">-0.5h</button>
+              <button class="btn btn-sm" type="button" data-action="adjust-hours" data-delta="0.5">+0.5h</button>
+              <button class="btn btn-sm" type="button" data-action="adjust-hours" data-delta="1.0">+1h</button>
+              <button class="btn btn-sm btn-ghost" type="button" data-action="reset-hours">リセット</button>
             </div>
           </div>
           <div class="progress-track">
@@ -747,11 +764,11 @@
       <div class="card-header">
         <div>
           <h2 class="card-title">自動検知レビューキュー &amp; AIフィードバック（`data/review_queue.json`）</h2>
-          <div class="card-sub">直近14日の提出から「苦戦AC（非AC2回以上 / 25分超）」「未AC」「高難度AC（青・黄Diff）」を自動検知。Antigravityで <code>/auto-review</code> を実行するとAIフィードバックが生成されます</div>
+          <div class="card-sub">直近14日の提出＋過去30日の本番ABC参加記録から「本番取りこぼし（0提出D〜F含む）」「苦戦AC」「未AC」「高難度AC」を自動検知します</div>
         </div>
         <div class="chip-row">
-          <button class="btn btn-sm btn-primary server-only" type="button" onclick="openReviewModal()">🔍 新規コードレビュー</button>
-          <button class="btn btn-sm" type="button" onclick="copyAutoReviewCmd()">📋 /auto-review をコピー</button>
+          <button class="btn btn-sm btn-primary server-only" type="button" data-action="open-review-modal">🔍 新規コードレビュー</button>
+          <button class="btn btn-sm" type="button" data-action="copy-auto-review">📋 /auto-review をコピー</button>
         </div>
       </div>
       <div class="chip-row" id="rq-status-chips" style="margin-bottom:10px;"></div>
@@ -966,7 +983,7 @@
       </div>
 
       <div class="alert-25-banner" id="vcon-alert-25">
-        <span id="vcon-alert-25-text">⚠ D・E問題で25分以上経過しています！撤退・方針切替・次の問題へのスキップを検討してください。</span>
+        <span id="vcon-alert-25-text">⚠ 挑戦中の問題で警戒タイム（D 15分 / E 20分）を超過しています！撤退・方針切替・次問スキップを検討してください。</span>
         <button class="btn btn-sm" type="button" id="btn-dismiss-alert25">確認した</button>
       </div>
 
@@ -989,14 +1006,14 @@
       </div>
 
       <!-- 3. Reflection & Save -->
-      <div class="section-gap server-only" id="vcon-save-panel" style="border-top:1px solid var(--border); padding-top:14px;">
+      <div class="section-gap" id="vcon-save-panel" style="border-top:1px solid var(--border); padding-top:14px;">
         <div class="field">
           <label for="vcon-reflection">振り返りメモ（詰まった箇所・時間配分・コーナーケースなど）</label>
-          <textarea class="textarea" id="vcon-reflection" placeholder="例: Eのコーナーケースで20分溶かした。Dは14分で通せたがFの実装が間に合わず。次回は25分アラートで即切替する。"></textarea>
+          <textarea class="textarea" id="vcon-reflection" placeholder="例: Eのコーナーケースで20分溶かした。Dは14分で通せたがFの実装が間に合わず。次回はD15分/E20分アラートで即切替する。"></textarea>
         </div>
         <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
-          <span class="card-sub">保存先は <code>data/vcon_history.json</code>。未AC・多WA問題は <code>/review &lt;problem_id&gt;</code> の対象になります。</span>
-          <button class="btn btn-primary" id="btn-vcon-save" type="button">結果を保存（vcon_history.json）</button>
+          <span class="card-sub" id="vcon-save-note">保存先は <code>data/vcon_history.json</code>。未AC・多WA問題は <code>/review &lt;problem_id&gt;</code> の対象になります。</span>
+          <button class="btn btn-primary" id="btn-vcon-save" type="button">結果を保存</button>
         </div>
       </div>
     </div>
@@ -1129,23 +1146,23 @@ const DEFAULT_VCON_PRESETS = [
     duration_min: 100,
     description: "A(灰) / B(灰〜茶) / C(茶〜緑) / D(緑〜水) / E(水〜青下位) / F(水上位〜青) を各1問ずつ選出",
     slots: [
-      { label: "A", min_diff: 0, max_diff: 399, fallback_max: 799, target_min: 5, alert25: false },
-      { label: "B", min_diff: 200, max_diff: 799, fallback_max: 999, target_min: 10, alert25: false },
-      { label: "C", min_diff: 500, max_diff: 1199, fallback_max: 1350, target_min: 15, alert25: false },
-      { label: "D", min_diff: 800, max_diff: 1599, fallback_max: 1699, target_min: 20, alert25: true },
-      { label: "E", min_diff: 1200, max_diff: 1750, fallback_max: 1850, target_min: 25, alert25: true },
-      { label: "F", min_diff: 1500, max_diff: 1999, fallback_max: 2100, target_min: 35, alert25: false },
+      { label: "A", min_diff: 0, max_diff: 399, fallback_max: 799, target_min: 5, alert_min: null },
+      { label: "B", min_diff: 200, max_diff: 799, fallback_max: 999, target_min: 10, alert_min: null },
+      { label: "C", min_diff: 500, max_diff: 1199, fallback_max: 1350, target_min: 15, alert_min: null },
+      { label: "D", min_diff: 800, max_diff: 1599, fallback_max: 1699, target_min: 15, alert_min: 15 },
+      { label: "E", min_diff: 1200, max_diff: 1750, fallback_max: 1850, target_min: 20, alert_min: 20 },
+      { label: "F", min_diff: 1500, max_diff: 1999, fallback_max: 2100, target_min: 35, alert_min: null },
     ],
   },
   {
     id: "df_75",
     name: "実戦強化 D〜F集中 75分セット（3問）",
     duration_min: 75,
-    description: "レート直結の D(1200-1450) / E(1450-1750) / F(1650-1999) 集中演習（目安: D 15m / E 25m / F 35m）",
+    description: "レート直結の D(1200-1450) / E(1450-1750) / F(1650-1999) 集中演習（目安: D 15m / E 20m / F 35m）",
     slots: [
-      { label: "D", min_diff: 1200, max_diff: 1450, fallback_max: 1550, target_min: 15, alert25: true },
-      { label: "E", min_diff: 1450, max_diff: 1750, fallback_max: 1850, target_min: 25, alert25: true },
-      { label: "F", min_diff: 1650, max_diff: 1999, fallback_max: 2100, target_min: 35, alert25: false },
+      { label: "D", min_diff: 1200, max_diff: 1450, fallback_max: 1550, target_min: 15, alert_min: 15 },
+      { label: "E", min_diff: 1450, max_diff: 1750, fallback_max: 1850, target_min: 20, alert_min: 20 },
+      { label: "F", min_diff: 1650, max_diff: 1999, fallback_max: 2100, target_min: 35, alert_min: null },
     ],
   },
   {
@@ -1154,10 +1171,10 @@ const DEFAULT_VCON_PRESETS = [
     duration_min: 60,
     description: "未ACの緑Diff(800-1199) 2問 ＋ 水Diff(1200-1599) 2問で下限パフォーマンスを底上げ",
     slots: [
-      { label: "G1", min_diff: 800, max_diff: 1199, fallback_max: 1299, target_min: 12, alert25: false },
-      { label: "G2", min_diff: 800, max_diff: 1199, fallback_max: 1299, target_min: 12, alert25: false },
-      { label: "C1", min_diff: 1200, max_diff: 1599, fallback_max: 1699, target_min: 18, alert25: true },
-      { label: "C2", min_diff: 1200, max_diff: 1599, fallback_max: 1699, target_min: 18, alert25: true },
+      { label: "G1", min_diff: 800, max_diff: 1199, fallback_max: 1299, target_min: 12, alert_min: null },
+      { label: "G2", min_diff: 800, max_diff: 1199, fallback_max: 1299, target_min: 12, alert_min: null },
+      { label: "C1", min_diff: 1200, max_diff: 1599, fallback_max: 1699, target_min: 18, alert_min: 20 },
+      { label: "C2", min_diff: 1200, max_diff: 1599, fallback_max: 1699, target_min: 18, alert_min: 20 },
     ],
   },
   {
@@ -1166,9 +1183,9 @@ const DEFAULT_VCON_PRESETS = [
     duration_min: 90,
     description: "青上位(1750-1999) 2問 ＋ 黄入門(2000-2150) 1問で高難度への突破力を養成",
     slots: [
-      { label: "B1", min_diff: 1750, max_diff: 1999, fallback_max: 2050, target_min: 25, alert25: false },
-      { label: "B2", min_diff: 1750, max_diff: 1999, fallback_max: 2050, target_min: 30, alert25: false },
-      { label: "Y1", min_diff: 2000, max_diff: 2150, fallback_max: 2250, target_min: 35, alert25: false },
+      { label: "B1", min_diff: 1750, max_diff: 1999, fallback_max: 2050, target_min: 25, alert_min: null },
+      { label: "B2", min_diff: 1750, max_diff: 1999, fallback_max: 2050, target_min: 30, alert_min: null },
+      { label: "Y1", min_diff: 2000, max_diff: 2150, fallback_max: 2250, target_min: 35, alert_min: null },
     ],
   },
 ];
@@ -1220,7 +1237,26 @@ function escapeHtml(s) {
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function safeHref(url) {
+  const s = String(url ?? "").trim();
+  if (/^https?:\/\//i.test(s)) return escapeHtml(s);
+  return "#";
+}
+
+function apiPost(url, payload) {
+  const opts = {
+    method: "POST",
+    headers: { "X-Coach-Request": "1" },
+  };
+  if (payload !== undefined) {
+    opts.headers["Content-Type"] = "application/json";
+    opts.body = JSON.stringify(payload);
+  }
+  return fetch(url, opts);
 }
 
 function diffBadgeHtml(diff, extra = "") {
@@ -1264,12 +1300,23 @@ function daysUntil(dateStr) {
 async function init() {
   const isHttp = location.protocol === "http:" || location.protocol === "https:";
   const isLocalHost = ["localhost", "127.0.0.1", "::1"].includes(location.hostname);
-  if (isHttp && (isLocalHost || !EMBEDDED_DATA)) {
+
+  if (isHttp && isLocalHost) {
     try {
       const res = await fetch("/api/data", { cache: "no-store" });
       if (res.ok) {
         APP.data = await res.json();
         APP.serverMode = true;
+      }
+    } catch (_) {}
+  }
+
+  if (!APP.data && isHttp && !EMBEDDED_DATA) {
+    try {
+      const res = await fetch("./data.json", { cache: "no-store" });
+      if (res.ok) {
+        APP.data = await res.json();
+        APP.serverMode = false;
       }
     } catch (_) {}
   }
@@ -1285,6 +1332,13 @@ async function init() {
     document.querySelector(".container").innerHTML =
       `<div class="card empty-state">データが読み込めませんでした。<code>python scripts/coach_cli.py sync</code> を実行するか、<code>python scripts/server.py</code> 経由でアクセスしてください。</div>`;
     return;
+  }
+
+  const saveNote = document.getElementById("vcon-save-note");
+  if (saveNote) {
+    saveNote.innerHTML = APP.serverMode
+      ? `保存先は <code>data/vcon_history.json</code>。未AC・多WA問題は <code>/review &lt;problem_id&gt;</code> の対象になります。`
+      : `静的公開モード: バチャ結果はブラウザの <code>localStorage</code> に保存されます（ローカルサーバー接続時は <code>data/vcon_history.json</code> に永続保存）。`;
   }
 
   bindEvents();
@@ -1411,11 +1465,11 @@ function renderOverview() {
   const presetMap = { green: "green", cyan: "cyan", blue: "blue", yellow: "yellow" };
   document.getElementById("diff-bars").innerHTML = mainBuckets.map(r => {
     const m = DIFF_META[r.key] || DIFF_META.grey;
-    const clickAttr = presetMap[r.key]
-      ? `onclick="jumpToUnsolvedPreset('${presetMap[r.key]}')"`
-      : `onclick="jumpToUnsolvedCustom('${r.key}')"`;
+    const dataAttrs = presetMap[r.key]
+      ? `data-action="jump-unsolved-preset" data-preset="${escapeHtml(presetMap[r.key])}"`
+      : `data-action="jump-unsolved-custom" data-bucket="${escapeHtml(r.key)}"`;
     return `
-      <div class="diff-row" ${clickAttr} title="クリックして未AC一覧を表示">
+      <div class="diff-row" ${dataAttrs} title="クリックして未AC一覧を表示">
         <div class="diff-name"><span class="diff-dot" style="background:${m.color};"></span>${escapeHtml(r.label)}</div>
         <div class="progress-track" style="height:10px;">
           <div class="progress-fill" style="width:${r.rate_pct}%; background:${m.color};"></div>
@@ -1474,16 +1528,16 @@ function renderWeeklyPanel() {
     html += `<div class="task-group-title">${escapeHtml(gName)}</div>`;
     for (const t of items) {
       const linkHtml = t.url
-        ? `<a href="${escapeHtml(t.url)}" target="_blank" rel="noopener" style="margin-left:6px;font-size:11.5px;">↗</a>`
+        ? `<a href="${safeHref(t.url)}" target="_blank" rel="noopener" style="margin-left:6px;font-size:11.5px;">↗</a>`
         : "";
       html += `
         <div class="task-item ${t.done ? "done" : ""}">
-          <input type="checkbox" ${t.done ? "checked" : ""} ${APP.serverMode ? "" : "disabled"} onchange="toggleTask('${escapeHtml(t.id)}', this.checked)" />
+          <input type="checkbox" ${t.done ? "checked" : ""} ${APP.serverMode ? "" : "disabled"} data-action="toggle-task" data-id="${escapeHtml(t.id)}" />
           <div class="task-body">
             <div class="task-text">${escapeHtml(t.text)}${linkHtml}</div>
             ${t.note ? `<div class="task-note">${escapeHtml(t.note)}</div>` : ""}
           </div>
-          <button class="btn btn-sm btn-ghost server-only" type="button" title="削除" onclick="deleteTask('${escapeHtml(t.id)}')">×</button>
+          <button class="btn btn-sm btn-ghost server-only" type="button" title="削除" data-action="delete-task" data-id="${escapeHtml(t.id)}">×</button>
         </div>
       `;
     }
@@ -1495,11 +1549,7 @@ async function persistState(toastMsg) {
   APP.data.state.updated_at_jst = new Date().toLocaleString("ja-JP");
   if (APP.serverMode) {
     try {
-      const res = await fetch("/api/state", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(APP.data.state),
-      });
+      const res = await apiPost("/api/state", APP.data.state);
       if (!res.ok) throw new Error("Save failed");
       if (toastMsg) showToast(toastMsg);
     } catch (err) {
@@ -1651,16 +1701,16 @@ function renderUnsolved() {
   } else {
     tbody.innerHTML = shown.map(p => `
       <tr>
-        <td class="mono"><a href="${escapeHtml(p.u)}" target="_blank" rel="noopener">${escapeHtml(p.id)}</a></td>
+        <td class="mono"><a href="${safeHref(p.u)}" target="_blank" rel="noopener">${escapeHtml(p.id)}</a></td>
         <td class="col-band"><span class="pill">${escapeHtml(p.b)}</span></td>
-        <td><a href="${escapeHtml(p.u)}" target="_blank" rel="noopener">${escapeHtml(p.t)}</a></td>
+        <td><a href="${safeHref(p.u)}" target="_blank" rel="noopener">${escapeHtml(p.t)}</a></td>
         <td>${diffBadgeHtml(p.d)}</td>
         <td>${statusBadgeHtml(p.st)}</td>
         <td style="white-space:nowrap;">
-          <a class="btn btn-sm" href="${escapeHtml(p.u)}" target="_blank" rel="noopener">開く ↗</a>
-          <button class="btn btn-sm server-only" type="button" onclick="quickAddWeeklyProblem('${escapeHtml(p.id)}')" title="今週のチェックリストへ追加">＋今週</button>
-          <button class="btn btn-sm" type="button" onclick="openSimilarFor('${escapeHtml(p.id)}')">類題</button>
-          <button class="btn btn-sm btn-ghost server-only" type="button" onclick="openReviewModal({problem_id:'${escapeHtml(p.id)}', problem_url:'${escapeHtml(p.u)}'})">🔍 レビュー</button>
+          <a class="btn btn-sm" href="${safeHref(p.u)}" target="_blank" rel="noopener">開く ↗</a>
+          <button class="btn btn-sm server-only" type="button" data-action="quick-add-weekly" data-pid="${escapeHtml(p.id)}" title="今週のチェックリストへ追加">＋今週</button>
+          <button class="btn btn-sm" type="button" data-action="open-similar" data-pid="${escapeHtml(p.id)}">類題</button>
+          <button class="btn btn-sm btn-ghost server-only" type="button" data-action="open-review-modal" data-pid="${escapeHtml(p.id)}" data-url="${safeHref(p.u)}">🔍 レビュー</button>
         </td>
       </tr>
     `).join("");
@@ -1683,7 +1733,7 @@ function renderWeakness() {
   });
 
   document.getElementById("wl-filter-chips").innerHTML = Object.entries(tagCounts).map(([tag, cnt]) => `
-    <button class="chip ${APP.wlFilterTag === tag ? "active" : ""}" onclick="setWlFilter('${escapeHtml(tag)}')">
+    <button type="button" class="chip ${APP.wlFilterTag === tag ? "active" : ""}" data-action="set-wl-filter" data-tag="${escapeHtml(tag)}">
       ${tag === "ALL" ? "すべて" : escapeHtml(tag)} (${cnt})
     </button>
   `).join("");
@@ -1702,12 +1752,12 @@ function renderWeakness() {
     <div class="wl-card">
       <div class="wl-card-top">
         <div class="wl-title">
-          <a class="mono" href="${escapeHtml(l.url || '#')}" target="_blank" rel="noopener">${escapeHtml(l.problem_id)}</a>
+          <a class="mono" href="${safeHref(l.url)}" target="_blank" rel="noopener">${escapeHtml(l.problem_id)}</a>
           <span>${escapeHtml(l.title || "")}</span>
           ${diffBadgeHtml(l.difficulty)}
           ${statusBadgeHtml(l.status)}
         </div>
-        <select class="select server-only" style="padding:4px 8px;font-size:12px;" onchange="updateWlStatus('${escapeHtml(l.id)}', this.value)">
+        <select class="select server-only" style="padding:4px 8px;font-size:12px;" data-action="update-wl-status" data-id="${escapeHtml(l.id)}">
           ${["未回収", "Attempted", "Unsolved", "復習中", "AC済"].map(st =>
             `<option value="${st}" ${l.status === st ? "selected" : ""}>${st}</option>`
           ).join("")}
@@ -1721,8 +1771,8 @@ function renderWeakness() {
       <div class="wl-foot">
         <span>記録日: ${escapeHtml(l.date || "-")}</span>
         <div style="display:flex;gap:8px;">
-          <button class="btn btn-sm" type="button" onclick="openSimilarFor('${escapeHtml(l.problem_id)}')">この問題の類題を探す</button>
-          <button class="btn btn-sm btn-ghost server-only" type="button" onclick="deleteWlEntry('${escapeHtml(l.id)}')">削除</button>
+          <button class="btn btn-sm" type="button" data-action="open-similar" data-pid="${escapeHtml(l.problem_id)}">この問題の類題を探す</button>
+          <button class="btn btn-sm btn-ghost server-only" type="button" data-action="delete-wl-entry" data-id="${escapeHtml(l.id)}">削除</button>
         </div>
       </div>
     </div>
@@ -1754,6 +1804,7 @@ window.copyAutoReviewCmd = function(pid = "") {
 };
 
 function rqCategoryBadge(cat) {
+  if (cat === "本番取りこぼし") return `<span class="status-badge rq-badge-contest">本番取りこぼし</span>`;
   if (cat === "苦戦AC") return `<span class="status-badge rq-badge-struggle">苦戦AC</span>`;
   if (cat === "未AC") return `<span class="status-badge rq-badge-unsolved">未AC</span>`;
   if (cat === "高難度AC") return `<span class="status-badge rq-badge-high">高難度AC</span>`;
@@ -1775,17 +1826,17 @@ function renderReviewQueue() {
     ["reviewed", `AIフィードバック済み (${reviewedCnt})`],
     ["ALL", `すべて (${all.length})`],
   ].map(([val, label]) => `
-    <button type="button" class="chip ${APP.rqStatusFilter === val ? "active" : ""}" onclick="setRqStatusFilter('${val}')">${escapeHtml(label)}</button>
+    <button type="button" class="chip ${APP.rqStatusFilter === val ? "active" : ""}" data-action="set-rq-status" data-status="${escapeHtml(val)}">${escapeHtml(label)}</button>
   `).join("");
 
   const statusFiltered = APP.rqStatusFilter === "ALL"
     ? all
     : all.filter(x => x.status === APP.rqStatusFilter);
 
-  const catCounts = { ALL: statusFiltered.length, 苦戦AC: 0, 未AC: 0, 高難度AC: 0 };
+  const catCounts = { ALL: statusFiltered.length, 本番取りこぼし: 0, 苦戦AC: 0, 未AC: 0, 高難度AC: 0 };
   statusFiltered.forEach(x => { if (catCounts[x.category] !== undefined) catCounts[x.category]++; });
   document.getElementById("rq-cat-chips").innerHTML = `<span class="card-sub">検知種別:</span>` + Object.entries(catCounts).map(([cat, cnt]) => `
-    <button type="button" class="chip ${APP.rqCatFilter === cat ? "active" : ""}" onclick="setRqCatFilter('${escapeHtml(cat)}')">
+    <button type="button" class="chip ${APP.rqCatFilter === cat ? "active" : ""}" data-action="set-rq-cat" data-cat="${escapeHtml(cat)}">
       ${cat === "ALL" ? "すべて" : escapeHtml(cat)} (${cnt})
     </button>
   `).join("");
@@ -1806,10 +1857,10 @@ function renderReviewQueue() {
   el.innerHTML = items.map(item => {
     const elapsedMin = Math.floor((item.elapsed_sec || 0) / 60);
     const nonAcLink = item.latest_non_ac_url
-      ? `<a class="btn btn-sm btn-warn" href="${escapeHtml(item.latest_non_ac_url)}" target="_blank" rel="noopener">非AC提出 ↗</a>`
+      ? `<a class="btn btn-sm btn-warn" href="${safeHref(item.latest_non_ac_url)}" target="_blank" rel="noopener">非AC提出 ↗</a>`
       : "";
     const acLink = item.ac_url
-      ? `<a class="btn btn-sm btn-ac-on" href="${escapeHtml(item.ac_url)}" target="_blank" rel="noopener">AC提出 ↗</a>`
+      ? `<a class="btn btn-sm btn-ac-on" href="${safeHref(item.ac_url)}" target="_blank" rel="noopener">AC提出 ↗</a>`
       : "";
     const fb = item.feedback;
     const rawComments = Array.isArray(item.user_comments) && item.user_comments.length
@@ -1828,7 +1879,7 @@ function renderReviewQueue() {
         <strong>🎯 自動提案された類題</strong>
         <div class="vcon-hist-probs" style="margin:4px 0 0;">
           ${fb.similar_problems.map(sp => `
-            <a class="vcon-hist-chip" href="${escapeHtml(sp.url || '#')}" target="_blank" rel="noopener">
+            <a class="vcon-hist-chip" href="${safeHref(sp.url)}" target="_blank" rel="noopener">
               <span class="mono">${escapeHtml(sp.id)}</span>
               <span>${escapeHtml(sp.title || "")}</span>
               ${sp.difficulty !== undefined ? diffBadgeHtml(sp.difficulty) : ""}
@@ -1853,7 +1904,7 @@ function renderReviewQueue() {
         <div class="wl-card-top">
           <div class="wl-title">
             ${rqCategoryBadge(item.category)}
-            <a class="mono" href="${escapeHtml(item.problem_url)}" target="_blank" rel="noopener">${escapeHtml(item.problem_id)}</a>
+            <a class="mono" href="${safeHref(item.problem_url)}" target="_blank" rel="noopener">${escapeHtml(item.problem_id)}</a>
             <span>${escapeHtml(item.title)}</span>
             ${diffBadgeHtml(item.difficulty)}
             ${item.status === "reviewed" ? statusBadgeHtml("AC済").replace("AC済", "AIレビュー済") : `<span class="pill pill-offline">要レビュー</span>`}
@@ -1869,14 +1920,14 @@ function renderReviewQueue() {
         ${fbHtml}
         <div class="wl-foot">
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <a class="btn btn-sm" href="${escapeHtml(item.problem_url)}" target="_blank" rel="noopener">問題を開く ↗</a>
+            <a class="btn btn-sm" href="${safeHref(item.problem_url)}" target="_blank" rel="noopener">問題を開く ↗</a>
             ${nonAcLink}
             ${acLink}
           </div>
           <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button class="btn btn-sm btn-primary server-only" type="button" onclick="openReviewModalById('${escapeHtml(item.id)}')">🔍 サイト内レビュー</button>
-            <button class="btn btn-sm server-only" type="button" onclick="quickAddWeeklyProblem('${escapeHtml(item.problem_id)}')">＋今週</button>
-            <button class="btn btn-sm" type="button" onclick="openSimilarFor('${escapeHtml(item.problem_id)}')">類題</button>
+            <button class="btn btn-sm btn-primary server-only" type="button" data-action="open-review-by-id" data-id="${escapeHtml(item.id)}">🔍 サイト内レビュー</button>
+            <button class="btn btn-sm server-only" type="button" data-action="quick-add-weekly" data-pid="${escapeHtml(item.problem_id)}">＋今週</button>
+            <button class="btn btn-sm" type="button" data-action="open-similar" data-pid="${escapeHtml(item.problem_id)}">類題</button>
           </div>
         </div>
       </div>
@@ -1922,7 +1973,7 @@ function renderSimilarQuickChips() {
   const recent = (APP.data.summary.recent_abc_unsolved_df || []).slice(0, 8);
   const el = document.getElementById("sim-quick-chips");
   el.innerHTML = `<span class="card-sub">直近未ACから即検索:</span>` + recent.map(r => `
-    <button type="button" class="chip mono" onclick="openSimilarFor('${escapeHtml(r.id)}')">${escapeHtml(r.id)} (${r.difficulty ?? "?"})</button>
+    <button type="button" class="chip mono" data-action="open-similar" data-pid="${escapeHtml(r.id)}">${escapeHtml(r.id)} (${r.difficulty ?? "?"})</button>
   `).join("");
 }
 
@@ -1949,6 +2000,7 @@ function indexRankJs(idx) {
 function runSimilarClientSide() {
   const unsolved = APP.data.unsolved_problems || [];
   const pIndex = APP.data.problem_index || {};
+  const tagMap = APP.data.problem_tags || {};
   const limit = Number(document.getElementById("sim-limit").value || 12);
   const attFirst = document.getElementById("sim-att-first").checked;
 
@@ -1961,6 +2013,8 @@ function runSimilarClientSide() {
     if (target.d === null || target.d === undefined) return { error: `問題「${pid}」にはDifficultyが未設定です。難易度帯モードで検索してください。` };
 
     const refDiff = target.d;
+    const targetTags = tagMap[pid] || [];
+    const targetTagSet = new Set(targetTags);
     const lo = refDiff - range, hi = refDiff + range;
     const tRank = indexRankJs(target.i);
 
@@ -1973,16 +2027,21 @@ function runSimilarClientSide() {
       const adj = sameSeries && tRank && pRank && Math.abs(pRank - tRank) <= 1;
       if (sameBandOnly && !(sameBand || adj)) continue;
       const tier = (sameSeries && p.i === target.i) ? 0 : sameBand ? 1 : adj ? 2 : 3;
-      cands.push({ ...p, delta: p.d - refDiff, abs_delta: Math.abs(p.d - refDiff), tier });
+      const pTags = tagMap[p.id] || [];
+      const shared = pTags.filter(t => targetTagSet.has(t));
+      cands.push({ ...p, delta: p.d - refDiff, abs_delta: Math.abs(p.d - refDiff), tier, tags: pTags, shared_tags: shared });
     }
     if (sameBandOnly && cands.length < limit) {
       const seen = new Set(cands.map(c => c.id));
       for (const p of unsolved) {
         if (p.id === pid || seen.has(p.id) || p.d === null || p.d < lo || p.d > hi) continue;
-        cands.push({ ...p, delta: p.d - refDiff, abs_delta: Math.abs(p.d - refDiff), tier: 3 });
+        const pTags = tagMap[p.id] || [];
+        const shared = pTags.filter(t => targetTagSet.has(t));
+        cands.push({ ...p, delta: p.d - refDiff, abs_delta: Math.abs(p.d - refDiff), tier: 3, tags: pTags, shared_tags: shared });
       }
     }
     cands.sort((a, b) => {
+      if (b.shared_tags.length !== a.shared_tags.length) return b.shared_tags.length - a.shared_tags.length;
       if (attFirst) {
         const aa = a.st === "Attempted" ? 0 : 1, bb = b.st === "Attempted" ? 0 : 1;
         if (aa !== bb) return aa - bb;
@@ -1992,7 +2051,7 @@ function runSimilarClientSide() {
       return b.n - a.n;
     });
     return {
-      target: { id: pid, ...target },
+      target: { id: pid, ...target, tags: targetTags },
       reference_difficulty: refDiff,
       range,
       candidates: cands.slice(0, limit),
@@ -2007,7 +2066,7 @@ function runSimilarClientSide() {
       if (band === "ALL") return true;
       if (band === "ABC" || band === "ARC") return p.s === band.toLowerCase();
       return p.b === band;
-    }).map(p => ({ ...p, delta: p.d - refDiff, abs_delta: Math.abs(p.d - refDiff) }));
+    }).map(p => ({ ...p, delta: p.d - refDiff, abs_delta: Math.abs(p.d - refDiff), tags: tagMap[p.id] || [], shared_tags: [] }));
     cands.sort((a, b) => {
       if (attFirst) {
         const aa = a.st === "Attempted" ? 0 : 1, bb = b.st === "Attempted" ? 0 : 1;
@@ -2065,16 +2124,18 @@ async function runSimilarSearch() {
   const hi = payload.reference_difficulty + payload.range;
   if (payload.target) {
     const t = payload.target;
+    const tTags = (t.tags || []).map(tg => `<span class="tag-pill">${escapeHtml(tg)}</span>`).join("");
     refCard.innerHTML = `
       <div class="wl-card" style="padding:12px 14px;">
         <div class="wl-title">
           <span class="card-sub">基準問題:</span>
-          <a class="mono" href="${escapeHtml(t.u || t.url)}" target="_blank" rel="noopener">${escapeHtml(t.id)}</a>
+          <a class="mono" href="${safeHref(t.u || t.url)}" target="_blank" rel="noopener">${escapeHtml(t.id)}</a>
           <span>${escapeHtml(t.t || t.title)}</span>
           ${diffBadgeHtml(payload.reference_difficulty)}
           <span class="pill">${escapeHtml(t.b || t.band)}</span>
           <span class="card-sub">探索範囲: Diff ${lo}〜${hi} (±${payload.range})</span>
         </div>
+        ${tTags ? `<div style="margin-top:6px;">${tTags}</div>` : ""}
       </div>`;
   } else {
     refCard.innerHTML = `
@@ -2095,16 +2156,23 @@ async function runSimilarSearch() {
   }
   tbody.innerHTML = rows.map(c => {
     const sign = c.delta >= 0 ? "+" : "";
+    const sharedSet = new Set(c.shared_tags || []);
+    const tagHtml = (c.tags || []).length
+      ? `<div>${c.tags.map(tg => `<span class="tag-pill ${sharedSet.has(tg) ? "shared" : ""}">${escapeHtml(tg)}</span>`).join("")}</div>`
+      : "";
     return `
       <tr>
-        <td class="mono"><a href="${escapeHtml(c.u)}" target="_blank" rel="noopener">${escapeHtml(c.id)}</a></td>
+        <td class="mono"><a href="${safeHref(c.u)}" target="_blank" rel="noopener">${escapeHtml(c.id)}</a></td>
         <td class="col-band"><span class="pill">${escapeHtml(c.b)}</span></td>
-        <td><a href="${escapeHtml(c.u)}" target="_blank" rel="noopener">${escapeHtml(c.t)}</a></td>
+        <td>
+          <a href="${safeHref(c.u)}" target="_blank" rel="noopener">${escapeHtml(c.t)}</a>
+          ${tagHtml}
+        </td>
         <td>${diffBadgeHtml(c.d, ` (${sign}${c.delta})`)}</td>
         <td>${statusBadgeHtml(c.st)}</td>
         <td style="white-space:nowrap;">
-          <a class="btn btn-sm" href="${escapeHtml(c.u)}" target="_blank" rel="noopener">開く ↗</a>
-          <button class="btn btn-sm server-only" type="button" onclick="quickAddWeeklyProblem('${escapeHtml(c.id)}')">＋今週</button>
+          <a class="btn btn-sm" href="${safeHref(c.u)}" target="_blank" rel="noopener">開く ↗</a>
+          <button class="btn btn-sm server-only" type="button" data-action="quick-add-weekly" data-pid="${escapeHtml(c.id)}">＋今週</button>
         </td>
       </tr>
     `;
@@ -2113,12 +2181,13 @@ async function runSimilarSearch() {
 
 function normalizeSimilarPayload(p) {
   return {
-    target: p.target ? { id: p.target.id, t: p.target.title, b: p.target.band, d: p.target.difficulty, u: p.target.url } : null,
+    target: p.target ? { id: p.target.id, t: p.target.title, b: p.target.band, d: p.target.difficulty, u: p.target.url, tags: p.target.tags || [] } : null,
     reference_difficulty: p.reference_difficulty,
     range: p.range,
     band_filter: p.band_filter,
     candidates: (p.candidates || []).map(c => ({
       id: c.id, b: c.band, t: c.title, d: c.difficulty, delta: c.delta, st: c.status, u: c.url,
+      tags: c.tags || [], shared_tags: c.shared_tags || [],
     })),
   };
 }
@@ -2140,7 +2209,7 @@ async function handleSyncClick() {
   icon.innerHTML = `<span class="spinner"></span>`;
   showToast("AtCoder Problems APIから最新データを差分取得中...");
   try {
-    const res = await fetch("/api/sync", { method: "POST" });
+    const res = await apiPost("/api/sync");
     const json = await res.json();
     if (!res.ok) throw new Error(json.error || "Sync failed");
     APP.data = json;
@@ -2167,9 +2236,9 @@ async function handleSyncPushClick() {
   btn.disabled = true;
   syncBtn.disabled = true;
   icon.innerHTML = `<span class="spinner"></span>`;
-  showToast("最新データを同期し、docs/index.html を GitHub へ公開中...");
+  showToast("最新データを同期し、docs/index.html + docs/data.json を GitHub へ公開中...");
   try {
-    const res = await fetch("/api/sync_push", { method: "POST" });
+    const res = await apiPost("/api/sync_push");
     const json = await res.json();
     if (!res.ok) throw new Error(json.error || "Sync & Push failed");
     APP.data = json;
@@ -2318,11 +2387,7 @@ function bindEvents() {
 
     if (APP.serverMode) {
       try {
-        const res = await fetch("/api/weakness", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(entry),
-        });
+        const res = await apiPost("/api/weakness", entry);
         const json = await res.json();
         if (!res.ok) throw new Error(json.error || "Save failed");
         APP.data.state.weakness_logs = json.weakness_logs;
@@ -2353,6 +2418,49 @@ function bindEvents() {
 
   bindVconEvents();
   bindInSiteEvents();
+  bindDelegatedActions();
+}
+
+function bindDelegatedActions() {
+  document.addEventListener("click", e => {
+    const el = e.target.closest("[data-action]");
+    if (!el) return;
+    const act = el.dataset.action;
+    if (act === "adjust-hours") adjustHours(Number(el.dataset.delta || 0));
+    else if (act === "reset-hours") resetHours();
+    else if (act === "jump-unsolved-preset") jumpToUnsolvedPreset(el.dataset.preset);
+    else if (act === "jump-unsolved-custom") jumpToUnsolvedCustom(el.dataset.bucket);
+    else if (act === "delete-task") deleteTask(el.dataset.id);
+    else if (act === "quick-add-weekly") quickAddWeeklyProblem(el.dataset.pid);
+    else if (act === "open-similar") openSimilarFor(el.dataset.pid);
+    else if (act === "open-review-modal") {
+      const pid = el.dataset.pid;
+      openReviewModal(pid ? { problem_id: pid, problem_url: el.dataset.url || "" } : null);
+    }
+    else if (act === "open-review-by-id") openReviewModalById(el.dataset.id);
+    else if (act === "copy-auto-review") copyAutoReviewCmd(el.dataset.pid || "");
+    else if (act === "set-wl-filter") setWlFilter(el.dataset.tag);
+    else if (act === "delete-wl-entry") deleteWlEntry(el.dataset.id);
+    else if (act === "set-rq-status") setRqStatusFilter(el.dataset.status);
+    else if (act === "set-rq-cat") setRqCatFilter(el.dataset.cat);
+    else if (act === "fetch-sub-modal") fetchSubmissionIntoModal(el.dataset.url, el.dataset.label || "提出コード");
+    else if (act === "select-vcon-preset") selectVconPreset(el.dataset.preset);
+    else if (act === "focus-vcon-slot") focusVconSlot(Number(el.dataset.idx));
+    else if (act === "adjust-vcon-wa") adjustVconWa(Number(el.dataset.idx), Number(el.dataset.delta));
+    else if (act === "toggle-vcon-ac") toggleVconAc(Number(el.dataset.idx));
+    else if (act === "reroll-vcon-slot") rerollVconSlot(Number(el.dataset.idx));
+    else if (act === "delete-vcon-history") deleteVconHistory(el.dataset.id);
+    else if (act === "prefill-weakness") prefillWeakness(el.dataset.pid);
+  });
+
+  document.addEventListener("change", e => {
+    const el = e.target.closest("[data-action]");
+    if (!el) return;
+    const act = el.dataset.action;
+    if (act === "toggle-task") toggleTask(el.dataset.id, el.checked);
+    else if (act === "toggle-library-task") toggleLibraryTask(el.dataset.id, el.checked);
+    else if (act === "update-wl-status") updateWlStatus(el.dataset.id, el.value);
+  });
 }
 
 /* ============================================================
@@ -2360,6 +2468,8 @@ function bindEvents() {
    ============================================================ */
 const RM = {
   queueId: "",
+  acUrl: "",
+  nonAcUrl: "",
   userComments: [],
   similarProblems: [],
   tags: new Set(["考察漏れ"]),
@@ -2385,7 +2495,7 @@ function renderLibraryChecklist() {
         <div class="task-group-title" style="margin-top:0;">${escapeHtml(heading)}</div>
         ${items.map(it => `
           <div class="task-item ${it.done ? "done" : ""}" style="padding:6px 4px;">
-            <input type="checkbox" ${it.done ? "checked" : ""} ${APP.serverMode ? "" : "disabled"} onchange="toggleLibraryTask('${escapeHtml(it.id)}', this.checked)" />
+            <input type="checkbox" ${it.done ? "checked" : ""} ${APP.serverMode ? "" : "disabled"} data-action="toggle-library-task" data-id="${escapeHtml(it.id)}" />
             <div class="task-body"><div class="task-text" style="font-size:12.5px;">${escapeHtml(it.text)}</div></div>
           </div>
         `).join("")}
@@ -2452,10 +2562,10 @@ function renderRmCommentsAndSimilar() {
           <div class="vcon-hist-probs" style="margin:4px 0 0;">
             ${RM.similarProblems.map(sp => `
               <div class="vcon-hist-chip">
-                <a class="mono" href="${escapeHtml(sp.url)}" target="_blank" rel="noopener">${escapeHtml(sp.id)}</a>
+                <a class="mono" href="${safeHref(sp.url)}" target="_blank" rel="noopener">${escapeHtml(sp.id)}</a>
                 <span>${escapeHtml(sp.title)}</span>
                 ${diffBadgeHtml(sp.difficulty)}
-                <button type="button" class="btn btn-sm btn-ghost" style="padding:1px 6px;font-size:11px;" onclick="quickAddWeeklyProblem('${escapeHtml(sp.id)}')">＋今週</button>
+                <button type="button" class="btn btn-sm btn-ghost" style="padding:1px 6px;font-size:11px;" data-action="quick-add-weekly" data-pid="${escapeHtml(sp.id)}">＋今週</button>
               </div>
             `).join("")}
           </div>
@@ -2473,15 +2583,23 @@ window.openReviewModalById = function(queueId) {
 
 window.openReviewModal = function(item = null) {
   RM.queueId = item && item.id ? item.id : "";
+  RM.acUrl = item && item.ac_url ? item.ac_url : "";
+  RM.nonAcUrl = item && item.latest_non_ac_url ? item.latest_non_ac_url : "";
   const pid = item && item.problem_id ? item.problem_id : "";
   document.getElementById("rm-pid").value = pid;
   document.getElementById("rm-code").value = "";
   document.getElementById("rm-code-status").textContent = "";
 
   const links = [];
-  if (item && item.problem_url) links.push(`<a class="btn btn-sm" href="${escapeHtml(item.problem_url)}" target="_blank" rel="noopener">問題 ↗</a>`);
-  if (item && item.latest_non_ac_url) links.push(`<a class="btn btn-sm btn-warn" href="${escapeHtml(item.latest_non_ac_url)}" target="_blank" rel="noopener">非AC提出 ↗</a>`);
-  if (item && item.ac_url) links.push(`<a class="btn btn-sm btn-ac-on" href="${escapeHtml(item.ac_url)}" target="_blank" rel="noopener">AC提出 ↗</a>`);
+  if (item && item.problem_url) links.push(`<a class="btn btn-sm" href="${safeHref(item.problem_url)}" target="_blank" rel="noopener">問題 ↗</a>`);
+  if (RM.nonAcUrl) {
+    links.push(`<button class="btn btn-sm btn-warn" type="button" data-action="fetch-sub-modal" data-url="${safeHref(RM.nonAcUrl)}" data-label="非AC提出">🌐 非AC提出を読込</button>`);
+    links.push(`<a class="btn btn-sm btn-ghost" href="${safeHref(RM.nonAcUrl)}" target="_blank" rel="noopener">非AC ↗</a>`);
+  }
+  if (RM.acUrl) {
+    links.push(`<button class="btn btn-sm btn-ac-on" type="button" data-action="fetch-sub-modal" data-url="${safeHref(RM.acUrl)}" data-label="AC提出">🌐 AC提出を読込</button>`);
+    links.push(`<a class="btn btn-sm btn-ghost" href="${safeHref(RM.acUrl)}" target="_blank" rel="noopener">AC ↗</a>`);
+  }
   document.getElementById("rm-links").innerHTML = links.join("");
 
   const fb = (item && item.feedback) || {};
@@ -2499,6 +2617,26 @@ window.openReviewModal = function(item = null) {
   document.getElementById("review-modal").classList.add("open");
   if (pid && APP.serverMode) {
     loadLocalCodeForModal(true);
+  }
+};
+
+window.fetchSubmissionIntoModal = async function(subUrl, label = "提出コード") {
+  if (!APP.serverMode || !subUrl) return;
+  const statusEl = document.getElementById("rm-code-status");
+  statusEl.textContent = `AtCoder から ${label} を取得中...`;
+  try {
+    const res = await fetch(`/api/fetch_submission?url=${encodeURIComponent(subUrl)}`);
+    const json = await res.json();
+    if (res.ok && json.found) {
+      document.getElementById("rm-code").value = json.code;
+      statusEl.textContent = `✓ AtCoder の ${label} を自動取得しました (${subUrl})`;
+      showToast(`AtCoder から ${label} を読み込みました`);
+    } else {
+      statusEl.textContent = json.error || "提出コードの取得に失敗しました。";
+      showToast(json.error || "取得に失敗しました");
+    }
+  } catch (err) {
+    statusEl.textContent = "取得エラー: " + err.message;
   }
 };
 
@@ -2521,8 +2659,12 @@ async function loadLocalCodeForModal(silent = false) {
       document.getElementById("rm-code").value = json.code;
       statusEl.textContent = `✓ ローカルファイルを自動読込しました: ${json.path}`;
       if (!silent) showToast("WSLのローカルコードを読み込みました");
+    } else if (silent && (RM.acUrl || RM.nonAcUrl)) {
+      const targetUrl = RM.acUrl || RM.nonAcUrl;
+      const targetLabel = RM.acUrl ? "AC提出" : "非AC提出";
+      await fetchSubmissionIntoModal(targetUrl, targetLabel);
     } else {
-      statusEl.textContent = "ローカルに該当 .cpp が見つかりませんでした。コードを直接貼り付けてください。";
+      statusEl.textContent = "ローカルに該当 .cpp が見つかりませんでした。コードを直接貼り付けるか、上の提出読込ボタンを押してください。";
       if (!silent) showToast("該当するローカル .cpp が見つかりませんでした");
     }
   } catch (err) {
@@ -2546,11 +2688,7 @@ async function runInSiteAnalyze() {
   btn.disabled = true;
   btn.textContent = "解析中...";
   try {
-    const res = await fetch("/api/review/analyze", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ problem_id: pid, code, include_similar: includeSimilar }),
-    });
+    const res = await apiPost("/api/review/analyze", { problem_id: pid, code, include_similar: includeSimilar });
     const json = await res.json();
     if (!res.ok) throw new Error(json.error || "解析失敗");
 
@@ -2592,16 +2730,12 @@ async function submitInSiteReview(e) {
   const alsoWl = document.getElementById("rm-also-wl").checked;
 
   try {
-    const res = await fetch("/api/review/complete", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        queue_id: RM.queueId,
-        problem_id: pid,
-        user_comments: RM.userComments,
-        feedback,
-        also_add_weakness_log: alsoWl,
-      }),
+    const res = await apiPost("/api/review/complete", {
+      queue_id: RM.queueId,
+      problem_id: pid,
+      user_comments: RM.userComments,
+      feedback,
+      also_add_weakness_log: alsoWl,
     });
     const json = await res.json();
     if (!res.ok) throw new Error(json.error || "保存失敗");
@@ -2745,10 +2879,12 @@ function pickSlotClientSide(spec, excludeIds, attemptedMode, contestScope) {
     if (att.length && (Math.random() < 0.7 || att.length === pool.length)) pool = att;
   }
   const c = pool[Math.floor(Math.random() * pool.length)];
+  const alertMin = spec.alert_min ?? (spec.alert25 ? 25 : null);
   return {
     slot: spec.label,
     target_min: spec.target_min,
-    alert25: !!spec.alert25,
+    alert_min: alertMin,
+    alert25: alertMin !== null,
     min_diff: lo,
     max_diff: hi,
     id: c.id,
@@ -2763,12 +2899,44 @@ function pickSlotClientSide(spec, excludeIds, attemptedMode, contestScope) {
 }
 
 function normalizeVconProblemRow(p) {
+  const alertMin = p.alert_min !== undefined ? p.alert_min : (p.alert25 ? 25 : null);
   return {
     ...p,
+    alert_min: alertMin,
+    alert25: alertMin !== null,
     result: p.result || "未着手",
     lap_sec: p.lap_sec ?? null,
+    spent_sec: Number(p.spent_sec || 0),
     wa: Number(p.wa || 0),
   };
+}
+
+function commitActiveSlotTime(vc, nowElapsed) {
+  if (!vc || vc.status !== "running") return;
+  const idx = vc.active_slot_idx;
+  if (typeof idx === "number" && vc.problems[idx]) {
+    const startEl = Number(vc.active_slot_started_elapsed || 0);
+    const delta = Math.max(0, nowElapsed - startEl);
+    vc.problems[idx].spent_sec = Number(vc.problems[idx].spent_sec || 0) + delta;
+  }
+  vc.active_slot_started_elapsed = nowElapsed;
+}
+
+function getSlotSpentSec(vc, idx, elapsedSec) {
+  const p = vc && vc.problems ? vc.problems[idx] : null;
+  if (!p) return 0;
+  let base = Number(p.spent_sec || 0);
+  if (vc.status === "running" && vc.active_slot_idx === idx) {
+    base += Math.max(0, elapsedSec - Number(vc.active_slot_started_elapsed || 0));
+  }
+  return base;
+}
+
+function getSlotAlertMin(p) {
+  if (!p) return null;
+  if (typeof p.alert_min === "number" && p.alert_min > 0) return p.alert_min;
+  if (p.alert25) return 25;
+  return null;
 }
 
 async function generateVconSet() {
@@ -2781,14 +2949,10 @@ async function generateVconSet() {
   let generated = null;
   if (APP.serverMode) {
     try {
-      const res = await fetch("/api/vcon/generate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          preset_id: presetId,
-          attempted_mode: attemptedMode,
-          contest_scope: contestScope,
-        }),
+      const res = await apiPost("/api/vcon/generate", {
+        preset_id: presetId,
+        attempted_mode: attemptedMode,
+        contest_scope: contestScope,
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "編成に失敗しました");
@@ -2832,6 +2996,8 @@ async function generateVconSet() {
     paused_at_ms: null,
     accumulated_pause_ms: 0,
     final_elapsed_sec: 0,
+    active_slot_idx: 0,
+    active_slot_started_elapsed: 0,
     reveal_diff: false,
     alert25_dismissed_slots: [],
     reflection: "",
@@ -2852,16 +3018,12 @@ window.rerollVconSlot = async function(slotIdx) {
   let replacement = null;
   if (APP.serverMode) {
     try {
-      const res = await fetch("/api/vcon/reroll", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          preset_id: vc.preset_id,
-          slot_index: slotIdx,
-          attempted_mode: vc.attempted_mode || "prefer",
-          contest_scope: vc.contest_scope || "abc_arc",
-          exclude_ids: excludeIds,
-        }),
+      const res = await apiPost("/api/vcon/reroll", {
+        preset_id: vc.preset_id,
+        slot_index: slotIdx,
+        attempted_mode: vc.attempted_mode || "prefer",
+        contest_scope: vc.contest_scope || "abc_arc",
+        exclude_ids: excludeIds,
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "リロール失敗");
@@ -2919,6 +3081,10 @@ function startVcon() {
   vc.paused_at_ms = null;
   vc.accumulated_pause_ms = 0;
   vc.final_elapsed_sec = 0;
+  const firstUnsolved = vc.problems.findIndex(p => p.result !== "AC");
+  vc.active_slot_idx = firstUnsolved >= 0 ? firstUnsolved : 0;
+  vc.active_slot_started_elapsed = 0;
+  vc.problems.forEach(p => { p.spent_sec = 0; });
   vc.alert25_dismissed_slots = [];
   saveVconActiveLocal();
   startVconTickLoop();
@@ -2930,6 +3096,7 @@ function togglePauseVcon() {
   const vc = APP.vconActive;
   if (!vc) return;
   if (vc.status === "running") {
+    commitActiveSlotTime(vc, getVconElapsedSec(vc));
     vc.status = "paused";
     vc.paused_at_ms = Date.now();
     stopVconTickLoop();
@@ -2941,6 +3108,7 @@ function togglePauseVcon() {
     vc.accumulated_pause_ms = (vc.accumulated_pause_ms || 0) + Math.max(0, pausedDur);
     vc.paused_at_ms = null;
     vc.status = "running";
+    vc.active_slot_started_elapsed = getVconElapsedSec(vc);
     saveVconActiveLocal();
     startVconTickLoop();
     renderVconArena();
@@ -2951,7 +3119,9 @@ function togglePauseVcon() {
 function finishVcon(autoTimeout = false) {
   const vc = APP.vconActive;
   if (!vc) return;
-  vc.final_elapsed_sec = Math.min(vc.duration_sec, getVconElapsedSec(vc));
+  const nowEl = Math.min(vc.duration_sec, getVconElapsedSec(vc));
+  commitActiveSlotTime(vc, nowEl);
+  vc.final_elapsed_sec = nowEl;
   vc.status = "finished";
   vc.reveal_diff = true;
   stopVconTickLoop();
@@ -2970,24 +3140,50 @@ function resetVcon() {
   vc.paused_at_ms = null;
   vc.accumulated_pause_ms = 0;
   vc.final_elapsed_sec = 0;
+  vc.active_slot_idx = 0;
+  vc.active_slot_started_elapsed = 0;
   vc.reveal_diff = false;
   vc.alert25_dismissed_slots = [];
-  vc.problems.forEach(p => { p.result = "未着手"; p.lap_sec = null; p.wa = 0; });
+  vc.problems.forEach(p => { p.result = "未着手"; p.lap_sec = null; p.spent_sec = 0; p.wa = 0; });
   saveVconActiveLocal();
   renderVconArena();
   showToast("タイマーと記録をリセットしました");
 }
 
+window.focusVconSlot = function(idx) {
+  const vc = APP.vconActive;
+  if (!vc || !vc.problems[idx]) return;
+  const nowEl = getVconElapsedSec(vc);
+  if (vc.status === "running") {
+    commitActiveSlotTime(vc, nowEl);
+  }
+  vc.active_slot_idx = idx;
+  vc.active_slot_started_elapsed = nowEl;
+  saveVconActiveLocal();
+  renderVconArena();
+  showToast(`枠 ${vc.problems[idx].slot}（${vc.problems[idx].id}）の計測に切り替えました`);
+};
+
 window.toggleVconAc = function(idx) {
   const vc = APP.vconActive;
   if (!vc || !vc.problems[idx]) return;
   const p = vc.problems[idx];
+  const nowEl = getVconElapsedSec(vc);
+  if (vc.status === "running") commitActiveSlotTime(vc, nowEl);
   if (p.result === "AC") {
     p.result = p.wa > 0 ? "WA" : "未着手";
     p.lap_sec = null;
   } else {
     p.result = "AC";
-    p.lap_sec = getVconElapsedSec(vc);
+    p.lap_sec = nowEl;
+    if (vc.active_slot_idx === idx) {
+      const nextIdx = vc.problems.findIndex((x, i) => i > idx && x.result !== "AC");
+      const anyUnsolved = nextIdx >= 0 ? nextIdx : vc.problems.findIndex(x => x.result !== "AC");
+      if (anyUnsolved >= 0) {
+        vc.active_slot_idx = anyUnsolved;
+        vc.active_slot_started_elapsed = nowEl;
+      }
+    }
   }
   saveVconActiveLocal();
   renderVconArena();
@@ -3005,16 +3201,17 @@ window.adjustVconWa = function(idx, delta) {
   renderVconArena();
 };
 
-function computeDeSlotElapsedSec(vc, elapsedSec) {
-  // Time since the latest AC lap before an unsolved D/E (alert25) problem
-  const acLaps = vc.problems
-    .filter(p => p.result === "AC" && typeof p.lap_sec === "number")
-    .map(p => p.lap_sec);
-  const lastAc = acLaps.length ? Math.max(...acLaps) : 0;
-  const activeDe = vc.problems.find(p => p.alert25 && p.result !== "AC");
-  if (!activeDe) return { activeDe: null, spentSec: 0 };
-  const spentSec = Math.max(0, elapsedSec - lastAc);
-  return { activeDe, spentSec };
+function computeActiveSlotTiming(vc, elapsedSec) {
+  if (!vc || !vc.problems.length) return { activeProblem: null, spentSec: 0, alertMin: null };
+  let idx = typeof vc.active_slot_idx === "number" ? vc.active_slot_idx : -1;
+  if (idx < 0 || idx >= vc.problems.length || vc.problems[idx].result === "AC") {
+    idx = vc.problems.findIndex(p => p.result !== "AC");
+  }
+  if (idx < 0) return { activeProblem: null, spentSec: 0, alertMin: null };
+  const activeProblem = vc.problems[idx];
+  const spentSec = getSlotSpentSec(vc, idx, elapsedSec);
+  const alertMin = getSlotAlertMin(activeProblem);
+  return { activeProblem, spentSec, alertMin };
 }
 
 function updateVconTimerTick() {
@@ -3035,17 +3232,27 @@ function updateVconTimerTick() {
   const pct = vc.duration_sec > 0 ? Math.min(100, (elapsed / vc.duration_sec) * 100) : 0;
   document.getElementById("vcon-timer-bar-fill").style.width = `${pct.toFixed(1)}%`;
 
-  // 25-minute alert check for unsolved D/E slots
-  const { activeDe, spentSec } = computeDeSlotElapsedSec(vc, elapsed);
+  // Update per-slot elapsed time labels in-place
+  vc.problems.forEach((p, i) => {
+    const el = document.querySelector(`[data-vcon-slot-timer="${i}"]`);
+    if (el) {
+      const s = getSlotSpentSec(vc, i, elapsed);
+      el.textContent = s > 0 ? `滞在 ${formatSecClock(s)}` : "";
+    }
+  });
+
+  // Per-slot alert check (D: 15 min, E/C1/C2: 20 min)
+  const { activeProblem, spentSec, alertMin } = computeActiveSlotTiming(vc, elapsed);
   const deLabel = document.getElementById("vcon-de-elapsed-label");
   const alertEl = document.getElementById("vcon-alert-25");
   const dismissed = vc.alert25_dismissed_slots || [];
 
-  if (vc.status === "running" && activeDe) {
-    deLabel.textContent = `· 現未AC枠(${activeDe.slot})経過目安: ${formatSecClock(spentSec)}`;
-    if (spentSec >= 25 * 60 && !dismissed.includes(activeDe.slot)) {
+  if (vc.status === "running" && activeProblem) {
+    const limitNote = alertMin ? ` / 警戒 ${alertMin}分` : "";
+    deLabel.textContent = `· 挑戦中(${activeProblem.slot}): ${formatSecClock(spentSec)}${limitNote}`;
+    if (alertMin && spentSec >= alertMin * 60 && !dismissed.includes(activeProblem.slot)) {
       document.getElementById("vcon-alert-25-text").textContent =
-        `⚠ ${activeDe.slot}問題（${activeDe.id}）で25分以上経過（${formatSecClock(spentSec)}）！方針切替・撤退・次問スキップの判断目安です。`;
+        `⚠ ${activeProblem.slot}問題（${activeProblem.id}）で警戒ラインの${alertMin}分を超過（滞在 ${formatSecClock(spentSec)}）！方針切替・撤退・次問スキップの判断目安です。`;
       alertEl.classList.add("show");
     } else {
       alertEl.classList.remove("show");
@@ -3079,14 +3286,10 @@ async function runVconSyncCheck() {
   btn.disabled = true;
   btn.textContent = "API取得・判定中...";
   try {
-    const res = await fetch("/api/vcon/sync_check", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        started_at_epoch: vc.started_at_epoch,
-        duration_sec: vc.duration_sec,
-        problem_ids: vc.problems.map(p => p.id),
-      }),
+    const res = await apiPost("/api/vcon/sync_check", {
+      started_at_epoch: vc.started_at_epoch,
+      duration_sec: vc.duration_sec,
+      problem_ids: vc.problems.map(p => p.id),
     });
     const json = await res.json();
     if (!res.ok) throw new Error(json.error || "Sync Check 失敗");
@@ -3119,6 +3322,7 @@ async function saveVconResult() {
   }
   const reflection = document.getElementById("vcon-reflection").value.trim();
   const elapsedSec = getVconElapsedSec(vc);
+  if (vc.status === "running") commitActiveSlotTime(vc, elapsedSec);
   const payload = {
     preset_id: vc.preset_id,
     preset_name: vc.preset_name,
@@ -3134,17 +3338,14 @@ async function saveVconResult() {
       url: p.url,
       result: p.result,
       lap_sec: p.lap_sec,
+      spent_sec: Number(p.spent_sec || 0),
       wa: Number(p.wa || 0),
     })),
   };
 
   if (APP.serverMode) {
     try {
-      const res = await fetch("/api/vcon/history", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
+      const res = await apiPost("/api/vcon/history", payload);
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "保存失敗");
       APP.data.vcon_history = json.history;
@@ -3168,7 +3369,7 @@ async function saveVconResult() {
     try {
       localStorage.setItem(LOCAL_STORAGE_VCON_HIST_KEY, JSON.stringify(APP.data.vcon_history));
     } catch (_) {}
-    showToast("バチャ結果をブラウザ一時保存しました");
+    showToast("バチャ結果をブラウザ(localStorage)に保存しました");
   }
 
   vc.reveal_diff = true;
@@ -3183,11 +3384,7 @@ async function saveVconResult() {
 window.deleteVconHistory = async function(id) {
   if (APP.serverMode) {
     try {
-      const res = await fetch("/api/vcon/history/delete", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id }),
-      });
+      const res = await apiPost("/api/vcon/history/delete", { id });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "削除失敗");
       APP.data.vcon_history = json.history;
@@ -3246,7 +3443,7 @@ function computeVconAnalyticsClient(history) {
 function renderVconPresets() {
   const presets = getVconPresets();
   document.getElementById("vcon-preset-grid").innerHTML = presets.map(pr => `
-    <button type="button" class="preset-card ${APP.vconSelectedPreset === pr.id ? "active" : ""}" onclick="selectVconPreset('${escapeHtml(pr.id)}')">
+    <button type="button" class="preset-card ${APP.vconSelectedPreset === pr.id ? "active" : ""}" data-action="select-vcon-preset" data-preset="${escapeHtml(pr.id)}">
       <div class="preset-name">${escapeHtml(pr.name)}</div>
       <div class="preset-desc">${escapeHtml(pr.description)}</div>
     </button>
@@ -3294,7 +3491,11 @@ function renderVconArena() {
   spoilerBtn.textContent = vc.reveal_diff ? "Diffを隠す" : "Diffを表示（ネタバレ注意）";
 
   tbody.innerHTML = vc.problems.map((p, idx) => {
-    const targetHint = p.target_min ? `<div class="card-sub" style="font-size:11px;">目安 ${p.target_min}分</div>` : "";
+    const isFocused = vc.active_slot_idx === idx && p.result !== "AC";
+    const alertMin = getSlotAlertMin(p);
+    const targetHint = p.target_min
+      ? `<div class="card-sub" style="font-size:11px;">目安 ${p.target_min}m${alertMin ? ` / 警戒${alertMin}m` : ""}</div>`
+      : "";
     const diffCell = vc.reveal_diff
       ? diffBadgeHtml(p.difficulty)
       : `<span class="diff-masked" title="ネタバレ防止のため非表示">???</span>`;
@@ -3304,28 +3505,30 @@ function renderVconArena() {
         ? statusBadgeHtml("Attempted").replace("Attempted", "WA")
         : statusBadgeHtml("未着手");
     return `
-      <tr>
+      <tr class="${isFocused && vc.status === "running" ? "vcon-row-active" : ""}">
         <td>
           <span class="vcon-slot-badge">${escapeHtml(p.slot)}</span>
           ${targetHint}
+          <div class="card-sub mono" style="font-size:10.5px;color:#67e8f9;" data-vcon-slot-timer="${idx}"></div>
         </td>
         <td>
-          <div><a class="mono" href="${escapeHtml(p.url)}" target="_blank" rel="noopener" style="font-weight:700;">${escapeHtml(p.id)}</a>
-          <span style="margin-left:8px;"><a href="${escapeHtml(p.url)}" target="_blank" rel="noopener">${escapeHtml(p.title)} ↗</a></span></div>
+          <div><a class="mono" href="${safeHref(p.url)}" target="_blank" rel="noopener" style="font-weight:700;">${escapeHtml(p.id)}</a>
+          <span style="margin-left:8px;"><a href="${safeHref(p.url)}" target="_blank" rel="noopener">${escapeHtml(p.title)} ↗</a></span></div>
           <div class="card-sub">${escapeHtml(p.band || "")}${p.status === "Attempted" ? " · 以前Attempted" : ""}</div>
         </td>
         <td>${diffCell}</td>
         <td>${resCell}</td>
         <td style="white-space:nowrap;">
-          <button class="btn btn-sm" type="button" onclick="adjustVconWa(${idx}, -1)">-</button>
+          <button class="btn btn-sm" type="button" data-action="adjust-vcon-wa" data-idx="${idx}" data-delta="-1">-</button>
           <span class="mono" style="display:inline-block;min-width:26px;text-align:center;font-weight:700;color:${p.wa > 0 ? '#fca5a5' : 'var(--muted)'};">${p.wa}</span>
-          <button class="btn btn-sm btn-warn" type="button" onclick="adjustVconWa(${idx}, 1)">WA +1</button>
+          <button class="btn btn-sm btn-warn" type="button" data-action="adjust-vcon-wa" data-idx="${idx}" data-delta="1">WA +1</button>
         </td>
-        <td style="white-space:nowrap;">
-          <button class="btn btn-sm ${p.result === "AC" ? "btn-ac-on" : "btn-primary"}" type="button" onclick="toggleVconAc(${idx})">
+        <td class="vcon-actions" style="white-space:nowrap;">
+          ${p.result !== "AC" ? `<button class="btn btn-sm ${isFocused ? "btn-focus-on" : ""}" type="button" data-action="focus-vcon-slot" data-idx="${idx}" title="現在取り組んでいる枠に切り替え">${isFocused ? "🎯 挑戦中" : "着手"}</button>` : ""}
+          <button class="btn btn-sm ${p.result === "AC" ? "btn-ac-on" : "btn-primary"}" type="button" data-action="toggle-vcon-ac" data-idx="${idx}">
             ${p.result === "AC" ? "✓ AC取消" : "AC記録"}
           </button>
-          <button class="btn btn-sm" type="button" onclick="rerollVconSlot(${idx})" title="この枠の問題を差し替え">↻ リロール</button>
+          <button class="btn btn-sm" type="button" data-action="reroll-vcon-slot" data-idx="${idx}" title="この枠の問題を差し替え">↻ リロール</button>
         </td>
       </tr>
     `;
@@ -3417,7 +3620,7 @@ function renderVconHistory() {
         <span class="vcon-slot-badge">${escapeHtml(r.slot || "?")}</span>
         <div class="task-body">
           <div class="task-text">
-            <a class="mono" href="${escapeHtml(r.url || '#')}" target="_blank" rel="noopener">${escapeHtml(r.id)}</a>
+            <a class="mono" href="${safeHref(r.url)}" target="_blank" rel="noopener">${escapeHtml(r.id)}</a>
             ${diffBadgeHtml(r.difficulty)}
             ${statusBadgeHtml(r.result === "AC" ? "AC済" : r.result === "WA" ? "Attempted" : "未着手")}
             ${r.wa >= 2 ? `<span class="pill" style="color:#fca5a5;">${r.wa} WA</span>` : ""}
@@ -3425,8 +3628,8 @@ function renderVconHistory() {
           <div class="task-note">${escapeHtml(r.title || "")} · ${escapeHtml(r.session_date || "")}</div>
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <button class="btn btn-sm btn-primary server-only" type="button" onclick="openReviewModal({problem_id:'${escapeHtml(r.id)}', problem_url:'${escapeHtml(r.url || '')}'})">🔍 レビュー</button>
-          <button class="btn btn-sm server-only" type="button" onclick="quickAddWeeklyProblem('${escapeHtml(r.id)}')">＋今週</button>
+          <button class="btn btn-sm btn-primary server-only" type="button" data-action="open-review-modal" data-pid="${escapeHtml(r.id)}" data-url="${safeHref(r.url)}">🔍 レビュー</button>
+          <button class="btn btn-sm server-only" type="button" data-action="quick-add-weekly" data-pid="${escapeHtml(r.id)}">＋今週</button>
         </div>
       </div>
     `).join("");
@@ -3450,18 +3653,18 @@ function renderVconHistory() {
         </div>
         <div style="display:flex;align-items:center;gap:8px;">
           <span class="card-sub">${escapeHtml(h.date)}</span>
-          <button class="btn btn-sm btn-ghost server-only" type="button" onclick="deleteVconHistory('${escapeHtml(h.id)}')">削除</button>
+          <button class="btn btn-sm btn-ghost" type="button" data-action="delete-vcon-history" data-id="${escapeHtml(h.id)}">削除</button>
         </div>
       </div>
       <div class="vcon-hist-probs">
         ${(h.problems || []).map(p => `
           <div class="vcon-hist-chip ${p.result === "AC" ? "is-ac" : p.result === "WA" ? "is-wa" : ""}">
             <strong>${escapeHtml(p.slot)}</strong>
-            <a class="mono" href="${escapeHtml(p.url || '#')}" target="_blank" rel="noopener">${escapeHtml(p.id)}</a>
+            <a class="mono" href="${safeHref(p.url)}" target="_blank" rel="noopener">${escapeHtml(p.id)}</a>
             ${diffBadgeHtml(p.difficulty)}
             <span>${p.result === "AC" ? `AC (${p.lap_sec !== null ? formatSecClock(p.lap_sec) : "-"})` : escapeHtml(p.result)}</span>
             ${p.wa > 0 ? `<span style="color:#fca5a5;">+${p.wa}WA</span>` : ""}
-            ${p.result !== "AC" ? `<button class="btn btn-sm btn-ghost server-only" style="padding:1px 5px;font-size:11px;" onclick="prefillWeakness('${escapeHtml(p.id)}')">カルテ</button>` : ""}
+            ${p.result !== "AC" ? `<button class="btn btn-sm btn-ghost server-only" style="padding:1px 5px;font-size:11px;" type="button" data-action="prefill-weakness" data-pid="${escapeHtml(p.id)}">カルテ</button>` : ""}
           </div>
         `).join("")}
       </div>
@@ -3508,9 +3711,9 @@ function bindVconEvents() {
   document.getElementById("btn-dismiss-alert25").addEventListener("click", () => {
     const vc = APP.vconActive;
     if (!vc) return;
-    const { activeDe } = computeDeSlotElapsedSec(vc, getVconElapsedSec(vc));
-    if (activeDe) {
-      vc.alert25_dismissed_slots = [...(vc.alert25_dismissed_slots || []), activeDe.slot];
+    const { activeProblem } = computeActiveSlotTiming(vc, getVconElapsedSec(vc));
+    if (activeProblem) {
+      vc.alert25_dismissed_slots = [...(vc.alert25_dismissed_slots || []), activeProblem.slot];
       saveVconActiveLocal();
     }
     document.getElementById("vcon-alert-25").classList.remove("show");

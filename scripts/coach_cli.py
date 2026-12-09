@@ -15,6 +15,7 @@ import gzip
 import html
 import json
 import math
+import os
 from pathlib import Path
 import random
 import re
@@ -24,8 +25,8 @@ import sys
 import time
 from typing import Any
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode
-from urllib.request import Request, urlopen
+from urllib.parse import urlencode, urlparse
+from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 
 # Ensure UTF-8 output on Windows consoles
 if hasattr(sys.stdout, "reconfigure"):
@@ -42,6 +43,7 @@ if hasattr(sys.stderr, "reconfigure"):
 DEFAULT_USER = "kurooo"
 PROBLEMS_URL = "https://kenkoooo.com/atcoder/resources/problems.json"
 MODELS_URL = "https://kenkoooo.com/atcoder/resources/problem-models.json"
+CONTESTS_URL = "https://kenkoooo.com/atcoder/resources/contests.json"
 SUBMISSIONS_URL = "https://kenkoooo.com/atcoder/atcoder-api/v3/user/submissions"
 
 REQUEST_INTERVAL_SEC = 1.15
@@ -51,9 +53,11 @@ JST = timezone(timedelta(hours=9))
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DATA_DIR = REPO_ROOT / "data"
 DEFAULT_CACHE_DIR = DEFAULT_DATA_DIR / "cache"
+LOCAL_CONFIG_PATH = REPO_ROOT / "config.local.json"
 WEB_INDEX_PATH = REPO_ROOT / "web" / "index.html"
 STANDALONE_DASHBOARD_PATH = REPO_ROOT / "dashboard.html"
 DOCS_INDEX_PATH = REPO_ROOT / "docs" / "index.html"
+DOCS_DATA_PATH = REPO_ROOT / "docs" / "data.json"
 EMBEDDED_DATA_MARKER = "/*__EMBEDDED_DASHBOARD_DATA__*/null"
 
 DIFF_BUCKETS: list[tuple[str, str, int, int | None]] = [
@@ -122,29 +126,88 @@ def rate_limited_get_json(url: str, timeout: int = 30, retries: int = 3) -> Any:
     raise RuntimeError(f"Failed to fetch {url}: {last_err}")
 
 
+def _load_local_config() -> dict[str, Any]:
+    """Load optional gitignored machine-local settings (config.local.json)."""
+    if not LOCAL_CONFIG_PATH.exists():
+        return {}
+    try:
+        data = json.loads(LOCAL_CONFIG_PATH.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _load_atcoder_revel_session() -> str | None:
+    """Load AtCoder REVEL_SESSION token in memory only (never logged or serialized)."""
+    env_val = (os.environ.get("ATCODER_REVEL_SESSION") or "").strip()
+    if env_val:
+        return env_val
+    candidates: list[Path] = []
+    env_file = (os.environ.get("ATCODER_SESSION_FILE") or "").strip()
+    if env_file:
+        candidates.append(Path(env_file))
+    cfg = _load_local_config()
+    cfg_session = str(cfg.get("atcoder_session_file") or "").strip()
+    if cfg_session:
+        candidates.append(Path(cfg_session))
+    candidates.append(Path.home() / ".atcoder_session")
+    candidates.append(REPO_ROOT / ".atcoder_session")
+
+    for path in candidates:
+        try:
+            if path.exists() and path.is_file():
+                val = path.read_text(encoding="utf-8", errors="ignore").strip()
+                if val:
+                    return val
+        except OSError:
+            continue
+    return None
+
+
+class _AtCoderSameHostRedirectHandler(HTTPRedirectHandler):
+    """Block cross-host redirects when sending AtCoder session cookies."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[override]
+        p = urlparse(newurl)
+        if p.scheme != "https" or p.hostname != "atcoder.jp":
+            raise URLError(f"Blocked cross-host redirect from atcoder.jp to {p.hostname}")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def rate_limited_get_text(url: str, timeout: int = 30, retries: int = 2) -> str:
-    """Fetch HTML/text from URL with gzip support and >= 1s rate limiting."""
+    """Fetch HTML/text from URL with gzip support, >= 1s rate limiting, and same-host AtCoder session."""
     global _last_request_ts
     last_err: Exception | None = None
+    parsed_url = urlparse(url)
+    cookie_header: str | None = None
+    opener = None
+    if parsed_url.scheme == "https" and parsed_url.hostname == "atcoder.jp":
+        token = _load_atcoder_revel_session()
+        if token:
+            cookie_header = f"REVEL_SESSION={token}"
+            opener = build_opener(_AtCoderSameHostRedirectHandler())
+
     for attempt in range(1, retries + 1):
         elapsed = time.monotonic() - _last_request_ts
         if _last_request_ts > 0 and elapsed < REQUEST_INTERVAL_SEC:
             time.sleep(REQUEST_INTERVAL_SEC - elapsed)
 
-        req = Request(
-            url,
-            headers={
-                "Accept-Encoding": "gzip",
-                "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-                "User-Agent": (
-                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                    "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
-                ),
-            },
-        )
+        headers = {
+            "Accept-Encoding": "gzip",
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            "User-Agent": (
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+            ),
+        }
+        if cookie_header:
+            headers["Cookie"] = cookie_header
+
+        req = Request(url, headers=headers)
         try:
             _last_request_ts = time.monotonic()
-            with urlopen(req, timeout=timeout) as resp:
+            open_fn = opener.open if opener is not None else urlopen
+            with open_fn(req, timeout=timeout) as resp:
                 raw = resp.read()
                 encoding = (resp.headers.get("Content-Encoding") or "").lower()
                 if "gzip" in encoding or raw[:2] == b"\x1f\x8b":
@@ -190,36 +253,46 @@ SIMILAR_TRIGGER_KEYWORDS = (
 
 
 def strip_template_and_extract_comments(code: str) -> dict[str, Any]:
-    """Strip `#pragma region ... #pragma endregion` template blocks and extract user C++ comments."""
+    """Strip leading `#pragma region ... #pragma endregion` template blocks and extract user C++ comments.
+
+    Handles leading template regions (without dropping user regions placed after user code),
+    `#if 0 ... #endif` disabled blocks, and C++11 raw string literals `R"delim(...)delim"`.
+    """
     normalized = code.replace("\r\n", "\n").replace("\r", "\n")
     lines = normalized.split("\n")
 
-    # Detect #pragma region / #pragma endregion ranges
+    # Strip ONLY leading template `#pragma region ... #pragma endregion` blocks
     depth = 0
-    has_pragma_region = False
-    last_endregion_idx = -1
-    kept_lines: list[tuple[int, str]] = []  # (1-based line_no, text)
+    in_leading_template = True
+    has_leading_pragma = False
+    last_template_endregion_idx = -1
 
     for idx, line in enumerate(lines):
         stripped = line.strip()
-        if re.match(r"^#\s*pragma\s+region\b", stripped, re.IGNORECASE):
-            has_pragma_region = True
-            depth += 1
-            continue
-        if re.match(r"^#\s*pragma\s+endregion\b", stripped, re.IGNORECASE):
-            has_pragma_region = True
+        if in_leading_template:
+            if re.match(r"^#\s*pragma\s+region\b", stripped, re.IGNORECASE):
+                has_leading_pragma = True
+                depth += 1
+                continue
+            if re.match(r"^#\s*pragma\s+endregion\b", stripped, re.IGNORECASE):
+                has_leading_pragma = True
+                if depth > 0:
+                    depth -= 1
+                if depth == 0:
+                    last_template_endregion_idx = idx
+                continue
             if depth > 0:
-                depth -= 1
-            last_endregion_idx = idx
-            continue
-        if depth == 0:
-            kept_lines.append((idx + 1, line))
+                continue
+            # Outside any pragma region: blank lines or top-of-file repo URL comments before regions are allowed
+            if stripped == "" or (not has_leading_pragma and stripped.startswith("//")):
+                continue
+            # First real user code/comment line after leading pragma regions ends the template preamble
+            in_leading_template = False
 
-    if has_pragma_region and last_endregion_idx >= 0:
+    if has_leading_pragma and last_template_endregion_idx >= 0:
         template_strip_mode = "pragma_region"
-        user_lines = [(ln, txt) for ln, txt in kept_lines if ln > last_endregion_idx + 1]
+        raw_user_lines = [(idx + 1, lines[idx]) for idx in range(last_template_endregion_idx + 1, len(lines))]
     else:
-        # Fallback for older templates without #pragma region: start from `int main` / `signed main`
         main_idx = -1
         for idx, line in enumerate(lines):
             if re.search(r"\b(?:int|signed)\s+main\s*\(", line):
@@ -227,17 +300,35 @@ def strip_template_and_extract_comments(code: str) -> dict[str, Any]:
                 break
         if main_idx >= 0:
             template_strip_mode = "main_fallback"
-            user_lines = [(idx + 1, lines[idx]) for idx in range(main_idx, len(lines))]
+            raw_user_lines = [(idx + 1, lines[idx]) for idx in range(main_idx, len(lines))]
         else:
             template_strip_mode = "full_code"
-            user_lines = [(idx + 1, lines[idx]) for idx in range(len(lines))]
+            raw_user_lines = [(idx + 1, lines[idx]) for idx in range(len(lines))]
+
+    # Filter out `#if 0 ... #endif` disabled blocks while preserving line numbers
+    user_lines: list[tuple[int, str]] = []
+    if0_depth = 0
+    for ln, txt in raw_user_lines:
+        st = txt.strip()
+        if if0_depth > 0:
+            if re.match(r"^#\s*if\b", st):
+                if0_depth += 1
+            elif re.match(r"^#\s*endif\b", st):
+                if0_depth -= 1
+            continue
+        if re.match(r"^#\s*if\s+0\b", st):
+            if0_depth = 1
+            continue
+        user_lines.append((ln, txt))
 
     user_start_line = user_lines[0][0] if user_lines else len(lines)
     user_code = "\n".join(txt for _ln, txt in user_lines).strip("\n")
 
-    # State-machine C++ lexer over user_lines to extract // and /* ... */ comments accurately
+    # State-machine C++ lexer over user_lines (handles //, /*...*/, "...", '...', R"delim(...)delim")
     comments: list[dict[str, Any]] = []
     in_block = False
+    in_raw_str = False
+    raw_end_seq = ""
     block_buf: list[str] = []
     block_start_line = 0
 
@@ -247,6 +338,14 @@ def strip_template_and_extract_comments(code: str) -> dict[str, Any]:
         in_str = False
         in_chr = False
         while i < n:
+            if in_raw_str:
+                pos = txt.find(raw_end_seq, i)
+                if pos == -1:
+                    break
+                in_raw_str = False
+                i = pos + len(raw_end_seq)
+                continue
+
             ch = txt[i]
             nxt = txt[i + 1] if i + 1 < n else ""
             if in_block:
@@ -286,6 +385,14 @@ def strip_template_and_extract_comments(code: str) -> dict[str, Any]:
                 else:
                     i += 1
             else:
+                # C++11 raw string literal: R"delim( ... )delim"
+                if ch == "R" and nxt == '"':
+                    m_raw = re.match(r'R"([^\s()\\]{0,16})\(', txt[i:])
+                    if m_raw:
+                        in_raw_str = True
+                        raw_end_seq = f'){m_raw.group(1)}"'
+                        i += len(m_raw.group(0))
+                        continue
                 if ch == '"':
                     in_str = True
                     i += 1
@@ -360,7 +467,10 @@ def analyze_cpp_for_review(
             cause_tags.append(tag)
 
     # 1) Template-specific checks (template/main.cpp)
-    if re.search(r"^\s*using\s+mint\s*=\s*modint1000000007\s*;", code, re.MULTILINE):
+    if (
+        re.search(r"^\s*using\s+mint\s*=\s*modint1000000007\s*;", code, re.MULTILINE)
+        and re.search(r"\b(?:mint|nCr|nPr|nHr|comb_init)\b", user_code)
+    ):
         findings.append("`mint` が `modint1000000007` になっています。問題指定の法（998244353 / 10^9+7 / 任意mod）と一致しているか確認してください。")
         add_cause("実装バグ")
 
@@ -410,6 +520,22 @@ def analyze_cpp_for_review(
     if re.search(r"\bll\s+dx\b|\bint\s+dx\b|\bll\s+dy\b|\bint\s+dy\b", user_code):
         findings.append("ローカル変数 `dx`/`dy` がグローバル配列 `dx[4], dy[4]` をシャドーイングしています（`-Wshadow` 警告対象）。")
         add_cause("実装バグ")
+
+    if re.search(r"\baccumulate\s*\([^;\n]*,\s*0\s*\)", user_code):
+        findings.append("`accumulate(..., 0)` を検出しました。初期値が 32bit `int` になるため合計が 2e9 を超えるとオーバーフローします（`0LL` にしてください）。")
+        add_cause("実装バグ")
+
+    if re.search(r"\b(?:std::)?(?:lower_bound|upper_bound)\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\.begin\s*\(\s*\)", user_code):
+        set_vars = set(re.findall(r"\b(?:multi)?(?:set|map)\s*<[^>]+>\s+([A-Za-z_][A-Za-z0-9_]*)", user_code))
+        for var in re.findall(r"\b(?:std::)?(?:lower_bound|upper_bound)\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\.begin\s*\(\s*\)", user_code):
+            if var in set_vars:
+                findings.append(f"`lower_bound({var}.begin(), ...)` は `set`/`map` に対して O(N) になりTLEします。メンバ関数 `{var}.lower_bound(x)`（O(log N)）を使ってください。")
+                add_cause("時間配分")
+                break
+
+    if re.search(r"\bunordered_(?:map|set)\b", user_code):
+        findings.append("`unordered_map` / `unordered_set` を検出しました。AtCoder ではハッシュ衝突テストケースで O(N) TLE になるリスクがあるため、`map` / 座標圧縮 / カスタムハッシュを検討してください。")
+        add_cause("時間配分")
 
     # 3) Existing template / ACL reuse suggestions (avoid reinventing the wheel)
     if (
@@ -500,46 +626,58 @@ def analyze_cpp_for_review(
     }
 
 
+def _get_local_code_roots() -> list[Path]:
+    roots: list[Path] = []
+    env_dirs = (os.environ.get("ATCODER_LOCAL_DIRS") or "").strip()
+    if env_dirs:
+        for seg in env_dirs.split(os.pathsep):
+            if seg.strip():
+                roots.append(Path(seg.strip()))
+    cfg = _load_local_config()
+    for d in cfg.get("local_code_dirs") or []:
+        if str(d).strip():
+            roots.append(Path(str(d).strip()))
+    roots.append(REPO_ROOT / "submissions")
+    return roots
+
+
 def find_local_submission_code(problem_id: str) -> dict[str, Any]:
-    """Search WSL ~/atcoder and ~/atcoder-solutions (and local workspace) for a matching .cpp file."""
+    """Safely search configured local code directories for a matching .cpp file (path-traversal safe)."""
     pid = problem_id.strip().lower()
-    m = re.match(r"^([a-z0-9]+)_([a-z0-9]+)$", pid)
-    candidate_paths: list[Path] = []
+    m = re.match(r"^([a-z0-9_-]{2,40})_([a-z0-9]{1,8})$", pid)
+    if not m or ".." in pid or "/" in pid or "\\" in pid:
+        return {"found": False, "path": None, "code": ""}
 
-    wsl_roots = [
-        Path(r"\\wsl.localhost\Ubuntu\home\kuro\atcoder"),
-        Path(r"\\wsl.localhost\Ubuntu\home\kuro\atcoder-solutions"),
-    ]
-    if m:
-        contest, task = m.group(1), m.group(2)
-        candidate_paths.extend(
-            [
-                wsl_roots[0] / "contest" / contest / task / "main.cpp",
-                wsl_roots[0] / "practice" / contest / task / "main.cpp",
-                wsl_roots[1] / contest / f"{pid}.cpp",
-                wsl_roots[0] / "scratch" / pid / "main.cpp",
-                wsl_roots[0] / "scratch" / f"{pid}.cpp",
-            ]
-        )
+    contest, task = m.group(1), m.group(2)
+    roots = _get_local_code_roots()
 
-    # Also check current repo root (e.g. submissions/<pid>.cpp)
-    candidate_paths.extend(
-        [
-            REPO_ROOT / "submissions" / f"{pid}.cpp",
-            REPO_ROOT / f"{pid}.cpp",
-        ]
-    )
-
-    for p in candidate_paths:
+    for root in roots:
         try:
-            if p.exists() and p.is_file():
-                return {
-                    "found": True,
-                    "path": str(p),
-                    "code": p.read_text(encoding="utf-8", errors="replace"),
-                }
+            root_resolved = root.resolve()
         except OSError:
             continue
+        rel_candidates = [
+            Path("contest") / contest / task / "main.cpp",
+            Path("practice") / contest / task / "main.cpp",
+            Path(contest) / f"{pid}.cpp",
+            Path("scratch") / pid / "main.cpp",
+            Path("scratch") / f"{pid}.cpp",
+            Path(f"{pid}.cpp"),
+        ]
+        for rel in rel_candidates:
+            cand = root / rel
+            try:
+                cand_resolved = cand.resolve()
+                if not cand_resolved.is_relative_to(root_resolved):
+                    continue
+                if cand_resolved.exists() and cand_resolved.is_file():
+                    return {
+                        "found": True,
+                        "path": str(cand_resolved),
+                        "code": cand_resolved.read_text(encoding="utf-8", errors="replace"),
+                    }
+            except OSError:
+                continue
 
     return {"found": False, "path": None, "code": ""}
 
@@ -1409,42 +1547,73 @@ def load_or_init_dashboard_state(
     return state
 
 
+def fetch_or_load_contests(
+    cache_dir: Path, force_refresh: bool = False, offline: bool = False
+) -> list[dict[str, Any]]:
+    contests_path = cache_dir / "contests.json"
+    if offline:
+        return load_json(contests_path) if contests_path.exists() else []
+    if force_refresh or not is_cache_fresh(contests_path, META_TTL_SEC):
+        print("[sync] Fetching contests.json ...", file=sys.stderr)
+        try:
+            contests = rate_limited_get_json(CONTESTS_URL)
+            if isinstance(contests, list):
+                save_json(contests_path, contests)
+                return contests
+        except Exception as exc:
+            print(f"[warn] Failed to fetch contests.json ({exc}); continuing without live contest check.", file=sys.stderr)
+    return load_json(contests_path) if contests_path.exists() else []
+
+
+def load_problem_tags(data_dir: Path) -> dict[str, list[str]]:
+    path = data_dir / "problem_tags.json"
+    if not path.exists():
+        return {}
+    try:
+        data = load_json(path)
+        if isinstance(data, dict):
+            return {str(k).lower(): [str(t) for t in v] for k, v in data.items() if isinstance(v, list)}
+    except Exception:
+        pass
+    return {}
+
+
 VCON_PRESETS: dict[str, dict[str, Any]] = {
     "abc_100": {
         "id": "abc_100",
         "name": "本番想定 100分セット（A〜F / 6問）",
         "duration_min": 100,
-        "description": "A(灰) / B(灰〜茶) / C(茶〜緑) / D(緑〜水) / E(水〜青下位) / F(水上位〜青) を各1問ずつ選出",
+        "description": "A(灰) / B(灰〜茶) / C(茶〜緑) / D(緑〜水) / E(水〜青下位) / F(水上位〜青) を各1問ずつ選出（D 15分 / E 20分アラート）",
         "slots": [
-            {"label": "A", "min_diff": 0, "max_diff": 399, "fallback_max": 799, "target_min": 5, "alert25": False},
-            {"label": "B", "min_diff": 200, "max_diff": 799, "fallback_max": 999, "target_min": 10, "alert25": False},
-            {"label": "C", "min_diff": 500, "max_diff": 1199, "fallback_max": 1350, "target_min": 15, "alert25": False},
-            {"label": "D", "min_diff": 800, "max_diff": 1599, "fallback_max": 1699, "target_min": 20, "alert25": True},
-            {"label": "E", "min_diff": 1200, "max_diff": 1750, "fallback_max": 1850, "target_min": 25, "alert25": True},
-            {"label": "F", "min_diff": 1500, "max_diff": 1999, "fallback_max": 2100, "target_min": 35, "alert25": False},
+            {"label": "A", "min_diff": 0, "max_diff": 399, "fallback_max": 799, "target_min": 5, "alert_min": 0, "alert25": False},
+            {"label": "B", "min_diff": 200, "max_diff": 799, "fallback_max": 999, "target_min": 10, "alert_min": 0, "alert25": False},
+            {"label": "C", "min_diff": 500, "max_diff": 1199, "fallback_max": 1350, "target_min": 15, "alert_min": 0, "alert25": False},
+            {"label": "D", "min_diff": 800, "max_diff": 1599, "fallback_max": 1699, "target_min": 15, "alert_min": 15, "alert25": True},
+            {"label": "E", "min_diff": 1200, "max_diff": 1750, "fallback_max": 1850, "target_min": 20, "alert_min": 20, "alert25": True},
+            {"label": "F", "min_diff": 1500, "max_diff": 1999, "fallback_max": 2100, "target_min": 35, "alert_min": 0, "alert25": False},
         ],
     },
     "df_75": {
         "id": "df_75",
         "name": "実戦強化 D〜F集中 75分セット（3問）",
         "duration_min": 75,
-        "description": "レート直結の D(1200-1450) / E(1450-1750) / F(1650-1999) 集中演習（目安: D 15m / E 25m / F 35m）",
+        "description": "レート直結の D(1200-1450) / E(1450-1750) / F(1650-1999) 集中演習（アラート: D 15m / E 20m / F 35m目安）",
         "slots": [
-            {"label": "D", "min_diff": 1200, "max_diff": 1450, "fallback_max": 1550, "target_min": 15, "alert25": True},
-            {"label": "E", "min_diff": 1450, "max_diff": 1750, "fallback_max": 1850, "target_min": 25, "alert25": True},
-            {"label": "F", "min_diff": 1650, "max_diff": 1999, "fallback_max": 2100, "target_min": 35, "alert25": False},
+            {"label": "D", "min_diff": 1200, "max_diff": 1450, "fallback_max": 1550, "target_min": 15, "alert_min": 15, "alert25": True},
+            {"label": "E", "min_diff": 1450, "max_diff": 1750, "fallback_max": 1850, "target_min": 20, "alert_min": 20, "alert25": True},
+            {"label": "F", "min_diff": 1650, "max_diff": 1999, "fallback_max": 2100, "target_min": 35, "alert_min": 0, "alert25": False},
         ],
     },
     "gc_60": {
         "id": "gc_60",
         "name": "大崩れ防止 緑〜水穴埋めセット（4問 / 60分）",
         "duration_min": 60,
-        "description": "未ACの緑Diff(800-1199) 2問 ＋ 水Diff(1200-1599) 2問で下限パフォーマンスを底上げ",
+        "description": "未ACの緑Diff(800-1199) 2問 ＋ 水Diff(1200-1599) 2問で下限パフォーマンスを底上げ（水Diff 20分アラート）",
         "slots": [
-            {"label": "G1", "min_diff": 800, "max_diff": 1199, "fallback_max": 1299, "target_min": 12, "alert25": False},
-            {"label": "G2", "min_diff": 800, "max_diff": 1199, "fallback_max": 1299, "target_min": 12, "alert25": False},
-            {"label": "C1", "min_diff": 1200, "max_diff": 1599, "fallback_max": 1699, "target_min": 18, "alert25": True},
-            {"label": "C2", "min_diff": 1200, "max_diff": 1599, "fallback_max": 1699, "target_min": 18, "alert25": True},
+            {"label": "G1", "min_diff": 800, "max_diff": 1199, "fallback_max": 1299, "target_min": 12, "alert_min": 0, "alert25": False},
+            {"label": "G2", "min_diff": 800, "max_diff": 1199, "fallback_max": 1299, "target_min": 12, "alert_min": 0, "alert25": False},
+            {"label": "C1", "min_diff": 1200, "max_diff": 1599, "fallback_max": 1699, "target_min": 18, "alert_min": 20, "alert25": True},
+            {"label": "C2", "min_diff": 1200, "max_diff": 1599, "fallback_max": 1699, "target_min": 18, "alert_min": 20, "alert25": True},
         ],
     },
     "by_90": {
@@ -1453,9 +1622,9 @@ VCON_PRESETS: dict[str, dict[str, Any]] = {
         "duration_min": 90,
         "description": "青上位(1750-1999) 2問 ＋ 黄入門(2000-2150) 1問で高難度への突破力を養成",
         "slots": [
-            {"label": "B1", "min_diff": 1750, "max_diff": 1999, "fallback_max": 2050, "target_min": 25, "alert25": False},
-            {"label": "B2", "min_diff": 1750, "max_diff": 1999, "fallback_max": 2050, "target_min": 30, "alert25": False},
-            {"label": "Y1", "min_diff": 2000, "max_diff": 2150, "fallback_max": 2250, "target_min": 35, "alert25": False},
+            {"label": "B1", "min_diff": 1750, "max_diff": 1999, "fallback_max": 2050, "target_min": 25, "alert_min": 0, "alert25": False},
+            {"label": "B2", "min_diff": 1750, "max_diff": 1999, "fallback_max": 2050, "target_min": 30, "alert_min": 0, "alert25": False},
+            {"label": "Y1", "min_diff": 2000, "max_diff": 2150, "fallback_max": 2250, "target_min": 35, "alert_min": 0, "alert25": False},
         ],
     },
 }
@@ -1518,6 +1687,7 @@ def _pick_slot_problem(
     return {
         "slot": slot_spec["label"],
         "target_min": slot_spec.get("target_min"),
+        "alert_min": int(slot_spec.get("alert_min") or (25 if slot_spec.get("alert25") else 0)),
         "alert25": bool(slot_spec.get("alert25", False)),
         "min_diff": lo,
         "max_diff": hi,
@@ -1660,16 +1830,26 @@ def update_review_queue(
     catalog: dict[str, dict[str, Any]],
     submissions: list[dict[str, Any]],
     stats: dict[str, Any],
+    contests: list[dict[str, Any]] | None = None,
     lookback_days: int = 14,
 ) -> tuple[list[dict[str, Any]], int]:
-    """Detect struggled AC / Attempted / High-Diff AC from recent submissions into data/review_queue.json."""
+    """Detect struggled AC / Attempted / High-Diff AC / Live ABC missed D-F into data/review_queue.json."""
     existing = load_review_queue(data_dir)
     ac_problems: dict[str, int] = stats["ac_problems"]
 
-    # Track already-registered or reviewed submission IDs to avoid duplicates
+    # Track already-registered or reviewed submission IDs and reviewed problem epochs (fixes H-1 respawn bug)
     seen_anchor_ids: set[int] = set()
+    seen_item_ids: set[str] = set()
     reviewed_sub_ids: set[int] = set()
+    reviewed_problem_until: dict[str, int] = {}
+    pending_pids: set[str] = set()
+
     for item in existing:
+        if item.get("id"):
+            seen_item_ids.add(str(item["id"]))
+        pid_ex = str(item.get("problem_id") or "")
+        if item.get("status") == "pending" and pid_ex:
+            pending_pids.add(pid_ex)
         for key in ("anchor_submission_id", "ac_submission_id", "latest_non_ac_submission_id"):
             val = item.get(key)
             if isinstance(val, int):
@@ -1677,6 +1857,17 @@ def update_review_queue(
                     seen_anchor_ids.add(val)
                 if item.get("status") == "reviewed":
                     reviewed_sub_ids.add(val)
+        if item.get("status") == "reviewed" and pid_ex:
+            ep_ex = int(item.get("submitted_epoch") or 0) + 60
+            rev_at_str = str(item.get("reviewed_at") or "").replace(" JST", "").strip()
+            for fmt in ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M"):
+                try:
+                    dt_rev = datetime.strptime(rev_at_str, fmt).replace(tzinfo=JST)
+                    ep_ex = max(ep_ex, int(dt_rev.timestamp()))
+                    break
+                except ValueError:
+                    pass
+            reviewed_problem_until[pid_ex] = max(reviewed_problem_until.get(pid_ex, 0), ep_ex)
 
     now_jst = datetime.now(JST)
     cutoff_epoch = int((now_jst - timedelta(days=lookback_days)).timestamp())
@@ -1692,7 +1883,6 @@ def update_review_queue(
 
     for pid, recent_subs in by_problem.items():
         recent_subs.sort(key=lambda x: (int(x["epoch_second"]), int(x["id"])))
-        # Split into solving sessions
         sessions: list[list[dict[str, Any]]] = []
         for s in recent_subs:
             if not sessions or (int(s["epoch_second"]) - int(sessions[-1][-1]["epoch_second"])) > session_gap_sec:
@@ -1710,19 +1900,23 @@ def update_review_queue(
         candidate: dict[str, Any] | None = None
 
         if not is_currently_ac:
-            # 2) Attempted (still unsolved overall)
             sess = sessions[-1]
             non_ac_subs = [s for s in sess if s.get("result") not in {"AC", "CE"}]
             latest_non_ac = non_ac_subs[-1] if non_ac_subs else sess[-1]
             wa_count = len(non_ac_subs)
             elapsed_sec = max(0, int(sess[-1]["epoch_second"]) - int(sess[0]["epoch_second"]))
             anchor_id = int(latest_non_ac["id"])
-            if anchor_id not in seen_anchor_ids and anchor_id not in reviewed_sub_ids:
+            sub_ep = int(latest_non_ac["epoch_second"])
+            if (
+                anchor_id not in seen_anchor_ids
+                and anchor_id not in reviewed_sub_ids
+                and sub_ep > reviewed_problem_until.get(pid, 0)
+            ):
                 candidate = {
                     "id": f"rq-{pid}-{anchor_id}",
                     "detected_at": now_jst.strftime("%Y-%m-%d %H:%M JST"),
-                    "submitted_at": datetime.fromtimestamp(int(latest_non_ac["epoch_second"]), JST).strftime("%Y-%m-%d %H:%M JST"),
-                    "submitted_epoch": int(latest_non_ac["epoch_second"]),
+                    "submitted_at": datetime.fromtimestamp(sub_ep, JST).strftime("%Y-%m-%d %H:%M JST"),
+                    "submitted_epoch": sub_ep,
                     "problem_id": pid,
                     "title": title,
                     "difficulty": diff,
@@ -1743,7 +1937,6 @@ def update_review_queue(
                     "feedback": None,
                 }
         else:
-            # Problem is AC'd: inspect the session with first-ever AC (if in window), else latest AC session
             first_ac_epoch = ac_problems[pid]
             target_sess: list[dict[str, Any]] | None = None
             target_ac_sub: dict[str, Any] | None = None
@@ -1773,7 +1966,12 @@ def update_review_queue(
                 is_new_unique = first_ac_epoch >= cutoff_epoch and ac_ep == first_ac_epoch
                 is_high_diff = is_new_unique and diff is not None and diff >= 1600
 
-                if (is_struggle or is_high_diff) and ac_id not in seen_anchor_ids and ac_id not in reviewed_sub_ids:
+                if (
+                    (is_struggle or is_high_diff)
+                    and ac_id not in seen_anchor_ids
+                    and ac_id not in reviewed_sub_ids
+                    and ac_ep > reviewed_problem_until.get(pid, 0)
+                ):
                     reasons: list[str] = []
                     if is_struggle:
                         parts = []
@@ -1819,15 +2017,88 @@ def update_review_queue(
         if candidate is not None:
             new_entries.append(candidate)
 
-    # Remove stale pending "未AC" items if the problem is now AC'd (or upgraded)
+    # H-4: Live ABC contest missed D/E/F detection (including 0-submission withdrawals!)
+    if contests:
+        contest_lookback_epoch = int((now_jst - timedelta(days=30)).timestamp())
+        new_pids = {ne["problem_id"] for ne in new_entries}
+        for c in contests:
+            cid = str(c.get("id") or "").lower()
+            series, cnum = parse_contest_series(cid)
+            if series != "abc" or cnum <= 0:
+                continue
+            start_ep = int(c.get("start_epoch_second") or 0)
+            dur_sec = int(c.get("duration_second") or 6000)
+            end_ep = start_ep + dur_sec
+            if start_ep < contest_lookback_epoch or start_ep > int(now_jst.timestamp()):
+                continue
+
+            live_subs = [
+                s
+                for s in submissions
+                if str(s.get("contest_id") or "").lower() == cid
+                and start_ep <= int(s["epoch_second"]) <= end_ep
+            ]
+            if not live_subs:
+                continue
+
+            live_ac_pids = {str(s["problem_id"]) for s in live_subs if s.get("result") == "AC"}
+            for letter in ("d", "e", "f"):
+                pid = f"{cid}_{letter}"
+                if pid in live_ac_pids or pid in ac_problems:
+                    continue
+                if pid in new_pids or pid in pending_pids:
+                    continue
+                if end_ep <= reviewed_problem_until.get(pid, 0):
+                    continue
+                rq_id = f"rq-live-{pid}"
+                if rq_id in seen_item_ids:
+                    continue
+                p = catalog.get(pid)
+                if not p:
+                    continue
+                prob_live_subs = [s for s in live_subs if str(s.get("problem_id")) == pid and s.get("result") not in {"AC", "CE"}]
+                latest_non_ac = prob_live_subs[-1] if prob_live_subs else None
+                new_entries.append(
+                    {
+                        "id": rq_id,
+                        "detected_at": now_jst.strftime("%Y-%m-%d %H:%M JST"),
+                        "submitted_at": datetime.fromtimestamp(end_ep, JST).strftime("%Y-%m-%d %H:%M JST"),
+                        "submitted_epoch": end_ep,
+                        "problem_id": pid,
+                        "title": p["title"],
+                        "difficulty": p["difficulty"],
+                        "color": p["color"],
+                        "problem_url": p["url"],
+                        "category": "本番取りこぼし",
+                        "reasons": [
+                            f"本番ABC({cid.upper()})時間内未AC"
+                            + (f" / 非AC {len(prob_live_subs)}回" if prob_live_subs else " / 未提出撤退")
+                        ],
+                        "wa_count": len(prob_live_subs),
+                        "elapsed_sec": 0,
+                        "anchor_submission_id": int(latest_non_ac["id"]) if latest_non_ac else None,
+                        "latest_non_ac_submission_id": int(latest_non_ac["id"]) if latest_non_ac else None,
+                        "latest_non_ac_url": (
+                            submission_url(cid, int(latest_non_ac["id"])) if latest_non_ac else None
+                        ),
+                        "ac_submission_id": None,
+                        "ac_url": None,
+                        "status": "pending",
+                        "reviewed_at": None,
+                        "user_comments": [],
+                        "feedback": None,
+                    }
+                )
+                new_pids.add(pid)
+
+    # Remove stale pending "未AC" / "本番取りこぼし" items if the problem is now AC'd (or upgraded)
     cleaned_existing = []
     for item in existing:
         pid = item.get("problem_id")
-        if item.get("status") == "pending" and item.get("category") == "未AC":
+        if item.get("status") == "pending" and item.get("category") in {"未AC", "本番取りこぼし"}:
             if pid in ac_problems or pid in upgraded_pids:
                 continue
-            # Also drop older pending Attempted entry if a newer Attempted submission replaced it
-            if any(ne["problem_id"] == pid and ne["category"] == "未AC" for ne in new_entries):
+            if any(ne["problem_id"] == pid and ne["category"] in {"未AC", "本番取りこぼし"} for ne in new_entries):
                 continue
         cleaned_existing.append(item)
 
@@ -1974,6 +2245,7 @@ def build_dashboard_bundle(
     vcon_history = load_vcon_history(data_dir)
     vcon_analytics = compute_vcon_analytics(vcon_history)
     review_queue = load_review_queue(data_dir)
+    problem_tags = load_problem_tags(data_dir)
 
     bundle = {
         "generated_at_jst": datetime.now(JST).strftime("%Y-%m-%d %H:%M:%S JST"),
@@ -1981,6 +2253,7 @@ def build_dashboard_bundle(
         "state": state,
         "unsolved_problems": unsolved_problems,
         "problem_index": problem_index,
+        "problem_tags": problem_tags,
         "vcon_presets": list(VCON_PRESETS.values()),
         "vcon_history": vcon_history,
         "vcon_analytics": vcon_analytics,
@@ -1988,8 +2261,34 @@ def build_dashboard_bundle(
     }
     save_json(cache_dir / "dashboard_data.json", bundle)
     build_standalone_dashboard_html(bundle, output_path=STANDALONE_DASHBOARD_PATH)
-    build_standalone_dashboard_html(bundle, output_path=DOCS_INDEX_PATH)
+    build_github_pages_files(bundle)
     return bundle
+
+
+def build_github_pages_files(
+    bundle: dict[str, Any],
+    template_path: Path = WEB_INDEX_PATH,
+    docs_index_path: Path = DOCS_INDEX_PATH,
+    docs_data_path: Path = DOCS_DATA_PATH,
+) -> Path | None:
+    """Publish clean docs/index.html + separate docs/data.json to avoid 1.4MB HTML bloat in git."""
+    if not template_path.exists():
+        return None
+    docs_index_path.parent.mkdir(parents=True, exist_ok=True)
+    html_src = template_path.read_text(encoding="utf-8")
+    tmp_html = docs_index_path.with_suffix(".html.tmp")
+    tmp_html.write_text(html_src, encoding="utf-8")
+    tmp_html.replace(docs_index_path)
+
+    compact_json = json.dumps(bundle, ensure_ascii=False, separators=(",", ":"))
+    tmp_data = docs_data_path.with_suffix(".json.tmp")
+    tmp_data.write_text(compact_json, encoding="utf-8")
+    tmp_data.replace(docs_data_path)
+
+    nojekyll = docs_index_path.parent / ".nojekyll"
+    if not nojekyll.exists():
+        nojekyll.write_text("", encoding="utf-8")
+    return docs_index_path
 
 
 def build_standalone_dashboard_html(
@@ -2065,10 +2364,12 @@ def git_publish_dashboard(
 
     candidates = [
         "docs/index.html",
+        "docs/data.json",
         "docs/.nojekyll",
         "data/dashboard_state.json",
         "data/vcon_history.json",
         "data/review_queue.json",
+        "data/problem_tags.json",
         "data/curriculum.md",
         "data/weakness_log.md",
         "data/latest_sync.md",
@@ -2081,6 +2382,32 @@ def git_publish_dashboard(
             "pushed": False,
             "message": "公開対象ファイル（docs/index.html 等）が見つかりません。",
         }
+
+    # H-3: Safely sync with remote if GitHub Actions pushed while local was idle
+    remote_check = run_git(["remote"])
+    has_remote = remote_check.returncode == 0 and bool(remote_check.stdout.strip())
+    if has_remote:
+        run_git(["fetch", "origin"])
+        ahead_res = run_git(["rev-list", "--count", "HEAD..@{u}"])
+        if ahead_res.returncode == 0 and int(ahead_res.stdout.strip() or "0") > 0:
+            # Prefer our freshly generated local docs/ & data/ on rebase conflict
+            run_git(["stash", "push", "--", *existing])
+            rb = run_git(["pull", "--rebase"])
+            if rb.returncode != 0:
+                run_git(["rebase", "--abort"])
+                run_git(["stash", "pop"])
+                return {
+                    "ok": False,
+                    "committed": False,
+                    "pushed": False,
+                    "message": "リモート変更との rebase で競合が発生しました。手動で `git pull --rebase` を解消してください。",
+                }
+            pop = run_git(["stash", "pop"])
+            if pop.returncode != 0:
+                # Resolve by taking our freshly generated local copies for auto-generated docs/
+                for gen in ("docs/index.html", "docs/data.json", "data/latest_sync.md"):
+                    run_git(["checkout", "--theirs", "--", gen])
+                run_git(["stash", "drop"])
 
     add_res = run_git(["add", "--", *existing])
     if add_res.returncode != 0:
@@ -2182,12 +2509,17 @@ def run_sync_pipeline(
     problems, models = fetch_or_load_metadata(
         cache_dir, force_refresh=force_meta, offline=offline
     )
+    contests = fetch_or_load_contests(
+        cache_dir, force_refresh=force_meta, offline=offline
+    )
     submissions, added = sync_submissions(
         user, cache_dir, full=full, offline=offline
     )
     catalog = build_problem_catalog(problems, models)
     stats = analyze_submissions(submissions)
-    review_queue, added_reviews = update_review_queue(data_dir, catalog, submissions, stats)
+    review_queue, added_reviews = update_review_queue(
+        data_dir, catalog, submissions, stats, contests=contests
+    )
     pending_reviews = [r for r in review_queue if r.get("status") == "pending"]
     summary = build_sync_summary(user, catalog, submissions, added)
     summary["review_queue_pending"] = len(pending_reviews)
@@ -2378,15 +2710,19 @@ def find_similar_problems(
     limit: int = 10,
     all_contests: bool = False,
     attempted_first: bool = False,
+    problem_tags: dict[str, list[str]] | None = None,
+    tag_filter: str | None = None,
 ) -> dict[str, Any]:
     ac_set = set(stats["ac_problems"].keys())
     attempted_set = stats["attempted_only"]
+    tags_map = problem_tags if problem_tags is not None else load_problem_tags(DEFAULT_DATA_DIR)
 
     target: dict[str, Any] | None = None
     estimated = False
     ref_diff = target_diff
     target_idx_rank: int | None = None
     pid: str | None = None
+    target_tags: set[str] = set()
 
     if problem_id:
         pid = problem_id.strip()
@@ -2397,6 +2733,7 @@ def find_similar_problems(
             else:
                 raise KeyError(f"Problem ID `{problem_id}` not found in local cache.")
         target = catalog[pid]
+        target_tags = set(tags_map.get(pid.lower(), []))
         ref_diff = target["difficulty"]
         if ref_diff is None:
             ref_diff = estimate_missing_difficulty(target, catalog)
@@ -2417,6 +2754,11 @@ def find_similar_problems(
         if diff is None or diff < lo or diff > hi:
             continue
 
+        cand_tags = tags_map.get(cid_pid.lower(), [])
+        if tag_filter and tag_filter != "ALL" and tag_filter not in cand_tags:
+            continue
+        shared_tags = sorted(target_tags & set(cand_tags)) if target_tags else []
+
         if target is not None:
             same_series = p["series"] == target["series"]
             same_band = p["band"] == target["band"]
@@ -2427,7 +2769,7 @@ def find_similar_problems(
                 and p_idx_rank is not None
                 and abs(p_idx_rank - target_idx_rank) <= 1
             )
-            if not all_contests and not (same_band or adjacent_index):
+            if not all_contests and not (same_band or adjacent_index or shared_tags):
                 continue
             if same_series and p["problem_index"] == target["problem_index"]:
                 tier = 0
@@ -2451,6 +2793,8 @@ def find_similar_problems(
         item["delta"] = diff - ref_diff
         item["abs_delta"] = abs(diff - ref_diff)
         item["tier"] = tier
+        item["tags"] = cand_tags
+        item["shared_tags"] = shared_tags
         item["is_attempted"] = is_attempted
         item["status"] = "Attempted" if is_attempted else "Unsolved"
         candidates.append(item)
@@ -2463,17 +2807,23 @@ def find_similar_problems(
             diff = p["difficulty"]
             if diff is None or diff < lo or diff > hi:
                 continue
+            cand_tags = tags_map.get(cid_pid.lower(), [])
+            if tag_filter and tag_filter != "ALL" and tag_filter not in cand_tags:
+                continue
             is_attempted = cid_pid in attempted_set
             item = dict(p)
             item["delta"] = diff - ref_diff
             item["abs_delta"] = abs(diff - ref_diff)
             item["tier"] = 3
+            item["tags"] = cand_tags
+            item["shared_tags"] = sorted(target_tags & set(cand_tags)) if target_tags else []
             item["is_attempted"] = is_attempted
             item["status"] = "Attempted" if is_attempted else "Unsolved"
             candidates.append(item)
 
     candidates.sort(
         key=lambda x: (
+            -len(x["shared_tags"]),
             0 if (attempted_first and x["is_attempted"]) else 1,
             x["tier"],
             x["abs_delta"],
@@ -2484,10 +2834,12 @@ def find_similar_problems(
     selected = candidates[:limit]
     return {
         "target": target,
+        "target_tags": sorted(target_tags),
         "reference_difficulty": ref_diff,
         "difficulty_estimated": estimated,
         "range": diff_range,
         "band_filter": band_filter,
+        "tag_filter": tag_filter,
         "candidates": selected,
     }
 
