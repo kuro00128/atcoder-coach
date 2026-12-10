@@ -127,6 +127,131 @@
           }
         }
       ]
+    },
+    "2026-12-10": {
+      "date": "2026-12-10",
+      "weekday": 3,
+      "weekday_ja": "木",
+      "theme_title": "緑〜水 穴埋め・下限底上げデー",
+      "theme_desc": "3回に1回の事故を根絶するため、未ACで残っている緑〜水Diff（Attempted優先）を潰す",
+      "mode": "standard",
+      "mode_label": "標準 (2h)",
+      "focus": "dp",
+      "focus_label": "DP特化",
+      "total_target_min": 90,
+      "generated_at_jst": "2026-12-10 16:25 JST",
+      "items": [
+        {
+          "slot_id": "dm-0",
+          "kind": "reac",
+          "role": "有益な既AC復習（SR対象）",
+          "problem_id": "abc314_e",
+          "title": "E. Roulettes",
+          "difficulty": 1722,
+          "color": "青",
+          "band": "ABC-E/F",
+          "url": "https://atcoder.jp/contests/abc314/tasks/abc314_e",
+          "reason": "【DP特化】(DP/期待値DP) 最終ACから233日経過",
+          "tags": [
+            "DP",
+            "期待値DP",
+            "期待値"
+          ],
+          "target_min": 25,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "reac",
+            "focus": "dp"
+          }
+        },
+        {
+          "slot_id": "dm-1",
+          "kind": "reac",
+          "role": "有益な既AC復習（SR対象）",
+          "problem_id": "abc486_f",
+          "title": "F. Increasing Diversity",
+          "difficulty": 2149,
+          "color": "黄",
+          "band": "ABC-E/F",
+          "url": "https://atcoder.jp/contests/abc486/tasks/abc486_f",
+          "reason": "【DP特化】(DP) レビュー対象(高難度AC)",
+          "tags": [
+            "DP",
+            "データ構造",
+            "数列"
+          ],
+          "target_min": 25,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "reac",
+            "focus": "dp"
+          }
+        },
+        {
+          "slot_id": "dm-2",
+          "kind": "unsolved",
+          "role": "緑Diff 穴埋め（ノーペナ目標）",
+          "problem_id": "abc474_e",
+          "title": "E. One Time Coupon",
+          "difficulty": 1153,
+          "color": "緑",
+          "band": "ABC-E/F",
+          "url": "https://atcoder.jp/contests/abc474/tasks/abc474_e",
+          "reason": "【DP特化】(DP) Attempted未回収を優先消化",
+          "tags": [
+            "DP",
+            "貪欲",
+            "二分探索"
+          ],
+          "target_min": 15,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "unsolved",
+            "focus": "dp",
+            "role": "緑Diff 穴埋め（ノーペナ目標）",
+            "min_diff": 800,
+            "max_diff": 1199,
+            "series": "abc_arc",
+            "target_min": 15
+          }
+        },
+        {
+          "slot_id": "dm-3",
+          "kind": "unsolved",
+          "role": "水Diff 穴埋め（Attempted優先）",
+          "problem_id": "abc360_e",
+          "title": "E. Random Swaps of Balls",
+          "difficulty": 1249,
+          "color": "水",
+          "band": "ABC-E/F",
+          "url": "https://atcoder.jp/contests/abc360/tasks/abc360_e",
+          "reason": "【DP特化】(DP/期待値DP) 水Diff 穴埋め（Attempted優先）（Diff 1249 水）",
+          "tags": [
+            "DP",
+            "期待値DP",
+            "期待値"
+          ],
+          "target_min": 25,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "unsolved",
+            "focus": "dp",
+            "role": "水Diff 穴埋め（Attempted優先）",
+            "min_diff": 1200,
+            "max_diff": 1599,
+            "series": "abc_arc",
+            "target_min": 25
+          }
+        }
+      ]
     }
   },
   "sr_schedule": {},
