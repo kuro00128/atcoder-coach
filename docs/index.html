@@ -6200,7 +6200,7 @@ async function runAiEstimateDiff(pid, btnEl) {
         }
       }
     }
-    renderUnsolvedTable();
+    renderUnsolved();
     renderDailyMission();
     showToast(`🤖 ${pid} 現代ABC査定: ${newMd}（知識${est.knowledge}/発想${est.insight}/実装${est.impl}）${est.reason ? " " + est.reason : ""}`);
   } catch (err) {
