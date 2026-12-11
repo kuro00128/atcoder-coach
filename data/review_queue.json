@@ -1,9 +1,176 @@
 [
   {
-    "id": "rq-abc128_d-81373749",
-    "detected_at": "2026-12-10 16:25 JST",
-    "submitted_at": "2026-12-09 17:09 JST",
-    "submitted_epoch": 1796803762,
+    "id": "rq-manual-abc147_d-1796823804",
+    "detected_at": "2026-12-09 22:43 JST",
+    "submitted_at": "2026-12-09 22:43 JST",
+    "submitted_epoch": 1796823804,
+    "problem_id": "abc147_d",
+    "title": "D. Xor Sum 4",
+    "difficulty": 1205,
+    "color": "水",
+    "problem_url": "https://atcoder.jp/contests/abc147/tasks/abc147_d",
+    "category": "AC済",
+    "reasons": [
+      "サイト内コードレビュー"
+    ],
+    "wa_count": 0,
+    "elapsed_sec": 0,
+    "anchor_submission_id": null,
+    "latest_non_ac_submission_id": null,
+    "latest_non_ac_url": null,
+    "ac_submission_id": null,
+    "ac_url": null,
+    "status": "reviewed",
+    "reviewed_at": "2026-12-09 22:43 JST",
+    "user_comments": [
+      "L229: bit毎の寄与を考える"
+    ],
+    "feedback": {
+      "cause_tags": [
+        "実装バグ"
+      ],
+      "comment_reply": "提出コード内から 1 件のユーザーコメントを検出しました。 コメント箇所の振り返りとあわせて、自動検出された実装・コーナーケース注意点も点検してください。",
+      "why_wa_tle": "・`mint` が `modint1000000007` になっています。問題指定の法（998244353 / 10^9+7 / 任意mod）と一致しているか確認してください。\n・浮動小数点 `pow()` を検出しました。整数累乗では精度誤差の原因になります。",
+      "library_suggestion": "浮動小数点 `pow()` の代わりに既存テンプレートの `ipow(x, n)`（または `powmod(x, n, m)`）を使うと誤差ゼロで安全です。",
+      "one_line_lesson": "`mint` が `modint1000000007` になっています。問題指定の法（998244353 / 10^9+7 / 任意mod）と一致しているか確認してください。",
+      "similar_problems": [
+        {
+          "id": "abc417_d",
+          "title": "D. Takahashi's Expectation",
+          "difficulty": 1230,
+          "color": "水",
+          "band": "ABC-C/D",
+          "status": "Attempted",
+          "url": "https://atcoder.jp/contests/abc417/tasks/abc417_d",
+          "tags": [
+            "DP",
+            "期待値",
+            "二分探索"
+          ],
+          "shared_tags": []
+        },
+        {
+          "id": "abc128_d",
+          "title": "D. equeue",
+          "difficulty": 1354,
+          "color": "水",
+          "band": "ABC-C/D",
+          "status": "Attempted",
+          "url": "https://atcoder.jp/contests/abc128/tasks/abc128_d",
+          "tags": [],
+          "shared_tags": []
+        },
+        {
+          "id": "arc092_a",
+          "title": "C. 2D Plane 2N Points",
+          "difficulty": 1268,
+          "color": "水",
+          "band": "ABC-C/D",
+          "status": "Attempted",
+          "url": "https://atcoder.jp/contests/abc091/tasks/arc092_a",
+          "tags": [],
+          "shared_tags": []
+        }
+      ]
+    }
+  },
+  {
+    "id": "rq-manual-abc417_d-1796823776",
+    "detected_at": "2026-12-09 22:42 JST",
+    "submitted_at": "2026-12-09 22:42 JST",
+    "submitted_epoch": 1796823776,
+    "problem_id": "abc417_d",
+    "title": "D. Takahashi's Expectation",
+    "difficulty": 1230,
+    "color": "水",
+    "problem_url": "https://atcoder.jp/contests/abc417/tasks/abc417_d",
+    "category": "未AC",
+    "reasons": [
+      "サイト内コードレビュー"
+    ],
+    "wa_count": 0,
+    "elapsed_sec": 0,
+    "anchor_submission_id": null,
+    "latest_non_ac_submission_id": null,
+    "latest_non_ac_url": null,
+    "ac_submission_id": null,
+    "ac_url": null,
+    "status": "reviewed",
+    "reviewed_at": "2026-12-11 12:39 JST",
+    "user_comments": [
+      "L229: dp[i][j]:i番目のギフトを受け取る時点で、テンションがjであるときの、最終的なテンション\nmaxXiを含めて全て行うとMLEするが、あるところまでは下がり続けるので、下がり続ける所はカットすれば良い\nその後に前計算したdpで考えれば良い。\nXが減り続けるラインは、XがMAXを下回るときまで続くので、upper_boundでその値を出す。\ni番目まで下がり続けるとする。\ni+1番目はMAX未満なので、それはdp[i+1][val]で出せば良い\nupper_boundではかれるiのはX - MAX < sumb[i]よりそこまで引いてあげて、上で出せば良い。"
+    ],
+    "feedback": {
+      "cause_tags": [
+        "考察漏れ"
+      ],
+      "comment_reply": "提出コード内から 1 件のユーザーコメントを検出しました。 静的チェック上はテンプレート特有の重大な罠は見つかりませんでした。考察の分岐点（なぜ最初の方針で詰まったか）を1行教訓に言語化しておくと本番で再現できます。",
+      "why_wa_tle": "静的チェック上、明らかなテンプレート罠・オーバーフロー・出力遅延パターンは検出されませんでした。WA/TLEが出た場合は境界値（N=1・同値・0/負数）と計算量の定数倍・アルゴリズム正当性を確認してください。",
+      "library_suggestion": "テンプレートの `bsearch` / `rle` / `comb_init` / ACL（`dsu`, `fenwick_tree`, `segtree`）でさらに簡潔に書ける部分がないか確認してみてください。",
+      "one_line_lesson": "提出前に N=1・同値・境界値・オーバーフローの4点チェックを15秒で実施してから投げる。",
+      "similar_problems": [
+        {
+          "id": "abc474_e",
+          "title": "E. One Time Coupon",
+          "difficulty": 1153,
+          "color": "緑",
+          "band": "ABC-E/F",
+          "status": "Attempted",
+          "url": "https://atcoder.jp/contests/abc474/tasks/abc474_e",
+          "tags": [
+            "DP",
+            "貪欲",
+            "二分探索"
+          ],
+          "shared_tags": [
+            "DP",
+            "二分探索"
+          ]
+        },
+        {
+          "id": "abc360_e",
+          "title": "E. Random Swaps of Balls",
+          "difficulty": 1249,
+          "color": "水",
+          "band": "ABC-E/F",
+          "status": "Unsolved",
+          "url": "https://atcoder.jp/contests/abc360/tasks/abc360_e",
+          "tags": [
+            "DP",
+            "期待値DP",
+            "期待値"
+          ],
+          "shared_tags": [
+            "DP",
+            "期待値"
+          ]
+        },
+        {
+          "id": "abc478_e",
+          "title": "E. lt and le",
+          "difficulty": 1376,
+          "color": "水",
+          "band": "ABC-E/F",
+          "status": "Attempted",
+          "url": "https://atcoder.jp/contests/abc478/tasks/abc478_e",
+          "tags": [
+            "グラフ",
+            "トポロジカルソート",
+            "二分探索",
+            "典型"
+          ],
+          "shared_tags": [
+            "二分探索"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "id": "rq-manual-abc128_d-1796808624",
+    "detected_at": "2026-12-09 18:30 JST",
+    "submitted_at": "2026-12-09 18:30 JST",
+    "submitted_epoch": 1796808624,
     "problem_id": "abc128_d",
     "title": "D. equeue",
     "difficulty": 1354,
@@ -11,33 +178,7 @@
     "problem_url": "https://atcoder.jp/contests/abc128/tasks/abc128_d",
     "category": "未AC",
     "reasons": [
-      "未AC (Attempted / 非AC 1回)"
-    ],
-    "wa_count": 1,
-    "elapsed_sec": 0,
-    "anchor_submission_id": 81373749,
-    "latest_non_ac_submission_id": 81373749,
-    "latest_non_ac_url": "https://atcoder.jp/contests/abc128/submissions/81373749",
-    "ac_submission_id": null,
-    "ac_url": null,
-    "status": "pending",
-    "reviewed_at": null,
-    "user_comments": [],
-    "feedback": null
-  },
-  {
-    "id": "rq-live-abc487_d",
-    "detected_at": "2026-12-09 16:35 JST",
-    "submitted_at": "2026-12-05 22:40 JST",
-    "submitted_epoch": 1796478000,
-    "problem_id": "abc487_d",
-    "title": "D. Two stamps",
-    "difficulty": 1200,
-    "color": "水",
-    "problem_url": "https://atcoder.jp/contests/abc487/tasks/abc487_d",
-    "category": "本番取りこぼし",
-    "reasons": [
-      "本番ABC(ABC487)時間内未AC / 未提出撤退"
+      "サイト内コードレビュー"
     ],
     "wa_count": 0,
     "elapsed_sec": 0,
@@ -46,111 +187,63 @@
     "latest_non_ac_url": null,
     "ac_submission_id": null,
     "ac_url": null,
-    "status": "pending",
-    "reviewed_at": null,
-    "user_comments": [],
-    "feedback": null
-  },
-  {
-    "id": "rq-abc486_f-81195872",
-    "detected_at": "2026-12-09 14:50 JST",
-    "submitted_at": "2026-11-30 12:26 JST",
-    "submitted_epoch": 1796009160,
-    "problem_id": "abc486_f",
-    "title": "F. Increasing Diversity",
-    "difficulty": 2149,
-    "color": "黄",
-    "problem_url": "https://atcoder.jp/contests/abc486/tasks/abc486_f",
-    "category": "高難度AC",
-    "reasons": [
-      "高難度AC (Diff 2149 黄)"
+    "status": "reviewed",
+    "reviewed_at": "2026-12-09 18:30 JST",
+    "user_comments": [
+      "L229: 取る動作をA、詰める動作をBとすると\nAをやった後にBをやる最適解が存在する。\n[l, r]残った区間0indexed"
     ],
-    "wa_count": 0,
-    "elapsed_sec": 0,
-    "anchor_submission_id": 81195872,
-    "latest_non_ac_submission_id": null,
-    "latest_non_ac_url": null,
-    "ac_submission_id": 81195872,
-    "ac_url": "https://atcoder.jp/contests/abc486/submissions/81195872",
-    "status": "pending",
-    "reviewed_at": null,
-    "feedback": null
-  },
-  {
-    "id": "rq-abc337_g-81195373",
-    "detected_at": "2026-12-09 14:50 JST",
-    "submitted_at": "2026-11-30 11:28 JST",
-    "submitted_epoch": 1796005680,
-    "problem_id": "abc337_g",
-    "title": "G. Tree Inversion",
-    "difficulty": 2080,
-    "color": "黄",
-    "problem_url": "https://atcoder.jp/contests/abc337/tasks/abc337_g",
-    "category": "高難度AC",
-    "reasons": [
-      "高難度AC (Diff 2080 黄)"
-    ],
-    "wa_count": 0,
-    "elapsed_sec": 0,
-    "anchor_submission_id": 81195373,
-    "latest_non_ac_submission_id": null,
-    "latest_non_ac_url": null,
-    "ac_submission_id": 81195373,
-    "ac_url": "https://atcoder.jp/contests/abc337/submissions/81195373",
-    "status": "pending",
-    "reviewed_at": null,
-    "feedback": null
-  },
-  {
-    "id": "rq-arc152_b-81100573",
-    "detected_at": "2026-12-09 14:50 JST",
-    "submitted_at": "2026-11-27 13:27 JST",
-    "submitted_epoch": 1795753632,
-    "problem_id": "arc152_b",
-    "title": "B. Pass on Path",
-    "difficulty": 1628,
-    "color": "青",
-    "problem_url": "https://atcoder.jp/contests/arc152/tasks/arc152_b",
-    "category": "高難度AC",
-    "reasons": [
-      "高難度AC (Diff 1628 青)"
-    ],
-    "wa_count": 0,
-    "elapsed_sec": 0,
-    "anchor_submission_id": 81100573,
-    "latest_non_ac_submission_id": null,
-    "latest_non_ac_url": null,
-    "ac_submission_id": 81100573,
-    "ac_url": "https://atcoder.jp/contests/arc152/submissions/81100573",
-    "status": "pending",
-    "reviewed_at": null,
-    "feedback": null
-  },
-  {
-    "id": "rq-live-abc485_f",
-    "detected_at": "2026-12-09 16:35 JST",
-    "submitted_at": "2026-11-21 22:40 JST",
-    "submitted_epoch": 1795268400,
-    "problem_id": "abc485_f",
-    "title": "F. Big Bridge",
-    "difficulty": 2004,
-    "color": "黄",
-    "problem_url": "https://atcoder.jp/contests/abc485/tasks/abc485_f",
-    "category": "本番取りこぼし",
-    "reasons": [
-      "本番ABC(ABC485)時間内未AC / 未提出撤退"
-    ],
-    "wa_count": 0,
-    "elapsed_sec": 0,
-    "anchor_submission_id": null,
-    "latest_non_ac_submission_id": null,
-    "latest_non_ac_url": null,
-    "ac_submission_id": null,
-    "ac_url": null,
-    "status": "pending",
-    "reviewed_at": null,
-    "user_comments": [],
-    "feedback": null
+    "feedback": {
+      "cause_tags": [
+        "考察漏れ"
+      ],
+      "comment_reply": "提出コード内から 1 件のユーザーコメントを検出しました。 静的チェック上はテンプレート特有の重大な罠は見つかりませんでした。考察の分岐点（なぜ最初の方針で詰まったか）を1行教訓に言語化しておくと本番で再現できます。",
+      "why_wa_tle": "静的チェック上、明らかなテンプレート罠・オーバーフロー・出力遅延パターンは検出されませんでした。WA/TLEが出た場合は境界値（N=1・同値・0/負数）と計算量の定数倍・アルゴリズム正当性を確認してください。",
+      "library_suggestion": "テンプレートの `bsearch` / `rle` / `comb_init` / ACL（`dsu`, `fenwick_tree`, `segtree`）でさらに簡潔に書ける部分がないか確認してみてください。",
+      "one_line_lesson": "提出前に N=1・同値・境界値・オーバーフローの4点チェックを15秒で実施してから投げる。",
+      "similar_problems": [
+        {
+          "id": "abc417_d",
+          "title": "D. Takahashi's Expectation",
+          "difficulty": 1230,
+          "color": "水",
+          "band": "ABC-C/D",
+          "status": "Attempted",
+          "url": "https://atcoder.jp/contests/abc417/tasks/abc417_d",
+          "tags": [
+            "DP",
+            "期待値",
+            "二分探索"
+          ],
+          "shared_tags": []
+        },
+        {
+          "id": "arc092_a",
+          "title": "C. 2D Plane 2N Points",
+          "difficulty": 1268,
+          "color": "水",
+          "band": "ABC-C/D",
+          "status": "Attempted",
+          "url": "https://atcoder.jp/contests/abc091/tasks/arc092_a",
+          "tags": [],
+          "shared_tags": []
+        },
+        {
+          "id": "abc478_e",
+          "title": "E. lt and le",
+          "difficulty": 1376,
+          "color": "水",
+          "band": "ABC-E/F",
+          "status": "Attempted",
+          "url": "https://atcoder.jp/contests/abc478/tasks/abc478_e",
+          "tags": [
+            "グラフ",
+            "トポロジカルソート",
+            "二分探索"
+          ],
+          "shared_tags": []
+        }
+      ]
+    }
   },
   {
     "id": "rq-reviewed-abc127_f",
@@ -345,14 +438,14 @@
     "ac_submission_id": null,
     "ac_url": null,
     "status": "reviewed",
-    "reviewed_at": "2026-12-09 15:53 JST",
+    "reviewed_at": "2026-12-09 18:21 JST",
     "feedback": {
       "cause_tags": [
         "実装バグ",
         "コーナーケース",
         "考察漏れ"
       ],
-      "comment_reply": "（提出コード内にユーザーコメントはありませんでした）",
+      "comment_reply": "かなりギリギリの時間で解いたため（10分しかなかった）、もう少し時間があれば通せた気がします。",
       "why_wa_tle": "未AC提出（#81320616）から明確なバグを3点特定しました。① 集計側の `for (auto nv : G[v])` に `if (nv == par) continue;` が抜けており、未計算の親 `dp[par]=INF` が `d`, `d2` に混入しています。② `rep(i, K) sum -= d[i];` で子の個数が `K` 未満の頂点（葉など）で範囲外アクセス（RE/UB）が起きます（`min<ll>(K, d.size())` が必須）。③ `sum`（`dp[nv][1]` の和）を `dp[nv][0]` に切り替える増分 `d = dp[nv][0] - dp[nv][1]` を引くのではなく足す（`sum += d[i]`）方向が逆になっており、木DPのコスト定義・状態遷移の再確認が必要です。",
       "library_suggestion": "木DPの実装ミスを減らすため、DFS内で子リスト `vector<ll> ch;` を1回だけ作って（その時点で `nv == par` を除外）以降の処理はすべて `ch` だけを回す書き方にすると親混入バグが構造的に消えます。",
       "one_line_lesson": "木DPは冒頭で子リスト `ch` を1度だけ作って親除外を統一し、上位K個選択は必ず `min<ll>(K, d.size())` でガードする。",
@@ -378,6 +471,32 @@
       ]
     },
     "user_comments": []
+  },
+  {
+    "id": "rq-live-abc487_d",
+    "detected_at": "2026-12-09 16:35 JST",
+    "submitted_at": "2026-12-05 22:40 JST",
+    "submitted_epoch": 1796478000,
+    "problem_id": "abc487_d",
+    "title": "D. Two stamps",
+    "difficulty": 1200,
+    "color": "水",
+    "problem_url": "https://atcoder.jp/contests/abc487/tasks/abc487_d",
+    "category": "本番取りこぼし",
+    "reasons": [
+      "本番ABC(ABC487)時間内未AC / 未提出撤退"
+    ],
+    "wa_count": 0,
+    "elapsed_sec": 0,
+    "anchor_submission_id": null,
+    "latest_non_ac_submission_id": null,
+    "latest_non_ac_url": null,
+    "ac_submission_id": null,
+    "ac_url": null,
+    "status": "skipped",
+    "reviewed_at": null,
+    "user_comments": [],
+    "feedback": null
   },
   {
     "id": "rq-abc487_e-81316063",
@@ -435,6 +554,205 @@
     "user_comments": []
   },
   {
+    "id": "rq-abc486_f-81195872",
+    "detected_at": "2026-12-09 14:50 JST",
+    "submitted_at": "2026-11-30 12:26 JST",
+    "submitted_epoch": 1796009160,
+    "problem_id": "abc486_f",
+    "title": "F. Increasing Diversity",
+    "difficulty": 2149,
+    "color": "黄",
+    "problem_url": "https://atcoder.jp/contests/abc486/tasks/abc486_f",
+    "category": "高難度AC",
+    "reasons": [
+      "高難度AC (Diff 2149 黄)"
+    ],
+    "wa_count": 0,
+    "elapsed_sec": 0,
+    "anchor_submission_id": 81195872,
+    "latest_non_ac_submission_id": null,
+    "latest_non_ac_url": null,
+    "ac_submission_id": 81195872,
+    "ac_url": "https://atcoder.jp/contests/abc486/submissions/81195872",
+    "status": "skipped",
+    "reviewed_at": null,
+    "feedback": null
+  },
+  {
+    "id": "rq-abc337_g-81195373",
+    "detected_at": "2026-12-09 14:50 JST",
+    "submitted_at": "2026-11-30 11:28 JST",
+    "submitted_epoch": 1796005680,
+    "problem_id": "abc337_g",
+    "title": "G. Tree Inversion",
+    "difficulty": 2080,
+    "color": "黄",
+    "problem_url": "https://atcoder.jp/contests/abc337/tasks/abc337_g",
+    "category": "高難度AC",
+    "reasons": [
+      "高難度AC (Diff 2080 黄)"
+    ],
+    "wa_count": 0,
+    "elapsed_sec": 0,
+    "anchor_submission_id": 81195373,
+    "latest_non_ac_submission_id": null,
+    "latest_non_ac_url": null,
+    "ac_submission_id": 81195373,
+    "ac_url": "https://atcoder.jp/contests/abc337/submissions/81195373",
+    "status": "reviewed",
+    "reviewed_at": "2026-12-09 18:20 JST",
+    "feedback": {
+      "cause_tags": [
+        "考察漏れ"
+      ],
+      "comment_reply": "提出コード内から 1 件のユーザーコメントを検出しました。 静的チェック上はテンプレート特有の重大な罠は見つかりませんでした。考察の分岐点（なぜ最初の方針で詰まったか）を1行教訓に言語化しておくと本番で再現できます。",
+      "why_wa_tle": "静的チェック上、明らかなテンプレート罠・オーバーフロー・出力遅延パターンは検出されませんでした。WA/TLEが出た場合は境界値（N=1・同値・0/負数）と計算量の定数倍・アルゴリズム正当性を確認してください。",
+      "library_suggestion": "既存テンプレート/ACL（ACL `segtree`/`lazy_segtree`, ACL `fenwick_tree`）を適切に活用できています。車輪の再発明は見つかりませんでした。",
+      "one_line_lesson": "提出前に N=1・同値・境界値・オーバーフローの4点チェックを15秒で実施してから投げる。",
+      "similar_problems": [
+        {
+          "id": "abc441_g",
+          "title": "G. Takoyaki and Flip",
+          "difficulty": 1985,
+          "color": "青",
+          "band": "ABC-G+",
+          "status": "Attempted",
+          "url": "https://atcoder.jp/contests/abc441/tasks/abc441_g",
+          "tags": [
+            "データ構造",
+            "遅延セグ木"
+          ],
+          "shared_tags": [
+            "データ構造"
+          ]
+        },
+        {
+          "id": "abc233_f",
+          "title": "F. Swap and Sort",
+          "difficulty": 2038,
+          "color": "黄",
+          "band": "ABC-E/F",
+          "status": "Attempted",
+          "url": "https://atcoder.jp/contests/abc233/tasks/abc233_f",
+          "tags": [
+            "グラフ",
+            "木",
+            "構築",
+            "連結成分"
+          ],
+          "shared_tags": [
+            "木"
+          ]
+        },
+        {
+          "id": "abc299_g",
+          "title": "G. Minimum Permutation",
+          "difficulty": 2066,
+          "color": "黄",
+          "band": "ABC-G+",
+          "status": "Attempted",
+          "url": "https://atcoder.jp/contests/abc299/tasks/abc299_g",
+          "tags": [],
+          "shared_tags": []
+        }
+      ]
+    },
+    "user_comments": [
+      "L219: wを固定する。このとき、wに対する寄与は以下のようになる。\n(wの部分木に対して全て)×(wの部分木ではない頂点に対してwより小さい頂点)\n(wの部分木に対してwより小さい頂点)×(wの部分木ではない頂点に対してすべて)\nwの小さい順から考える。\n最初にオイラーツアーでin[v], out[v]を求めておく。\nwの部分木のサイズはout[v] - in[v]で求められる\nwの部分木に対してwより小さい頂点は、[in[w], out[w])の区間和で求められる\nwの部分木ではない頂点に対してwより小さい頂点は、[0, N) - [in[w], out[w])の区間和で求められる。\nこれを加算すればu != wかつv != wのときは求められる。\nu = wのときは、v < wを満たせば良いので、[0, N)の区間和で求められる\nv = wのときはv < wを満たさないのでNG\n1番目のパターンの時、wで切ると3個以上の森に分かれるときがあるので、wの子であるような頂点の\n全てについて加算しなければならない。"
+    ]
+  },
+  {
+    "id": "rq-arc152_b-81100573",
+    "detected_at": "2026-12-09 14:50 JST",
+    "submitted_at": "2026-11-27 13:27 JST",
+    "submitted_epoch": 1795753632,
+    "problem_id": "arc152_b",
+    "title": "B. Pass on Path",
+    "difficulty": 1628,
+    "color": "青",
+    "problem_url": "https://atcoder.jp/contests/arc152/tasks/arc152_b",
+    "category": "高難度AC",
+    "reasons": [
+      "高難度AC (Diff 1628 青)"
+    ],
+    "wa_count": 0,
+    "elapsed_sec": 0,
+    "anchor_submission_id": 81100573,
+    "latest_non_ac_submission_id": null,
+    "latest_non_ac_url": null,
+    "ac_submission_id": 81100573,
+    "ac_url": "https://atcoder.jp/contests/arc152/submissions/81100573",
+    "status": "reviewed",
+    "reviewed_at": "2026-12-11 12:38 JST",
+    "feedback": {
+      "cause_tags": [
+        "時間配分"
+      ],
+      "comment_reply": "提出コード内から 1 件のユーザーコメントを検出しました。 コメント箇所の振り返りとあわせて、自動検出された実装・コーナーケース注意点も点検してください。",
+      "why_wa_tle": "・`endl` が使われています。出力行が多い問題ではフラッシュでTLEの原因になるため `'\\n'` の使用を推奨します。",
+      "library_suggestion": "テンプレートの `bsearch` / `rle` / `comb_init` / ACL（`dsu`, `fenwick_tree`, `segtree`）でさらに簡潔に書ける部分がないか確認してみてください。",
+      "one_line_lesson": "`endl` が使われています。出力行が多い問題ではフラッシュでTLEの原因になるため `'\\n'` の使用を推奨します。",
+      "similar_problems": [
+        {
+          "id": "abc449_e",
+          "title": "E. A += v",
+          "difficulty": 1556,
+          "color": "水",
+          "band": "ABC-E/F",
+          "status": "Attempted",
+          "url": "https://atcoder.jp/contests/abc449/tasks/abc449_e",
+          "tags": [
+            "データ構造",
+            "二分探索",
+            "クエリ"
+          ],
+          "shared_tags": [
+            "二分探索"
+          ]
+        },
+        {
+          "id": "abc487_f",
+          "title": "F. Uninchet",
+          "difficulty": 1723,
+          "color": "青",
+          "band": "ABC-E/F",
+          "status": "Attempted",
+          "url": "https://atcoder.jp/contests/abc487/tasks/abc487_f",
+          "tags": [
+            "木DP",
+            "貪欲",
+            "グラフ",
+            "UnionFind",
+            "ポテンシャル"
+          ],
+          "shared_tags": [
+            "貪欲"
+          ]
+        },
+        {
+          "id": "abc467_e",
+          "title": "E. Adjacent Sums (hard)",
+          "difficulty": 1694,
+          "color": "青",
+          "band": "ABC-E/F",
+          "status": "Unsolved",
+          "url": "https://atcoder.jp/contests/abc467/tasks/abc467_e",
+          "tags": [
+            "DP",
+            "数学",
+            "構築"
+          ],
+          "shared_tags": [
+            "数学"
+          ]
+        }
+      ]
+    },
+    "user_comments": [
+      "L219: この問題の下限は2 * L(一度も休憩所以外ですれ違うことがない)\n上限は4 * L(1人が移動してからもう1人が移動する)\nすれ違う回数は2回まで\nそして、方向を端以外で変えない最適解が存在する。\n（なぜなら、端以外で方向変換するようなルートが存在した場合、その部分を待つことやそのまま直進することで\n解が悪化しないから。）\nまた、早さが1のみである最適解も存在する。\n（なぜなら、早さが1未満であれば、休憩所で時間をずらすことができる）\nさらに、すれ違う場所を考えると、一方を休憩所にしても良く、それは始点をどこかの休憩所にし、\n左右それぞれ進んでいくルートがよさそう\nよって以下のように考えられる\n始点となる休憩所(i)を全探索する。\nAiに休憩所があるとし、L - Aiにも休憩所がある場合、2 * L\nそうでない場合、L - Ai付近の休憩所で待てば良いので、そこを二分探索\nすれ違うところより前なら、左から行った人のコスト、後ろなら右から行った人のコストが答えになる。\nそしてそのminを取れば良い。"
+    ]
+  },
+  {
     "id": "rq-abc202_e-81092995",
     "detected_at": "2026-12-09 14:50 JST",
     "submitted_at": "2026-11-26 20:49 JST",
@@ -490,5 +808,31 @@
     "user_comments": [
       "L219-L227: 1が根 / Uiの部分木かつ根からの距離Di / オイラーツアー in, out と dist[depth] の二分探索で求める"
     ]
+  },
+  {
+    "id": "rq-live-abc485_f",
+    "detected_at": "2026-12-09 16:35 JST",
+    "submitted_at": "2026-11-21 22:40 JST",
+    "submitted_epoch": 1795268400,
+    "problem_id": "abc485_f",
+    "title": "F. Big Bridge",
+    "difficulty": 2004,
+    "color": "黄",
+    "problem_url": "https://atcoder.jp/contests/abc485/tasks/abc485_f",
+    "category": "本番取りこぼし",
+    "reasons": [
+      "本番ABC(ABC485)時間内未AC / 未提出撤退"
+    ],
+    "wa_count": 0,
+    "elapsed_sec": 0,
+    "anchor_submission_id": null,
+    "latest_non_ac_submission_id": null,
+    "latest_non_ac_url": null,
+    "ac_submission_id": null,
+    "ac_url": null,
+    "status": "archived",
+    "reviewed_at": null,
+    "user_comments": [],
+    "feedback": null
   }
 ]

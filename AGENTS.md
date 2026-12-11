@@ -63,6 +63,7 @@
 ### ルール4：ローカルCLIツール・Webダッシュボードの活用
 - 進捗確認・問題抽出・類題検索には `scripts/coach_cli.py` を優先使用する（ブラウザ操作は行わない）。
 - 主なコマンド:
+  - AI相談キュー確認（Web UIからの `/hint`・`/review` 依頼）: `python scripts/coach_cli.py pending`（完了時 `--resolve <id>`）
   - 同期・集計（`dashboard.html` 同時生成）: `python scripts/coach_cli.py sync`（Windows環境で `python` が使えない場合は `py` または `Python313\python.exe` を使用）
   - ローカルWebダッシュボード起動: `python scripts/server.py`（`http://localhost:8000`）
   - 未AC抽出: `python scripts/coach_cli.py unsolved --min-diff 800 --max-diff 1999 --limit 15 --contest-prefix abc`

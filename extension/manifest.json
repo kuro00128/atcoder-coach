@@ -1,0 +1,32 @@
+{
+  "manifest_version": 3,
+  "name": "AtCoder Coach Dashboard",
+  "version": "2.7.0",
+  "description": "AtCoder専属コーチ（ワンクリック「解いた！」蓄え・まとめ反映・Shadow DOMバー・即時AIフィードバック）",
+  "action": {
+    "default_title": "AtCoder Coach を開く"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://atcoder.jp/contests/*/tasks/*",
+        "https://atcoder.jp/contests/*/submissions*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "permissions": [
+    "storage",
+    "tabs"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1/*",
+    "http://localhost/*"
+  ]
+}

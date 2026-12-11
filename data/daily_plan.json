@@ -6,124 +6,67 @@
       "weekday_ja": "水",
       "theme_title": "D〜F 実戦スピード強化デー",
       "theme_desc": "大崩れ防止のため D 15分・E 20分・F 35分 の本番ペース感覚を養う",
-      "mode": "standard",
-      "mode_label": "標準 (2h)",
-      "focus": "dp",
-      "focus_label": "DP特化",
-      "total_target_min": 85,
-      "generated_at_jst": "2026-12-09 18:36 JST",
+      "mode": "light",
+      "mode_label": "ライト (1h)",
+      "focus": "math",
+      "focus_label": "数え上げ・数学特化",
+      "total_target_min": 35,
+      "generated_at_jst": "2026-12-09 22:03 JST",
       "items": [
         {
           "slot_id": "dm-0",
           "kind": "reac",
           "role": "有益な既AC復習（SR対象）",
-          "problem_id": "abc236_e",
-          "title": "E. Average and Median",
-          "difficulty": 1893,
-          "color": "青",
-          "band": "ABC-E/F",
-          "url": "https://atcoder.jp/contests/abc236/tasks/abc236_e",
-          "reason": "【DP特化】(DP) 最終ACから72日経過",
+          "problem_id": "abc147_d",
+          "title": "D. Xor Sum 4",
+          "difficulty": 1205,
+          "color": "水",
+          "band": "ABC-C/D",
+          "url": "https://atcoder.jp/contests/abc147/tasks/abc147_d",
+          "reason": "【数え上げ・数学特化】(主客転倒/数学) 初回ACまで4WA / 最終ACから304日経過",
           "tags": [
-            "二分探索",
-            "DP",
-            "考察"
+            "ビット演算",
+            "XOR",
+            "主客転倒",
+            "数学"
           ],
-          "target_min": 25,
-          "done": false,
-          "sr_rating": null,
-          "next_due_date": null,
+          "target_min": 20,
+          "done": true,
+          "sr_rating": "easy",
+          "next_due_date": "2027-03-09",
           "slot_spec": {
             "kind": "reac",
-            "focus": "dp"
+            "focus": "math"
           }
         },
         {
           "slot_id": "dm-1",
-          "kind": "reac",
-          "role": "有益な既AC復習（SR対象）",
-          "problem_id": "abc234_f",
-          "title": "F. Reordering",
-          "difficulty": 1596,
-          "color": "水",
-          "band": "ABC-E/F",
-          "url": "https://atcoder.jp/contests/abc234/tasks/abc234_f",
-          "reason": "【DP特化】(DP) 最終ACから35日経過",
-          "tags": [
-            "DP",
-            "数え上げ",
-            "組み合わせ",
-            "文字列"
-          ],
-          "target_min": 20,
-          "done": false,
-          "sr_rating": null,
-          "next_due_date": null,
-          "slot_spec": {
-            "kind": "reac",
-            "focus": "dp"
-          }
-        },
-        {
-          "slot_id": "dm-2",
           "kind": "unsolved",
           "role": "D問題スピード演習（目安15m）",
-          "problem_id": "abc474_e",
-          "title": "E. One Time Coupon",
-          "difficulty": 1153,
-          "color": "緑",
-          "band": "ABC-E/F",
-          "url": "https://atcoder.jp/contests/abc474/tasks/abc474_e",
-          "reason": "【DP特化】(DP) Attempted未回収を優先消化",
+          "problem_id": "abc417_d",
+          "title": "D. Takahashi's Expectation",
+          "difficulty": 1230,
+          "color": "水",
+          "band": "ABC-C/D",
+          "url": "https://atcoder.jp/contests/abc417/tasks/abc417_d",
+          "reason": "【数え上げ・数学特化】(期待値) Attempted未回収を優先消化",
           "tags": [
             "DP",
-            "貪欲",
+            "期待値",
             "二分探索"
           ],
           "target_min": 15,
-          "done": false,
+          "done": true,
           "sr_rating": null,
           "next_due_date": null,
           "slot_spec": {
             "kind": "unsolved",
-            "focus": "dp",
+            "focus": "math",
             "role": "D問題スピード演習（目安15m）",
             "min_diff": 1150,
             "max_diff": 1450,
             "series": "abc",
             "target_min": 15
-          }
-        },
-        {
-          "slot_id": "dm-3",
-          "kind": "unsolved",
-          "role": "E問題実戦演習（目安20m）",
-          "problem_id": "abc487_f",
-          "title": "F. Uninchet",
-          "difficulty": 1723,
-          "color": "青",
-          "band": "ABC-E/F",
-          "url": "https://atcoder.jp/contests/abc487/tasks/abc487_f",
-          "reason": "【DP特化】(木DP) E問題実戦演習（目安20m）（Diff 1723 青）",
-          "tags": [
-            "木DP",
-            "貪欲",
-            "グラフ",
-            "UnionFind",
-            "ポテンシャル"
-          ],
-          "target_min": 25,
-          "done": false,
-          "sr_rating": null,
-          "next_due_date": null,
-          "slot_spec": {
-            "kind": "unsolved",
-            "focus": "dp",
-            "role": "E問題実戦演習（目安20m）",
-            "min_diff": 1450,
-            "max_diff": 1750,
-            "series": "abc",
-            "target_min": 25
           }
         }
       ]
@@ -134,108 +77,166 @@
       "weekday_ja": "木",
       "theme_title": "緑〜水 穴埋め・下限底上げデー",
       "theme_desc": "3回に1回の事故を根絶するため、未ACで残っている緑〜水Diff（Attempted優先）を潰す",
-      "mode": "standard",
-      "mode_label": "標準 (2h)",
-      "focus": "dp",
-      "focus_label": "DP特化",
-      "total_target_min": 90,
-      "generated_at_jst": "2026-12-10 16:25 JST",
+      "mode": "light",
+      "mode_label": "ライト (1h)",
+      "focus": "math",
+      "focus_label": "数え上げ・数学特化",
+      "total_target_min": 40,
+      "generated_at_jst": "2026-12-10 22:01 JST",
       "items": [
         {
           "slot_id": "dm-0",
           "kind": "reac",
           "role": "有益な既AC復習（SR対象）",
-          "problem_id": "abc314_e",
-          "title": "E. Roulettes",
-          "difficulty": 1722,
+          "problem_id": "abc333_f",
+          "title": "F. Bomb Game 2",
+          "difficulty": 1770,
           "color": "青",
           "band": "ABC-E/F",
-          "url": "https://atcoder.jp/contests/abc314/tasks/abc314_e",
-          "reason": "【DP特化】(DP/期待値DP) 最終ACから233日経過",
+          "url": "https://atcoder.jp/contests/abc333/tasks/abc333_f",
+          "reason": "【数え上げ・数学特化】(数学) 最終ACから119日経過",
           "tags": [
             "DP",
             "期待値DP",
-            "期待値"
+            "数学"
           ],
           "target_min": 25,
-          "done": false,
-          "sr_rating": null,
-          "next_due_date": null,
+          "done": true,
+          "sr_rating": "unsolved",
+          "next_due_date": "2026-12-17",
           "slot_spec": {
             "kind": "reac",
-            "focus": "dp"
+            "focus": "math"
           }
         },
         {
           "slot_id": "dm-1",
-          "kind": "reac",
-          "role": "有益な既AC復習（SR対象）",
-          "problem_id": "abc486_f",
-          "title": "F. Increasing Diversity",
-          "difficulty": 2149,
-          "color": "黄",
-          "band": "ABC-E/F",
-          "url": "https://atcoder.jp/contests/abc486/tasks/abc486_f",
-          "reason": "【DP特化】(DP) レビュー対象(高難度AC)",
-          "tags": [
-            "DP",
-            "データ構造",
-            "数列"
-          ],
-          "target_min": 25,
-          "done": false,
-          "sr_rating": null,
-          "next_due_date": null,
-          "slot_spec": {
-            "kind": "reac",
-            "focus": "dp"
-          }
-        },
-        {
-          "slot_id": "dm-2",
           "kind": "unsolved",
           "role": "緑Diff 穴埋め（ノーペナ目標）",
-          "problem_id": "abc474_e",
-          "title": "E. One Time Coupon",
-          "difficulty": 1153,
-          "color": "緑",
-          "band": "ABC-E/F",
-          "url": "https://atcoder.jp/contests/abc474/tasks/abc474_e",
-          "reason": "【DP特化】(DP) Attempted未回収を優先消化",
+          "problem_id": "arc158_b",
+          "title": "B. Sum-Product Ratio",
+          "difficulty": 1446,
+          "color": "水",
+          "band": "ARC-A/B",
+          "url": "https://atcoder.jp/contests/arc158/tasks/arc158_b",
+          "reason": "【数え上げ・数学特化】(数学) 緑Diff 穴埋め（ノーペナ目標）（Diff 1446 水）",
           "tags": [
-            "DP",
+            "考察",
             "貪欲",
-            "二分探索"
+            "数学"
           ],
           "target_min": 15,
-          "done": false,
+          "done": true,
           "sr_rating": null,
           "next_due_date": null,
           "slot_spec": {
             "kind": "unsolved",
-            "focus": "dp",
+            "focus": "math",
             "role": "緑Diff 穴埋め（ノーペナ目標）",
             "min_diff": 800,
             "max_diff": 1199,
             "series": "abc_arc",
             "target_min": 15
           }
+        }
+      ]
+    },
+    "2026-12-11": {
+      "date": "2026-12-11",
+      "weekday": 4,
+      "weekday_ja": "金",
+      "theme_title": "本番前 ノーペナ調整デー",
+      "theme_desc": "土曜ABC前日の負荷調整。重すぎない問題で「1発AC・境界確認」の精度を仕上げる",
+      "mode": "standard",
+      "mode_label": "標準 (2h)",
+      "focus": "balanced",
+      "focus_label": "バランス（通常）",
+      "total_target_min": 80,
+      "generated_at_jst": "2026-12-11 15:10 JST",
+      "items": [
+        {
+          "slot_id": "dm-0",
+          "kind": "reac",
+          "role": "有益な既AC復習（SR対象）",
+          "problem_id": "abc457_e",
+          "title": "E. Crossing Table Cloth",
+          "difficulty": 1428,
+          "color": "水",
+          "band": "ABC-E/F",
+          "url": "https://atcoder.jp/contests/abc457/tasks/abc457_e",
+          "reason": "初回ACまで5WA / 初回AC所要34分 / 最終ACから40日経過",
+          "tags": [],
+          "target_min": 20,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "reac",
+            "focus": "balanced"
+          }
+        },
+        {
+          "slot_id": "dm-1",
+          "kind": "reac",
+          "role": "有益な既AC復習（SR対象）",
+          "problem_id": "abc230_d",
+          "title": "D. Destroyer Takahashi",
+          "difficulty": 963,
+          "color": "緑",
+          "band": "ABC-C/D",
+          "url": "https://atcoder.jp/contests/abc230/tasks/abc230_d",
+          "reason": "初回ACまで4WA / 初回AC所要40分 / 最終ACから354日経過",
+          "tags": [],
+          "target_min": 20,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "reac",
+            "focus": "balanced"
+          }
+        },
+        {
+          "slot_id": "dm-2",
+          "kind": "unsolved",
+          "role": "1発AC確認（緑〜水下位）",
+          "problem_id": "abc274_d",
+          "title": "D. Robot Arms 2",
+          "difficulty": 916,
+          "color": "緑",
+          "band": "ABC-C/D",
+          "url": "https://atcoder.jp/contests/abc274/tasks/abc274_d",
+          "reason": "Attempted未回収の優先消化（1発AC確認（緑〜水下位））",
+          "tags": [],
+          "target_min": 15,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "unsolved",
+            "focus": "balanced",
+            "role": "1発AC確認（緑〜水下位）",
+            "min_diff": 900,
+            "max_diff": 1350,
+            "series": "abc",
+            "target_min": 15
+          }
         },
         {
           "slot_id": "dm-3",
           "kind": "unsolved",
-          "role": "水Diff 穴埋め（Attempted優先）",
-          "problem_id": "abc360_e",
-          "title": "E. Random Swaps of Balls",
-          "difficulty": 1249,
+          "role": "本番想定 E 枠（水上位〜青入門）",
+          "problem_id": "abc449_e",
+          "title": "E. A += v",
+          "difficulty": 1556,
           "color": "水",
           "band": "ABC-E/F",
-          "url": "https://atcoder.jp/contests/abc360/tasks/abc360_e",
-          "reason": "【DP特化】(DP/期待値DP) 水Diff 穴埋め（Attempted優先）（Diff 1249 水）",
+          "url": "https://atcoder.jp/contests/abc449/tasks/abc449_e",
+          "reason": "Attempted未回収の優先消化（本番想定 E 枠（水上位〜青入門））",
           "tags": [
-            "DP",
-            "期待値DP",
-            "期待値"
+            "データ構造",
+            "二分探索",
+            "クエリ"
           ],
           "target_min": 25,
           "done": false,
@@ -243,18 +244,33 @@
           "next_due_date": null,
           "slot_spec": {
             "kind": "unsolved",
-            "focus": "dp",
-            "role": "水Diff 穴埋め（Attempted優先）",
-            "min_diff": 1200,
-            "max_diff": 1599,
-            "series": "abc_arc",
+            "focus": "balanced",
+            "role": "本番想定 E 枠（水上位〜青入門）",
+            "min_diff": 1400,
+            "max_diff": 1680,
+            "series": "abc",
             "target_min": 25
           }
         }
       ]
     }
   },
-  "sr_schedule": {},
+  "sr_schedule": {
+    "abc147_d": {
+      "last_rated_date": "2026-12-09",
+      "rating": "easy",
+      "interval_days": 90,
+      "next_due_date": "2027-03-09",
+      "review_count": 1
+    },
+    "abc333_f": {
+      "last_rated_date": "2026-12-10",
+      "rating": "unsolved",
+      "interval_days": 7,
+      "next_due_date": "2026-12-17",
+      "review_count": 2
+    }
+  },
   "flash_drill_logs": [],
-  "selected_focus": "dp"
+  "selected_focus": "balanced"
 }

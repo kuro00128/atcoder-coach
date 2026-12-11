@@ -9,7 +9,12 @@ for live sync, checklist persistence, weakness log updates, and similar search.
 from __future__ import annotations
 
 import argparse
-from datetime import datetime
+import base64
+from datetime import datetime, timedelta
+import io
+import os
+import subprocess
+import zipfile
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -86,6 +91,7 @@ def load_or_build_bundle(cfg: CoachAppConfig) -> dict[str, Any]:
     bundle["problem_tags"] = coach_cli.load_merged_problem_tags(cfg.data_dir)
     bundle["focus_modes"] = list(coach_cli.FOCUS_MODES.values())
     bundle["pattern_book"] = coach_cli.load_pattern_book(cfg.data_dir)
+    bundle["pending_requests"] = coach_cli.load_pending_requests(cfg.data_dir)
     daily_store = coach_cli.load_daily_plan_store(cfg.data_dir)
     today_iso = datetime.now(coach_cli.JST).date().isoformat()
     if today_iso in daily_store.get("plans", {}):
@@ -106,6 +112,12 @@ def load_or_build_bundle(cfg: CoachAppConfig) -> dict[str, Any]:
         bundle["bug_dna"] = coach_cli.compute_bug_dna(bundle["review_queue"], st.get("weakness_logs", []), submissions)
         bundle["contest_time_loss"] = coach_cli.compute_contest_time_loss(submissions, contests, catalog, limit=10)
         bundle["warmup_pool"] = coach_cli.build_warmup_pool(catalog, stats, limit=40)
+    if "recent_ac_problems" not in bundle:
+        try:
+            catalog, _stats, submissions, _contests = coach_cli.load_cached_full_state(cfg.user, cfg.cache_dir)
+            bundle["recent_ac_problems"] = coach_cli.build_recent_ac_problems(submissions, catalog, limit=30)
+        except Exception:
+            bundle["recent_ac_problems"] = []
     return bundle
 
 
@@ -120,6 +132,8 @@ def refresh_bundle_and_standalone(cfg: CoachAppConfig, state: dict[str, Any] | N
         bundle = coach_cli.load_json(bundle_path)
         if state is not None:
             bundle["state"] = state
+        elif (cfg.data_dir / "dashboard_state.json").exists():
+            bundle["state"] = coach_cli.load_json(cfg.data_dir / "dashboard_state.json")
         history = coach_cli.load_vcon_history(cfg.data_dir)
         bundle["vcon_presets"] = list(coach_cli.VCON_PRESETS.values())
         bundle["vcon_history"] = history
@@ -128,6 +142,7 @@ def refresh_bundle_and_standalone(cfg: CoachAppConfig, state: dict[str, Any] | N
         bundle["problem_tags"] = coach_cli.load_merged_problem_tags(cfg.data_dir)
         bundle["focus_modes"] = list(coach_cli.FOCUS_MODES.values())
         bundle["pattern_book"] = coach_cli.load_pattern_book(cfg.data_dir)
+        bundle["pending_requests"] = coach_cli.load_pending_requests(cfg.data_dir)
         daily_store = coach_cli.load_daily_plan_store(cfg.data_dir)
         today_iso = datetime.now(coach_cli.JST).date().isoformat()
         if today_iso in daily_store.get("plans", {}):
@@ -152,6 +167,7 @@ def refresh_bundle_and_standalone(cfg: CoachAppConfig, state: dict[str, Any] | N
         coach_cli.save_json(bundle_path, bundle)
         coach_cli.build_standalone_dashboard_html(bundle, output_path=coach_cli.STANDALONE_DASHBOARD_PATH)
         coach_cli.build_github_pages_files(bundle)
+        coach_cli.build_extension_files(bundle)
         return bundle
 
     _summary, bundle = coach_cli.run_sync_pipeline(
@@ -163,11 +179,169 @@ def refresh_bundle_and_standalone(cfg: CoachAppConfig, state: dict[str, Any] | N
     return bundle
 
 
+ALLOWED_ZIP_TOP_PREFIXES = ("AGENTS.md", "USAGE_GUIDE.md", "scripts/", "web/", "docs/", "extension/", "template/", "data/pending_requests.json")
+
+
+def apply_update_zip_bytes(raw_bytes: bytes, repo_root: Path) -> list[str]:
+    root_resolved = repo_root.resolve()
+    updated: list[str] = []
+    with zipfile.ZipFile(io.BytesIO(raw_bytes), "r") as zf:
+        for info in zf.infolist():
+            if info.is_dir():
+                continue
+            rel = info.filename.replace("\\", "/").lstrip("/")
+            if not rel or ".." in Path(rel).parts:
+                raise ValueError(f"不正なZIPパスを拒否しました: {info.filename}")
+            if not any(rel == p or rel.startswith(p) for p in ALLOWED_ZIP_TOP_PREFIXES):
+                raise ValueError(f"許可されていないパスです: {rel}")
+            dest = (repo_root / rel).resolve()
+            if not dest.is_relative_to(root_resolved):
+                raise ValueError(f"パストラバーサルを検出しました: {rel}")
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(zf.read(info))
+            updated.append(rel)
+    return updated
+
+
+
+def load_gemini_config(data_dir: Path) -> tuple[str, str]:
+    api_key = (os.environ.get("GEMINI_API_KEY") or "").strip()
+    configured_model = ""
+    ai_cfg_path = data_dir / "ai_config.json"
+    if ai_cfg_path.exists():
+        try:
+            ai_cfg = json.loads(ai_cfg_path.read_text(encoding="utf-8-sig"))
+            if not api_key:
+                api_key = str(ai_cfg.get("gemini_api_key") or "").strip()
+            configured_model = str(ai_cfg.get("model") or "").strip()
+        except Exception:
+            pass
+    return api_key, configured_model
+
+
+def compact_cpp_code(code_snippet: str, max_len: int = 12000) -> str:
+    compact = re.sub(
+        r"#pragma\s+region\b([^\n]*)[\s\S]*?#pragma\s+endregion\b[^\n]*",
+        lambda m: f"// [library region{m.group(1)} omitted; standard macros ll/mint/rep/ACL available]",
+        code_snippet or "",
+    )
+    if len(compact) > max_len:
+        compact = "// ...(truncated)...\n" + compact[-max_len:]
+    return compact
+
+
+def call_gemini_generate(
+    data_dir: Path,
+    sys_inst: str,
+    prompt_text: str,
+    temperature: float = 0.4,
+    response_mime_type: str | None = None,
+) -> tuple[str, str]:
+    """Call Gemini API with automatic model discovery/fallback. Returns (text, model_name)."""
+    import urllib.request
+    import urllib.error
+
+    api_key, configured_model = load_gemini_config(data_dir)
+    if not api_key:
+        raise RuntimeError("GEMINI_API_KEY_NOT_SET")
+
+    gen_cfg: dict[str, Any] = {"temperature": temperature}
+    if response_mime_type:
+        gen_cfg["responseMimeType"] = response_mime_type
+
+    req_body = json.dumps({
+        "systemInstruction": {"parts": [{"text": sys_inst}]},
+        "contents": [{"parts": [{"text": prompt_text}]}],
+        "generationConfig": gen_cfg,
+    }).encode("utf-8")
+
+    def _call_one(model_id: str) -> dict[str, Any]:
+        m_name = model_id if model_id.startswith("models/") else f"models/{model_id}"
+        req_url = f"https://generativelanguage.googleapis.com/v1beta/{m_name}:generateContent"
+        g_req = urllib.request.Request(
+            req_url,
+            data=req_body,
+            method="POST",
+            headers={
+                "Content-Type": "application/json",
+                "x-goog-api-key": api_key,
+            },
+        )
+        with urllib.request.urlopen(g_req, timeout=60) as g_res:
+            return json.loads(g_res.read().decode("utf-8"))
+
+    candidates_models = [m for m in [
+        configured_model,
+        "gemini-3.8-flash",
+        "gemini-3.7-flash",
+        "gemini-3.5-flash",
+        "gemini-3-flash",
+        "gemini-2.5-flash",
+    ] if m]
+
+    g_json = None
+    used_model = ""
+    last_err = None
+    for m_id in candidates_models:
+        try:
+            g_json = _call_one(m_id)
+            used_model = m_id
+            break
+        except urllib.error.HTTPError as he:
+            err_body = he.read().decode("utf-8", errors="replace")
+            last_err = f"HTTP {he.code}: {err_body[:400]}"
+            if he.code not in (404, 429, 500, 502, 503, 504):
+                raise ValueError(last_err)
+        except (urllib.error.URLError, TimeoutError, OSError) as ue:
+            last_err = f"Network/Timeout: {ue}"
+
+    if g_json is None:
+        try:
+            list_req = urllib.request.Request(
+                "https://generativelanguage.googleapis.com/v1beta/models",
+                headers={"x-goog-api-key": api_key},
+            )
+            with urllib.request.urlopen(list_req, timeout=15) as lr:
+                m_list = json.loads(lr.read().decode("utf-8")).get("models") or []
+            avail = [
+                str(m.get("name") or "")
+                for m in m_list
+                if "generateContent" in (m.get("supportedGenerationMethods") or [])
+                and "gemini" in str(m.get("name") or "").lower()
+            ]
+            flash_first = sorted(avail, key=lambda x: (0 if "flash" in x else 1, x), reverse=False)
+            for m_id in flash_first[:4]:
+                try:
+                    g_json = _call_one(m_id)
+                    used_model = m_id
+                    break
+                except urllib.error.HTTPError as he2:
+                    last_err = f"HTTP {he2.code}: {he2.read().decode('utf-8', errors='replace')[:400]}"
+                except (urllib.error.URLError, TimeoutError, OSError) as ue2:
+                    last_err = f"Network/Timeout: {ue2}"
+        except Exception as le:
+            last_err = f"{last_err or ''} / listModels: {le}"
+
+    if g_json is None:
+        raise ValueError(last_err or "利用可能なGeminiモデルが見つかりませんでした。")
+
+    cands = g_json.get("candidates") or []
+    parts = (((cands[0] if cands else {}).get("content") or {}).get("parts") or [])
+    text = "\n".join(str(p.get("text") or "") for p in parts if p.get("text")).strip()
+    return text, used_model
+
 def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
     class CoachRequestHandler(BaseHTTPRequestHandler):
+        def _send_cors_headers(self) -> None:
+            origin = (self.headers.get("Origin") or "").strip()
+            if origin.lower().startswith("chrome-extension://"):
+                self.send_header("Access-Control-Allow-Origin", origin)
+                self.send_header("Vary", "Origin")
+
         def _send_json(self, payload: Any, status: int = HTTPStatus.OK) -> None:
             raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
             self.send_response(status)
+            self._send_cors_headers()
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
@@ -201,7 +375,8 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                 return False
 
             origin = (self.headers.get("Origin") or "").strip().lower()
-            if origin and origin not in cfg.allowed_origins:
+            is_ext_origin = origin.startswith("chrome-extension://")
+            if origin and not is_ext_origin and origin not in cfg.allowed_origins:
                 self._send_json(
                     {"error": f"Forbidden: invalid Origin header ({origin})."},
                     HTTPStatus.FORBIDDEN,
@@ -209,7 +384,7 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                 return False
 
             sec_fetch_site = (self.headers.get("Sec-Fetch-Site") or "").strip().lower()
-            if sec_fetch_site == "cross-site" and (require_post_guard or self.path.startswith("/api/")):
+            if sec_fetch_site == "cross-site" and not is_ext_origin and (require_post_guard or self.path.startswith("/api/")):
                 self._send_json(
                     {"error": "Forbidden: cross-site request blocked."},
                     HTTPStatus.FORBIDDEN,
@@ -238,6 +413,16 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                 raise ValueError("JSON body must be an object.")
             return data
 
+        def do_OPTIONS(self) -> None:  # noqa: N802
+            if not self._verify_local_request(require_post_guard=False):
+                return
+            self.send_response(HTTPStatus.NO_CONTENT)
+            self._send_cors_headers()
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type, X-Coach-Request")
+            self.send_header("Access-Control-Max-Age", "600")
+            self.end_headers()
+
         def do_GET(self) -> None:  # noqa: N802
             if not self._verify_local_request(require_post_guard=False):
                 return
@@ -249,7 +434,37 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                 return
 
             if path == "/api/health":
-                self._send_json({"ok": True, "user": cfg.user})
+                self._send_json({
+                    "ok": True,
+                    "user": cfg.user,
+                    "api_version": "2.7.0",
+                    "capabilities": ["focus_mode", "auto_sync", "quick_review", "pending_requests", "closing_ritual"],
+                })
+                return
+
+            if path == "/api/system/vscode_config":
+                cfg_file = cfg.data_dir / "vscode_config.json"
+                data = {"workspace_dir": str(coach_cli.REPO_ROOT / "workspace")}
+                if cfg_file.exists():
+                    try:
+                        loaded = json.loads(cfg_file.read_text(encoding="utf-8-sig"))
+                        if isinstance(loaded, dict) and loaded.get("workspace_dir"):
+                            data["workspace_dir"] = str(loaded["workspace_dir"])
+                    except Exception:
+                        pass
+                self._send_json(data)
+                return
+
+            if path == "/api/requests":
+                try:
+                    with STATE_LOCK:
+                        reqs = coach_cli.load_pending_requests(cfg.data_dir)
+                    self._send_json({
+                        "pending_requests": reqs,
+                        "pending_count": sum(1 for x in reqs if x.get("status") == "pending"),
+                    })
+                except Exception as exc:
+                    self._send_json({"error": str(exc)}, HTTPStatus.INTERNAL_SERVER_ERROR)
                 return
 
             if path == "/api/data":
@@ -367,6 +582,7 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                     limit = int((qs.get("limit") or ["12"])[0])
                     all_contests = (qs.get("all_contests") or ["0"])[0] in {"1", "true", "yes"}
                     attempted_first = (qs.get("attempted_first") or ["0"])[0] in {"1", "true", "yes"}
+                    include_ac = (qs.get("include_ac") or ["0"])[0] in {"1", "true", "yes"}
 
                     target_diff = int(diff_raw) if (diff_raw is not None and diff_raw != "") else None
                     if not problem_id and target_diff is None:
@@ -390,6 +606,7 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                         attempted_first=attempted_first,
                         problem_tags=problem_tags,
                         tag_filter=tag_filter,
+                        include_ac=include_ac,
                     )
                     self._send_json(payload)
                 except (KeyError, ValueError) as exc:
@@ -428,6 +645,40 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                     SYNC_LOCK.release()
                 return
 
+            if path == "/api/sync/quick":
+                if not SYNC_LOCK.acquire(blocking=False):
+                    self._send_json({"ok": True, "skipped": True, "reason": "sync_in_progress"})
+                    return
+                try:
+                    with STATE_LOCK:
+                        prev_ac: set[str] = set()
+                        try:
+                            _cat, prev_stats = coach_cli.load_cached_state(cfg.user, cfg.cache_dir)
+                            prev_ac = set((prev_stats.get("ac_problems") or {}).keys())
+                        except Exception:
+                            prev_ac = set()
+                        summary, bundle = coach_cli.run_sync_pipeline(
+                            user=cfg.user,
+                            cache_dir=cfg.cache_dir,
+                            data_dir=cfg.data_dir,
+                            offline=False,
+                        )
+                        try:
+                            _cat2, new_stats = coach_cli.load_cached_state(cfg.user, cfg.cache_dir)
+                            new_ac = set((new_stats.get("ac_problems") or {}).keys())
+                            newly_ac = sorted(new_ac - prev_ac) if prev_ac else []
+                        except Exception:
+                            newly_ac = []
+                        payload = dict(bundle)
+                        payload["newly_ac_problems"] = newly_ac
+                        payload["added_submissions"] = summary.get("added_submissions", 0)
+                    self._send_json(payload)
+                except Exception as exc:
+                    self._send_json({"error": str(exc)}, HTTPStatus.INTERNAL_SERVER_ERROR)
+                finally:
+                    SYNC_LOCK.release()
+                return
+
             if path == "/api/sync_push":
                 if not SYNC_LOCK.acquire(blocking=False):
                     self._send_json(
@@ -459,13 +710,104 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                     pid = str(body.get("problem_id") or "").strip().lower()
                     code = str(body.get("code") or "")
                     include_similar = bool(body.get("include_similar", False))
-                    if not code.strip():
-                        self._send_json({"error": "解析するC++コードを入力または読み込んでください。"}, HTTPStatus.BAD_REQUEST)
+                    if not code.strip() and not pid:
+                        self._send_json({"error": "問題IDまたは解析するC++コードを入力してください。"}, HTTPStatus.BAD_REQUEST)
                         return
 
                     catalog, stats = coach_cli.load_cached_state(cfg.user, cfg.cache_dir)
                     p_meta = catalog.get(pid) if pid else None
-                    analysis = coach_cli.analyze_cpp_for_review(code, problem_meta=p_meta)
+                    if code.strip():
+                        analysis = coach_cli.analyze_cpp_for_review(code, problem_meta=p_meta)
+                    else:
+                        analysis = {
+                            "user_comments": [],
+                            "user_comments_formatted": [],
+                            "suggest_similar": True,
+                            "draft_feedback": {
+                                "cause_tags": ["考察漏れ"],
+                                "comment_reply": "",
+                                "why_wa_tle": "",
+                                "library_suggestion": "",
+                                "one_line_lesson": "",
+                            },
+                        }
+
+                    api_key, _ = load_gemini_config(cfg.data_dir)
+                    analysis["ai_used"] = False
+                    if api_key:
+                        try:
+                            p_title = (p_meta or {}).get("title") or pid
+                            p_diff = (p_meta or {}).get("difficulty")
+                            p_url = (p_meta or {}).get("url") or (f"https://atcoder.jp/contests/{pid.split('_')[0]}/tasks/{pid}" if "_" in pid else "")
+                            comments_txt = "\n".join(analysis.get("user_comments_formatted") or []) or "(コード内コメントなし)"
+                            static_why = ((analysis.get("draft_feedback") or {}).get("why_wa_tle") or "").strip()
+                            compact = compact_cpp_code(code, max_len=12000) if code.strip() else ""
+
+                            review_sys = (
+                                "あなたはAtCoderの競技プログラミング専属コーチ（青〜黄コーダーを目指す中上級者向け）です。\n"
+                                "提出コードおよび問題情報をもとに、問題を解いているときの詳細レビューと同等以上の濃密で実践的な振り返りフィードバックを日本語で作成してください。\n"
+                                "抽象的・一般的なテンプレ回答（「気をつけましょう」「見直しましょう」等）は禁止です。具体的なアルゴリズム、計算量、エッジケース、実装上の改善点、別解の視点まで踏み込んで書いてください。\n"
+                                "必ず指定のJSONスキーマのみを出力してください。"
+                            )
+                            review_prompt = (
+                                f"問題ID: {pid}\n"
+                                f"タイトル: {p_title}\n"
+                                f"Difficulty: {p_diff if p_diff is not None else '不明'}\n"
+                                f"URL: {p_url}\n"
+                                f"提出コード内のユーザーコメント:\n{comments_txt}\n"
+                                f"ローカル静的チェック参考メモ:\n{static_why or '(なし)'}\n"
+                            )
+                            if compact:
+                                review_prompt += f"\n提出・作業中コード:\n```cpp\n{compact}\n```\n"
+                            else:
+                                review_prompt += "\n※コード未添付（未提出・本番取りこぼし等）。問題の特徴・典型的な詰まりポイント・定石解法から詳細に振り返りを作成してください。\n"
+
+                            review_prompt += (
+                                "\n以下のキーを持つJSONオブジェクトを1つだけ返してください:\n"
+                                "- cause_tags: 配列（[\"考察漏れ\", \"実装バグ\", \"コーナーケース\", \"時間配分\"] から該当1〜2個）\n"
+                                "- genre_tags: 配列（[\"DP\", \"区間DP\", \"bitDP\", \"木DP\", \"データ構造\", \"セグ木\", \"遅延セグ木\", \"グラフ\", \"木\", \"最短経路\", \"UnionFind\", \"数え上げ\", \"数学\", \"期待値\", \"考察\", \"貪欲\", \"構築\", \"二分探索\", \"文字列\", \"XOR\", \"幾何\"] から該当1〜3個）\n"
+                                "- comment_reply: 文字列（ユーザーコメントへの丁寧な回答。コメントが無ければ今回のコードの実装方針・良かった点・思考プロセスの振り返りを150〜300文字程度で具体的に記述）\n"
+                                "- why_wa_tle: 文字列（詳細レビュー本体。WA/TLE/詰まりの根本原因、またはACコードの計算量・コーナーケース・バグ潜在箇所・より簡潔な別解や改善ポイントを箇条書き交え300〜600文字程度で具体的に解説）\n"
+                                "- library_suggestion: 文字列（ユーザーの既存ライブラリ bsearch/UnionFind/RollingHash/comb_init・nCr/rle/Point や ACL dsu/fenwicktree/segtree/lazysegtree/modint の具体的な活用案。特段不要ならその理由を簡潔に）\n"
+                                "- one_line_lesson: 文字列（次回コンテストで同じ罠を踏まないための具体的かつ再現性のある1行教訓）\n"
+                                "- pattern_trigger: 文字列（逆引き典型図鑑用の短いTrigger。例: 環状依存のある確率DP）\n"
+                                "- pattern_solution: 文字列（逆引き典型図鑑用の短いPattern。例: 1変数で表して等比数列で循環を解消しO(N^2)で解く）\n"
+                            )
+
+                            raw_txt, used_model = call_gemini_generate(
+                                cfg.data_dir,
+                                review_sys,
+                                review_prompt,
+                                temperature=0.4,
+                                response_mime_type="application/json",
+                            )
+                            cleaned = raw_txt.strip()
+                            if cleaned.startswith("```"):
+                                cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned)
+                                cleaned = re.sub(r"\s*```$", "", cleaned)
+                            ai_fb = json.loads(cleaned)
+                            if isinstance(ai_fb, dict):
+                                df = analysis.setdefault("draft_feedback", {})
+                                valid_causes = {"考察漏れ", "実装バグ", "コーナーケース", "時間配分"}
+                                c_tags = [t for t in (ai_fb.get("cause_tags") or []) if t in valid_causes]
+                                if c_tags:
+                                    df["cause_tags"] = c_tags
+                                valid_genres = {
+                                    "DP", "区間DP", "bitDP", "木DP", "データ構造", "セグ木", "遅延セグ木",
+                                    "グラフ", "木", "最短経路", "UnionFind", "数え上げ", "数学", "期待値",
+                                    "考察", "貪欲", "構築", "二分探索", "文字列", "XOR", "幾何",
+                                }
+                                g_tags = [t for t in (ai_fb.get("genre_tags") or []) if t in valid_genres]
+                                if g_tags:
+                                    df["genre_tags"] = g_tags
+                                for k in ("comment_reply", "why_wa_tle", "library_suggestion", "one_line_lesson", "pattern_trigger", "pattern_solution"):
+                                    v = str(ai_fb.get(k) or "").strip()
+                                    if v:
+                                        df[k] = v
+                                analysis["ai_used"] = True
+                                analysis["ai_model"] = used_model
+                        except Exception as ai_exc:
+                            analysis["ai_error"] = str(ai_exc)
 
                     similar_list: list[dict[str, Any]] = []
                     if pid and p_meta and (analysis.get("suggest_similar") or include_similar):
@@ -499,6 +841,31 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
 
                     analysis["similar_problems"] = similar_list
                     self._send_json(analysis)
+                except Exception as exc:
+                    self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+                return
+
+            if path == "/api/review/skip":
+                try:
+                    body = self._read_json_body()
+                    queue_id = str(body.get("queue_id") or "").strip()
+                    if not queue_id:
+                        self._send_json({"error": "`queue_id` が必要です。"}, HTTPStatus.BAD_REQUEST)
+                        return
+                    with STATE_LOCK:
+                        rq = coach_cli.load_review_queue(cfg.data_dir)
+                        found = False
+                        for item in rq:
+                            if item.get("id") == queue_id:
+                                item["status"] = "skipped"
+                                found = True
+                                break
+                        if not found:
+                            self._send_json({"error": "対象のレビュー項目が見つかりませんでした。"}, HTTPStatus.NOT_FOUND)
+                            return
+                        coach_cli.save_review_queue(cfg.data_dir, rq)
+                        refresh_bundle_and_standalone(cfg, None)
+                    self._send_json({"ok": True, "review_queue": rq})
                 except Exception as exc:
                     self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
                 return
@@ -688,16 +1055,45 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                             "color": p["color"] if p else str(entry.get("color") or "未設定"),
                             "url": p["url"] if p else str(entry.get("url") or coach_cli.problem_url(pid.split("_")[0], pid)),
                             "status": str(entry.get("status") or "未回収"),
-                            "tags": list(entry.get("tags") or ["未分類"]),
+                            "tags": list(entry.get("tags") if isinstance(entry.get("tags"), list) else (["未分類"] if str(entry.get("status") or "") != "AC済" else [])),
                             "memo": memo,
                             "prevention": str(entry.get("prevention") or "").strip(),
                         }
                         logs = state.setdefault("weakness_logs", [])
+                        existing = next((x for x in logs if isinstance(x, dict) and x.get("id") == normalized["id"]), None)
+                        if existing is not None:
+                            bundle = load_or_build_bundle(cfg)
+                            self._send_json({
+                                "ok": True,
+                                "duplicate": True,
+                                "entry": existing,
+                                "weakness_logs": logs,
+                                "bug_dna": bundle.get("bug_dna"),
+                            })
+                            return
                         logs.insert(0, normalized)
                         coach_cli.append_weakness_to_markdown(cfg.data_dir, normalized)
-                        refresh_bundle_and_standalone(cfg, state)
+                        save_bundle = refresh_bundle_and_standalone(cfg, state)
+                        if normalized["status"] in {"AC済", "解説AC"}:
+                            coach_cli.record_problem_activity(
+                                cfg.data_dir,
+                                cfg.user,
+                                cfg.cache_dir,
+                                pid,
+                                elapsed_sec=int(entry.get("elapsed_sec") or 0),
+                                mark_daily_done=True,
+                                add_weekly_hours=True,
+                            )
+                            save_bundle = refresh_bundle_and_standalone(cfg, None)
 
-                    self._send_json({"ok": True, "entry": normalized, "weakness_logs": logs})
+                    self._send_json({
+                        "ok": True,
+                        "entry": normalized,
+                        "weakness_logs": logs,
+                        "bug_dna": save_bundle.get("bug_dna"),
+                        "daily_plan": save_bundle.get("daily_plan"),
+                        "weekly": (save_bundle.get("state") or {}).get("weekly"),
+                    })
                 except Exception as exc:
                     self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
                 return
@@ -857,6 +1253,14 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                         catalog, stats, submissions, _contests = coach_cli.load_cached_full_state(cfg.user, cfg.cache_dir)
                         state = coach_cli.load_or_init_dashboard_state(cfg.data_dir, cfg.user, catalog, stats)
                         rq = coach_cli.load_review_queue(cfg.data_dir)
+                        store = coach_cli.load_daily_plan_store(cfg.data_dir)
+                        today_iso = datetime.now(coach_cli.JST).date().isoformat()
+                        if today_iso not in store.get("plans", {}):
+                            cur_focus = coach_cli.normalize_focus_mode(body.get("focus") or store.get("selected_focus"))
+                            cur_mode = str(body.get("mode") or "standard")
+                            coach_cli.generate_daily_plan(
+                                cfg.data_dir, catalog, submissions, stats, state, rq, mode=cur_mode, focus=cur_focus
+                            )
                         dp = coach_cli.reroll_daily_slot(
                             cfg.data_dir, catalog, submissions, stats, state, rq, slot_id=slot_id
                         )
@@ -882,8 +1286,24 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                             done=bool(done) if done is not None else None,
                             sr_rating=str(sr_rating) if sr_rating else None,
                         )
-                        refresh_bundle_and_standalone(cfg, None)
-                    self._send_json({"ok": True, "daily_plan": dp})
+                        if bool(done) or sr_rating:
+                            slot_item = next((x for x in (dp.get("today") or {}).get("items", []) if x.get("slot_id") == slot_id), None)
+                            if slot_item and slot_item.get("problem_id"):
+                                coach_cli.record_problem_activity(
+                                    cfg.data_dir,
+                                    cfg.user,
+                                    cfg.cache_dir,
+                                    slot_item["problem_id"],
+                                    elapsed_sec=0,
+                                    mark_daily_done=False,
+                                    add_weekly_hours=True,
+                                )
+                        bundle = refresh_bundle_and_standalone(cfg, None)
+                    self._send_json({
+                        "ok": True,
+                        "daily_plan": dp,
+                        "weekly": (bundle.get("state") or {}).get("weekly"),
+                    })
                 except Exception as exc:
                     self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
                 return
@@ -929,6 +1349,46 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                             "problem_tags": bundle.get("problem_tags", {}),
                         }
                     )
+                except Exception as exc:
+                    self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+                return
+
+            if path == "/api/patterns/review":
+                try:
+                    body = self._read_json_body()
+                    target_id = str(body.get("pattern_id") or body.get("id") or "").strip()
+                    remembered = bool(body.get("remembered", True))
+                    if not target_id:
+                        self._send_json({"error": "`pattern_id` が必要です。"}, HTTPStatus.BAD_REQUEST)
+                        return
+                    intervals = [3, 7, 21, 60]
+                    today_dt = datetime.now(coach_cli.JST).date()
+                    with STATE_LOCK:
+                        patterns = coach_cli.load_pattern_book(cfg.data_dir)
+                        updated_item = None
+                        for p in patterns:
+                            if p.get("id") == target_id:
+                                cur_stage = int(p.get("review_stage") or 0)
+                                if remembered:
+                                    days = intervals[min(cur_stage, len(intervals) - 1)]
+                                    p["review_stage"] = min(cur_stage + 1, len(intervals))
+                                else:
+                                    days = 1
+                                    p["review_stage"] = 0
+                                p["last_reviewed_at"] = today_dt.isoformat()
+                                p["next_review_date"] = (today_dt + timedelta(days=days)).isoformat()
+                                updated_item = p
+                                break
+                        if updated_item is None:
+                            self._send_json({"error": "対象の典型図鑑エントリが見つかりません。"}, HTTPStatus.NOT_FOUND)
+                            return
+                        coach_cli.save_pattern_book(cfg.data_dir, patterns)
+                        refresh_bundle_and_standalone(cfg, None)
+                    self._send_json({
+                        "ok": True,
+                        "entry": updated_item,
+                        "pattern_book": patterns,
+                    })
                 except Exception as exc:
                     self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
                 return
@@ -1021,6 +1481,324 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                     self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
                 return
 
+            if path == "/api/requests":
+                try:
+                    body = self._read_json_body()
+                    pid = str(body.get("problem_id") or "").strip().lower()
+                    req_type = str(body.get("request_type") or "review").strip()
+                    if not pid and not str(body.get("user_note") or "").strip():
+                        self._send_json({"error": "`problem_id` または `user_note` が必要です。"}, HTTPStatus.BAD_REQUEST)
+                        return
+                    with STATE_LOCK:
+                        entry = coach_cli.add_pending_request(cfg.data_dir, body)
+                        reqs = coach_cli.load_pending_requests(cfg.data_dir)
+                        refresh_bundle_and_standalone(cfg, None)
+                    self._send_json({
+                        "ok": True,
+                        "entry": entry,
+                        "pending_requests": reqs,
+                        "pending_count": sum(1 for x in reqs if x.get("status") == "pending"),
+                    })
+                except Exception as exc:
+                    self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+                return
+
+            if path == "/api/requests/resolve":
+                try:
+                    body = self._read_json_body()
+                    req_id = str(body.get("id") or "").strip()
+                    status = str(body.get("status") or "done").strip()
+                    note = str(body.get("resolution_note") or "").strip()
+                    if not req_id:
+                        self._send_json({"error": "`id` は必須です。"}, HTTPStatus.BAD_REQUEST)
+                        return
+                    with STATE_LOCK:
+                        reqs = coach_cli.resolve_pending_request(cfg.data_dir, req_id, status=status, resolution_note=note)
+                        refresh_bundle_and_standalone(cfg, None)
+                    self._send_json({
+                        "ok": True,
+                        "pending_requests": reqs,
+                        "pending_count": sum(1 for x in reqs if x.get("status") == "pending"),
+                    })
+                except Exception as exc:
+                    self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+                return
+
+            if path == "/api/ai/feedback":
+                try:
+                    body = self._read_json_body()
+                    pid = str(body.get("problem_id") or "").strip().lower()
+                    purl = str(body.get("problem_url") or "").strip()
+                    hint_level = str(body.get("hint_level") or "lv1").strip()
+                    symptom = str(body.get("symptom") or "stuck").strip()
+                    user_note = str(body.get("user_note") or "").strip()
+                    code_snippet = str(body.get("code_snippet") or "").strip()
+                    auto_loaded_file = ""
+                    if not code_snippet and pid:
+                        try:
+                            found_local = coach_cli.find_local_submission_code(pid)
+                            if found_local.get("found") and found_local.get("code"):
+                                code_snippet = str(found_local["code"])[:24000]
+                                auto_loaded_file = Path(str(found_local.get("path") or "")).name
+                        except Exception:
+                            pass
+                    if not pid and not user_note:
+                        self._send_json({"error": "`problem_id` または `user_note` が必要です。"}, HTTPStatus.BAD_REQUEST)
+                        return
+
+                    api_key, _ = load_gemini_config(cfg.data_dir)
+                    if api_key:
+                        lv_key = hint_level.lower()
+                        level_rules = {
+                            "lv1": (
+                                "【Lv1：きっかけ・問いかけのみ（厳格ネタバレ禁止）】\n"
+                                "- 絶対に書いてはいけないこと：具体的なアルゴリズム名、データ構造名、DPの状態定義、遷移式、数式による結論、ソースコード、バグ箇所の直接指摘。\n"
+                                "- 書くこと：ユーザーが自力で閃くための「視点のヒント」または「考えるべき問い」を1〜2個だけ。\n"
+                                "- コードがある場合：バグの答えは言わず、「どの入力パターンや前提条件を疑うべきか」という確認観点だけを1つ示す。\n"
+                                "- 分量：日本語で100〜180文字以内（箇条書き最大2点）。前置き・見出し・締めの挨拶は一切書かない。"
+                            ),
+                            "lv2": (
+                                "【Lv2：着眼点・最小反例（結論の手前で止める）】\n"
+                                "- 絶対に書いてはいけないこと：完成された遷移式、式変形の最終結果、実装手順の完全な解説、ソースコード、そのまま貼れる修正案。\n"
+                                "- 書くこと：問題の構造を捉えるための着眼点（またはアプローチ候補・最小の反例・見落としやすい制約）を2〜3点まで。\n"
+                                "- 必ず「具体的な式や実装は自分で組み立てる」余白を残して手前で止めること。\n"
+                                "- コードがある場合：怪しいロジックの領域や、破綻する小さい入力例（反例）のヒントだけ示し、修正コードは書かない。\n"
+                                "- 分量：日本語で200〜350文字以内（箇条書き最大3点）。前置き・締めの挨拶は一切書かない。"
+                            ),
+                            "lv3": (
+                                "【Lv3：原因特定・解法ガイド（完成コード全文は禁止）】\n"
+                                "- 絶対に書いてはいけないこと：そのまま提出できる完成コード全文の出力。\n"
+                                "- 書くこと：核心となる解法・式変形、またはコード内の具体的なバグ箇所と修正方針。\n"
+                                "- 分量：日本語で500文字以内。前置き・締めの挨拶は書かず要点のみ。"
+                            ),
+                        }
+                        sys_inst = (
+                            "あなたはAtCoderの競技プログラミング専属コーチです。\n"
+                            "ユーザーの自力考察力を伸ばすことが最優先であり、指定レベルを超えたネタバレは厳禁です。\n"
+                            "以下のルールと文字数上限を絶対に厳守してください。\n\n"
+                            + level_rules.get(lv_key, level_rules["lv1"])
+                        )
+                        prompt_text = (
+                            f"問題ID: {pid}\nURL: {purl}\n状況: {symptom}\n希望レベル: {hint_level}\n"
+                            f"ユーザーの相談メモ: {user_note}\n"
+                        )
+                        if code_snippet:
+                            compact_code = compact_cpp_code(code_snippet, max_len=12000)
+                            if lv_key == "lv1":
+                                code_note = "\n作成中コード（バグ箇所や答えは直接言わず、疑うべき観点・入力条件だけ1つ示すこと）:"
+                            elif lv_key == "lv2":
+                                code_note = "\n作成中コード（修正コードは書かず、破綻する最小反例や怪しい前提だけ示すこと）:"
+                            else:
+                                code_note = "\n作成中コード（具体的なバグ箇所と修正方針を指摘すること。完成コード全文は出さないこと）:"
+                            prompt_text += f"{code_note}\n```\n{compact_code}\n```\n"
+
+                        feedback, used_model = call_gemini_generate(
+                            cfg.data_dir,
+                            sys_inst=sys_inst,
+                            prompt_text=prompt_text,
+                            temperature=0.4,
+                        )
+                        self._send_json({
+                            "ok": True,
+                            "mode": "live",
+                            "model": used_model,
+                            "feedback": feedback or "(応答が空でした)",
+                            "auto_loaded_code": bool(auto_loaded_file),
+                            "auto_loaded_file": auto_loaded_file,
+                        })
+                        return
+
+                    with STATE_LOCK:
+                        entry = coach_cli.add_pending_request(cfg.data_dir, {
+                            "request_type": "hint",
+                            "problem_id": pid,
+                            "problem_url": purl,
+                            "hint_level": hint_level,
+                            "symptom": symptom,
+                            "user_note": user_note or f"AIフィードバック依頼 ({pid})",
+                            "code_snippet": code_snippet,
+                            "elapsed_sec": int(body.get("elapsed_sec") or 0),
+                        })
+                        reqs = coach_cli.load_pending_requests(cfg.data_dir)
+                        refresh_bundle_and_standalone(cfg, None)
+                    self._send_json({
+                        "ok": True,
+                        "mode": "queued",
+                        "entry": entry,
+                        "pending_requests": reqs,
+                        "message": "GEMINI_API_KEY 未設定のため AI相談メモ に保存しました（環境変数 GEMINI_API_KEY または data/ai_config.json を設定するとその場で即時返答できます）。",
+                    })
+                except Exception as exc:
+                    self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+                return
+
+            if path == "/api/system/vscode_config":
+                try:
+                    body = self._read_json_body()
+                    ws_raw = str(body.get("workspace_dir") or "").strip().strip('"')
+                    install_tasks = bool(body.get("install_tasks", True))
+                    if not ws_raw:
+                        self._send_json({"error": "フォルダパスを入力してください。"}, HTTPStatus.BAD_REQUEST)
+                        return
+                    ws_path = Path(ws_raw).expanduser()
+                    if not ws_path.exists():
+                        self._send_json({"error": f"フォルダが見つかりません: {ws_path}"}, HTTPStatus.BAD_REQUEST)
+                        return
+                    cfg_file = cfg.data_dir / "vscode_config.json"
+                    coach_cli.save_json(cfg_file, {"workspace_dir": str(ws_path)})
+                    tasks_installed = False
+                    if install_tasks:
+                        vscode_dir = ws_path / ".vscode"
+                        vscode_dir.mkdir(parents=True, exist_ok=True)
+                        helper_path = str(coach_cli.REPO_ROOT / "scripts" / "vscode_helper.py")
+                        tasks_file = vscode_dir / "tasks.json"
+                        existing_tasks = []
+                        if tasks_file.exists():
+                            try:
+                                prev_obj = json.loads(tasks_file.read_text(encoding="utf-8-sig"))
+                                existing_tasks = [
+                                    t for t in (prev_obj.get("tasks") or [])
+                                    if not str(t.get("label") or "").startswith("AtCoder Coach:")
+                                ]
+                            except Exception:
+                                existing_tasks = []
+                        coach_tasks = [
+                            {
+                                "label": "AtCoder Coach: AIアドバイス (Lv1 方針ヒント)",
+                                "type": "shell",
+                                "command": "py",
+                                "args": [helper_path, "ai", "--file", "${file}", "--level", "lv1", "--symptom", "stuck"],
+                                "presentation": {"reveal": "always", "panel": "dedicated", "clear": True},
+                                "problemMatcher": [],
+                            },
+                            {
+                                "label": "AtCoder Coach: AIコード講評・バグ探し (Lv3)",
+                                "type": "shell",
+                                "command": "py",
+                                "args": [helper_path, "ai", "--file", "${file}", "--level", "lv3", "--symptom", "wa"],
+                                "presentation": {"reveal": "always", "panel": "dedicated", "clear": True},
+                                "problemMatcher": [],
+                            },
+                            {
+                                "label": "AtCoder Coach: 解いた！を記録",
+                                "type": "shell",
+                                "command": "py",
+                                "args": [helper_path, "solved", "--file", "${file}"],
+                                "presentation": {"reveal": "always", "panel": "dedicated", "clear": True},
+                                "problemMatcher": [],
+                            },
+                        ]
+                        coach_cli.save_json(tasks_file, {"version": "2.0.0", "tasks": existing_tasks + coach_tasks})
+                        tasks_installed = True
+                    self._send_json({"ok": True, "workspace_dir": str(ws_path), "tasks_installed": tasks_installed})
+                except Exception as exc:
+                    self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+                return
+
+            if path == "/api/system/open_vscode":
+                try:
+                    import shutil
+                    body = self._read_json_body()
+                    pid = re.sub(r"[^a-zA-Z0-9_-]", "", str(body.get("problem_id") or "").strip().lower())
+                    code_bin = shutil.which("code") or shutil.which("code.cmd")
+                    if not code_bin:
+                        for cand in [
+                            Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Microsoft VS Code" / "Code.exe",
+                            Path("C:/Program Files/Microsoft VS Code/Code.exe"),
+                        ]:
+                            if str(cand) and cand.exists():
+                                code_bin = str(cand)
+                                break
+                    if not code_bin:
+                        self._send_json({"error": "VS Code の `code` コマンドが見つかりません（VS Code で PATH 追加を実行してください）。"}, HTTPStatus.BAD_REQUEST)
+                        return
+
+                    ws_dir = coach_cli.REPO_ROOT / "workspace"
+                    cfg_file = cfg.data_dir / "vscode_config.json"
+                    if cfg_file.exists():
+                        try:
+                            vc = json.loads(cfg_file.read_text(encoding="utf-8-sig"))
+                            custom_ws = str(vc.get("workspace_dir") or "").strip()
+                            if custom_ws and Path(custom_ws).exists():
+                                ws_dir = Path(custom_ws)
+                        except Exception:
+                            pass
+
+                    target_path = ws_dir
+                    if pid:
+                        ws_dir.mkdir(parents=True, exist_ok=True)
+                        cpp_file = ws_dir / f"{pid}.cpp"
+                        if not cpp_file.exists():
+                            header = f"// {pid} - https://atcoder.jp/contests/{pid.split('_')[0]}/tasks/{pid}\n" if "_" in pid else f"// {pid}\n"
+                            tpl_path = coach_cli.REPO_ROOT / "template" / "main.cpp"
+                            if tpl_path.exists():
+                                tpl_body = tpl_path.read_text(encoding="utf-8", errors="replace")
+                                cpp_file.write_text(header + tpl_body, encoding="utf-8")
+                            else:
+                                cpp_file.write_text(
+                                    header + "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    return 0;\n}\n",
+                                    encoding="utf-8",
+                                )
+                        subprocess.Popen([code_bin, str(ws_dir), str(cpp_file)])
+                        target_path = cpp_file
+                    else:
+                        subprocess.Popen([code_bin, str(ws_dir)])
+                    self._send_json({"ok": True, "path": str(target_path)})
+                except Exception as exc:
+                    self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+                return
+
+            if path == "/api/system/pull":
+                try:
+                    proc = subprocess.run(
+                        ["git", "pull", "--ff-only"],
+                        cwd=str(coach_cli.REPO_ROOT),
+                        capture_output=True,
+                        text=True,
+                        timeout=30,
+                    )
+                    out = (proc.stdout or "").strip()
+                    err = (proc.stderr or "").strip()
+                    if proc.returncode != 0:
+                        self._send_json({"error": err or out or "git pull に失敗しました"}, HTTPStatus.BAD_REQUEST)
+                        return
+                    self._send_json({"ok": True, "message": out or "Already up to date."})
+                except Exception as exc:
+                    self._send_json({"error": str(exc)}, HTTPStatus.INTERNAL_SERVER_ERROR)
+                return
+
+            if path == "/api/system/apply_zip":
+                try:
+                    body = self._read_json_body()
+                    b64 = str(body.get("zip_base64") or "").strip()
+                    if not b64:
+                        self._send_json({"error": "ZIPデータが空です。"}, HTTPStatus.BAD_REQUEST)
+                        return
+                    raw_bytes = base64.b64decode(b64, validate=True)
+                    with STATE_LOCK:
+                        updated = apply_update_zip_bytes(raw_bytes, coach_cli.REPO_ROOT)
+                    self._send_json({"ok": True, "updated_files": updated})
+                except Exception as exc:
+                    self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+                return
+
+            if path == "/api/system/restart":
+                self._send_json({"ok": True, "restarting": True})
+                srv = self.server
+
+                def _do_restart() -> None:
+                    import time as _time
+                    _time.sleep(0.35)
+                    try:
+                        srv.shutdown()
+                        srv.server_close()
+                    except Exception:
+                        pass
+                    os.execv(sys.executable, [sys.executable, *sys.argv])
+
+                threading.Thread(target=_do_restart, daemon=True).start()
+                return
+
             self._send_json({"error": f"Not found: {path}"}, HTTPStatus.NOT_FOUND)
 
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A003
@@ -1045,6 +1823,15 @@ def main(argv: list[str] | None = None) -> int:
         data_dir=Path(args.data_dir),
         port=args.port,
     )
+
+    try:
+        import urllib.request
+        with urllib.request.urlopen(f"http://{args.host}:{args.port}/api/health", timeout=0.8) as r:
+            if r.status == 200:
+                print(f"AtCoder Coach server is already running at http://localhost:{args.port}. Exiting.")
+                return 0
+    except Exception:
+        pass
 
     server = ThreadingHTTPServer((args.host, args.port), make_handler(cfg))
     url = f"http://localhost:{args.port}"

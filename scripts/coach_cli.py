@@ -58,6 +58,7 @@ WEB_INDEX_PATH = REPO_ROOT / "web" / "index.html"
 STANDALONE_DASHBOARD_PATH = REPO_ROOT / "dashboard.html"
 DOCS_INDEX_PATH = REPO_ROOT / "docs" / "index.html"
 DOCS_DATA_PATH = REPO_ROOT / "docs" / "data.json"
+EXTENSION_DIR = REPO_ROOT / "extension"
 EMBEDDED_DATA_MARKER = "/*__EMBEDDED_DASHBOARD_DATA__*/null"
 
 DIFF_BUCKETS: list[tuple[str, str, int, int | None]] = [
@@ -633,6 +634,15 @@ def _get_local_code_roots() -> list[Path]:
         for seg in env_dirs.split(os.pathsep):
             if seg.strip():
                 roots.append(Path(seg.strip()))
+    vsc_cfg_path = REPO_ROOT / "data" / "vscode_config.json"
+    if vsc_cfg_path.exists():
+        try:
+            vsc_cfg = json.loads(vsc_cfg_path.read_text(encoding="utf-8-sig"))
+            ws_dir = str(vsc_cfg.get("workspace_dir") or "").strip()
+            if ws_dir:
+                roots.append(Path(ws_dir))
+        except Exception:
+            pass
     cfg = _load_local_config()
     for d in cfg.get("local_code_dirs") or []:
         if str(d).strip():
@@ -659,6 +669,8 @@ def find_local_submission_code(problem_id: str) -> dict[str, Any]:
         rel_candidates = [
             Path("contest") / contest / task / "main.cpp",
             Path("practice") / contest / task / "main.cpp",
+            Path(contest) / task / "main.cpp",
+            Path(contest) / f"{task}.cpp",
             Path(contest) / f"{pid}.cpp",
             Path("scratch") / pid / "main.cpp",
             Path("scratch") / f"{pid}.cpp",
@@ -1756,9 +1768,17 @@ def load_pattern_book(data_dir: Path) -> list[dict[str, Any]]:
     if path.exists():
         data = load_json(path)
         if isinstance(data, list):
+            today_iso = datetime.now(JST).date().isoformat()
+            for item in data:
+                if isinstance(item, dict):
+                    item.setdefault("review_stage", 0)
+                    if not item.get("next_review_date"):
+                        item["next_review_date"] = today_iso
             return data
-    save_json(path, DEFAULT_PATTERN_BOOK)
-    return list(DEFAULT_PATTERN_BOOK)
+    today_iso = datetime.now(JST).date().isoformat()
+    seeded = [dict(x, review_stage=0, next_review_date=today_iso) for x in DEFAULT_PATTERN_BOOK]
+    save_json(path, seeded)
+    return seeded
 
 
 def save_pattern_book(data_dir: Path, items: list[dict[str, Any]]) -> None:
@@ -1781,6 +1801,92 @@ def load_daily_plan_store(data_dir: Path) -> dict[str, Any]:
 
 def save_daily_plan_store(data_dir: Path, store: dict[str, Any]) -> None:
     save_json(data_dir / "daily_plan.json", store)
+
+
+def load_pending_requests(data_dir: Path) -> list[dict[str, Any]]:
+    path = data_dir / "pending_requests.json"
+    if path.exists():
+        data = load_json(path)
+        if isinstance(data, list):
+            return data
+    save_json(path, [])
+    return []
+
+
+def save_pending_requests(data_dir: Path, items: list[dict[str, Any]]) -> None:
+    save_json(data_dir / "pending_requests.json", items)
+
+
+def add_pending_request(data_dir: Path, req: dict[str, Any]) -> dict[str, Any]:
+    items = load_pending_requests(data_dir)
+    req_id = str(req.get("id") or "").strip()
+    if req_id:
+        existing = next((x for x in items if isinstance(x, dict) and x.get("id") == req_id), None)
+        if existing is not None:
+            return existing
+    now_str = datetime.now(JST).strftime("%Y-%m-%d %H:%M JST")
+    entry = {
+        "id": str(req.get("id") or f"req-{int(datetime.now().timestamp() * 1000)}"),
+        "created_at": str(req.get("created_at") or now_str),
+        "status": "pending",
+        "request_type": str(req.get("request_type") or "review").strip(),
+        "problem_id": str(req.get("problem_id") or "").strip().lower(),
+        "problem_url": str(req.get("problem_url") or "").strip(),
+        "hint_level": str(req.get("hint_level") or "").strip(),
+        "symptom": str(req.get("symptom") or "").strip(),
+        "user_note": str(req.get("user_note") or "").strip(),
+        "code_snippet": str(req.get("code_snippet") or "")[:12000],
+        "elapsed_sec": int(req.get("elapsed_sec") or 0),
+    }
+    items.insert(0, entry)
+    save_pending_requests(data_dir, items[:100])
+    return entry
+
+
+def resolve_pending_request(
+    data_dir: Path,
+    req_id: str,
+    status: str = "done",
+    resolution_note: str = "",
+) -> list[dict[str, Any]]:
+    items = load_pending_requests(data_dir)
+    now_str = datetime.now(JST).strftime("%Y-%m-%d %H:%M JST")
+    if status == "delete":
+        items = [x for x in items if x.get("id") != req_id]
+    else:
+        for x in items:
+            if x.get("id") == req_id:
+                x["status"] = status
+                x["resolved_at"] = now_str
+                if resolution_note:
+                    x["resolution_note"] = resolution_note
+                break
+    save_pending_requests(data_dir, items)
+    return items
+
+
+def auto_complete_weekly_tasks(data_dir: Path, stats: dict[str, Any]) -> list[str]:
+    state_path = data_dir / "dashboard_state.json"
+    if not state_path.exists():
+        return []
+    state = load_json(state_path)
+    if not isinstance(state, dict):
+        return []
+    ac_set = set((stats.get("ac_problems") or {}).keys())
+    completed_pids: list[str] = []
+    changed = False
+    for t in state.get("weekly_tasks") or []:
+        if not isinstance(t, dict):
+            continue
+        pid = str(t.get("problem_id") or "").strip().lower()
+        if pid and pid in ac_set and not t.get("done"):
+            t["done"] = True
+            changed = True
+            completed_pids.append(pid)
+    if changed:
+        state["updated_at_jst"] = datetime.now(JST).strftime("%Y-%m-%d %H:%M:%S JST")
+        save_json(state_path, state)
+    return completed_pids
 
 
 WEEKDAY_THEMES: dict[int, dict[str, Any]] = {
@@ -2149,7 +2255,8 @@ def generate_daily_plan(
     store = load_daily_plan_store(data_dir)
     existing = store.get("plans", {}).get(today_iso)
     if (
-        existing
+        isinstance(existing, dict)
+        and isinstance(existing.get("items"), list)
         and not force_regenerate
         and existing.get("mode") == mode
         and normalize_focus_mode(existing.get("focus")) == fk
@@ -2314,13 +2421,16 @@ def reroll_daily_slot(
     if not plan:
         raise ValueError("本日のプランが見つかりません。")
     items = plan.get("items", [])
-    idx = next((i for i, x in enumerate(items) if x.get("slot_id") == slot_id), -1)
+    if not isinstance(items, list):
+        raise ValueError("本日のプラン形式が不正です。再編成を実行してください。")
+    idx = next((i for i, x in enumerate(items) if isinstance(x, dict) and x.get("slot_id") == slot_id), -1)
     if idx < 0:
         raise ValueError(f"指定枠が見つかりません: {slot_id}")
 
     cur = items[idx]
-    used_ids = {x["problem_id"] for x in items}
-    spec = cur.get("slot_spec") or {"kind": cur.get("kind", "unsolved")}
+    used_ids = {str(x.get("problem_id") or "") for x in items if isinstance(x, dict) and x.get("problem_id")}
+    raw_spec = cur.get("slot_spec")
+    spec = raw_spec if isinstance(raw_spec, dict) else {"kind": cur.get("kind", "unsolved")}
     fk = normalize_focus_mode(plan.get("focus"))
     focus_label = FOCUS_MODES[fk]["label"]
     tag_map = load_merged_problem_tags(data_dir)
@@ -2388,6 +2498,77 @@ def reroll_daily_slot(
     }
 
 
+def record_problem_activity(
+    data_dir: Path,
+    user: str,
+    cache_dir: Path,
+    problem_id: str,
+    elapsed_sec: int = 0,
+    mark_daily_done: bool = True,
+    add_weekly_hours: bool = True,
+) -> dict[str, Any]:
+    """Sync a solved/completed problem across Today's Mission and Weekly Goal/Tasks."""
+    pid = (problem_id or "").strip().lower()
+    if not pid:
+        return {"updated_daily": False, "updated_weekly": False}
+
+    today_iso = datetime.now(JST).date().isoformat()
+    updated_daily = False
+    target_min = 20
+
+    store = load_daily_plan_store(data_dir)
+    plan = store.get("plans", {}).get(today_iso)
+    if plan and isinstance(plan.get("items"), list):
+        for it in plan["items"]:
+            if str(it.get("problem_id") or "").lower() == pid:
+                target_min = int(it.get("target_min") or 20)
+                if mark_daily_done and not it.get("done"):
+                    it["done"] = True
+                    updated_daily = True
+        if updated_daily:
+            save_daily_plan_store(data_dir, store)
+
+    catalog, stats = load_cached_state(user, cache_dir)
+    state = load_or_init_dashboard_state(data_dir, user, catalog, stats)
+    weekly = state.setdefault("weekly", {})
+    logged_map = weekly.setdefault("auto_logged_dates", {})
+    today_logged = set(logged_map.get(today_iso) or [])
+
+    updated_weekly = False
+    if add_weekly_hours and pid not in today_logged:
+        add_hours = (elapsed_sec / 3600.0) if elapsed_sec > 0 else (target_min / 60.0)
+        add_hours = round(max(0.1, min(3.0, add_hours)), 1)
+        weekly["hours_logged"] = round(float(weekly.get("hours_logged") or 0.0) + add_hours, 1)
+        state.setdefault("profile", {})["weekly_hours_logged"] = weekly["hours_logged"]
+        today_logged.add(pid)
+        logged_map[today_iso] = sorted(today_logged)
+        # Keep only last 14 days in auto_logged_dates
+        for old_k in sorted(logged_map.keys())[:-14]:
+            logged_map.pop(old_k, None)
+        updated_weekly = True
+
+    for t in weekly.get("tasks") or []:
+        if isinstance(t, dict) and not t.get("done") and pid in str(t.get("text") or "").lower():
+            t["done"] = True
+            updated_weekly = True
+
+    if updated_weekly:
+        save_json(data_dir / "dashboard_state.json", state)
+
+    return {
+        "updated_daily": updated_daily,
+        "updated_weekly": updated_weekly,
+        "weekly": weekly,
+        "daily_plan": {
+            "today": plan,
+            "sr_schedule": store.get("sr_schedule", {}),
+            "flash_drill_logs": store.get("flash_drill_logs", [])[:30],
+            "modes": DAILY_MODES,
+            "focus_modes": list(FOCUS_MODES.values()),
+        } if plan else None,
+    }
+
+
 def update_daily_item_status(
     data_dir: Path,
     slot_id: str,
@@ -2431,6 +2612,7 @@ def update_daily_item_status(
         "sr_schedule": store.get("sr_schedule", {}),
         "flash_drill_logs": store.get("flash_drill_logs", [])[:30],
         "modes": DAILY_MODES,
+        "focus_modes": list(FOCUS_MODES.values()),
     }
 
 
@@ -3054,7 +3236,22 @@ def load_review_queue(data_dir: Path) -> list[dict[str, Any]]:
     if not path.exists():
         return []
     data = load_json(path)
-    return data if isinstance(data, list) else []
+    if not isinstance(data, list):
+        return []
+    cutoff_epoch = int(time.time()) - 14 * 86400
+    changed = False
+    for item in data:
+        if isinstance(item, dict) and item.get("status") == "pending":
+            ep = int(item.get("submitted_epoch") or 0)
+            if ep > 0 and ep < cutoff_epoch:
+                item["status"] = "archived"
+                changed = True
+    if changed:
+        try:
+            save_json(path, data)
+        except Exception:
+            pass
+    return data
 
 
 def save_review_queue(data_dir: Path, queue: list[dict[str, Any]]) -> None:
@@ -3421,6 +3618,56 @@ def compute_vcon_analytics(history: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+
+def build_recent_ac_problems(
+    submissions: list[dict[str, Any]],
+    catalog: dict[str, dict[str, Any]],
+    limit: int = 30,
+) -> list[dict[str, Any]]:
+    """Build list of recently AC'd unique problems (newest first) with AC/non-AC links."""
+    by_pid: dict[str, dict[str, Any]] = {}
+    ordered = sorted(
+        submissions,
+        key=lambda s: int(s.get("epoch_second") or 0),
+        reverse=True,
+    )
+    for sub in ordered:
+        pid = str(sub.get("problem_id") or "").strip().lower()
+        if not pid:
+            continue
+        res = str(sub.get("result") or "")
+        ep = int(sub.get("epoch_second") or 0)
+        cid = str(sub.get("contest_id") or (pid.split("_")[0] if "_" in pid else ""))
+        sid = sub.get("id")
+        sub_url = f"https://atcoder.jp/contests/{cid}/submissions/{sid}" if cid and sid else ""
+
+        if res == "AC":
+            if pid not in by_pid:
+                meta = catalog.get(pid) or {}
+                diff = meta.get("difficulty")
+                by_pid[pid] = {
+                    "problem_id": pid,
+                    "title": meta.get("title") or pid,
+                    "difficulty": diff,
+                    "color": diff_color_label(diff),
+                    "problem_url": meta.get("url") or (f"https://atcoder.jp/contests/{cid}/tasks/{pid}" if cid else ""),
+                    "ac_submission_id": sid,
+                    "ac_url": sub_url,
+                    "latest_non_ac_url": "",
+                    "wa_count": 0,
+                    "language": str(sub.get("language") or ""),
+                    "submitted_epoch": ep,
+                    "submitted_at": datetime.fromtimestamp(ep, JST).strftime("%Y-%m-%d %H:%M JST") if ep else "",
+                }
+        else:
+            if pid in by_pid:
+                by_pid[pid]["wa_count"] += 1
+                if not by_pid[pid]["latest_non_ac_url"] and sub_url:
+                    by_pid[pid]["latest_non_ac_url"] = sub_url
+
+    items = sorted(by_pid.values(), key=lambda x: int(x.get("submitted_epoch") or 0), reverse=True)
+    return items[:limit]
+
 def build_dashboard_bundle(
     user: str,
     data_dir: Path,
@@ -3487,6 +3734,7 @@ def build_dashboard_bundle(
     vcon_history = load_vcon_history(data_dir)
     vcon_analytics = compute_vcon_analytics(vcon_history)
     review_queue = load_review_queue(data_dir)
+    pending_requests = load_pending_requests(data_dir)
     problem_tags = load_merged_problem_tags(data_dir)
     pattern_book = load_pattern_book(data_dir)
     daily_store = load_daily_plan_store(data_dir)
@@ -3509,6 +3757,7 @@ def build_dashboard_bundle(
     bug_dna = compute_bug_dna(review_queue, state.get("weakness_logs", []), submissions)
     contest_time_loss = compute_contest_time_loss(submissions, contests, catalog, limit=10)
     warmup_pool = build_warmup_pool(catalog, stats, limit=40)
+    recent_ac_problems = build_recent_ac_problems(submissions, catalog, limit=30)
 
     bundle = {
         "generated_at_jst": datetime.now(JST).strftime("%Y-%m-%d %H:%M:%S JST"),
@@ -3527,10 +3776,13 @@ def build_dashboard_bundle(
         "vcon_history": vcon_history,
         "vcon_analytics": vcon_analytics,
         "review_queue": review_queue,
+        "recent_ac_problems": recent_ac_problems,
+        "pending_requests": pending_requests,
     }
     save_json(cache_dir / "dashboard_data.json", bundle)
     build_standalone_dashboard_html(bundle, output_path=STANDALONE_DASHBOARD_PATH)
     build_github_pages_files(bundle)
+    build_extension_files(bundle)
     return bundle
 
 
@@ -3559,6 +3811,1116 @@ def build_github_pages_files(
         nojekyll.write_text("", encoding="utf-8")
     return docs_index_path
 
+
+def build_extension_files(
+    bundle: dict[str, Any],
+    template_path: Path = WEB_INDEX_PATH,
+    ext_dir: Path = EXTENSION_DIR,
+) -> Path | None:
+    """Generate Manifest V3 Chrome Extension files (Shadow DOM Content Script + Auto-Flush Background)."""
+    if not template_path.exists():
+        return None
+    ext_dir.mkdir(parents=True, exist_ok=True)
+    html_src = template_path.read_text(encoding="utf-8")
+    m = re.search(r"<script>(.*)</script>", html_src, re.DOTALL)
+    if not m:
+        return None
+
+    app_js = m.group(1).lstrip("\r\n")
+    ext_html = html_src[: m.start()] + '<script src="app.js"></script>' + html_src[m.end() :]
+
+    (ext_dir / "dashboard.html").write_text(ext_html, encoding="utf-8")
+    (ext_dir / "app.js").write_text(app_js, encoding="utf-8")
+    (ext_dir / "data.json").write_text(
+        json.dumps(bundle, ensure_ascii=False, separators=(",", ":")),
+        encoding="utf-8",
+    )
+
+    manifest = {
+        "manifest_version": 3,
+        "name": "AtCoder Coach Dashboard",
+        "version": "2.7.0",
+        "description": "AtCoder専属コーチ（ワンクリック「解いた！」蓄え・まとめ反映・Shadow DOMバー・即時AIフィードバック）",
+        "action": {
+            "default_title": "AtCoder Coach を開く",
+        },
+        "background": {
+            "service_worker": "background.js",
+        },
+        "content_scripts": [
+            {
+                "matches": [
+                    "https://atcoder.jp/contests/*/tasks/*",
+                    "https://atcoder.jp/contests/*/submissions*",
+                ],
+                "js": ["content.js"],
+                "run_at": "document_idle",
+            }
+        ],
+        "permissions": ["storage", "tabs"],
+        "host_permissions": [
+            "http://127.0.0.1/*",
+            "http://localhost/*",
+        ],
+    }
+    (ext_dir / "manifest.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+
+    bg_js = r"""async function openOrFocusDashboard() {
+  const url = chrome.runtime.getURL("dashboard.html");
+  const tabs = await chrome.tabs.query({ url });
+  if (tabs && tabs.length > 0) {
+    const tab = tabs[0];
+    await chrome.tabs.update(tab.id, { active: true });
+    if (tab.windowId !== undefined) {
+      await chrome.windows.update(tab.windowId, { focused: true });
+    }
+  } else {
+    await chrome.tabs.create({ url });
+  }
+}
+
+async function updateBadgeCount() {
+  try {
+    const res = await chrome.storage.local.get(["ac_coach_ext_logs"]);
+    const logs = Array.isArray(res.ac_coach_ext_logs) ? res.ac_coach_ext_logs : [];
+    const unsynced = logs.filter(x => x && !x.syncedToServer).length;
+    await chrome.action.setBadgeText({ text: unsynced > 0 ? String(unsynced) : "" });
+    await chrome.action.setBadgeBackgroundColor({ color: "#10b981" });
+    return unsynced;
+  } catch (_) {
+    return 0;
+  }
+}
+
+chrome.runtime.onInstalled.addListener(() => { updateBadgeCount(); });
+chrome.runtime.onStartup.addListener(() => { updateBadgeCount(); });
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && changes.ac_coach_ext_logs) {
+    updateBadgeCount();
+  }
+});
+
+chrome.action.onClicked.addListener(() => {
+  openOrFocusDashboard();
+});
+
+async function probeServer(base) {
+  const ctrl = new AbortController();
+  const tid = setTimeout(() => ctrl.abort(), 750);
+  try {
+    const r = await fetch(base + "/api/health", { cache: "no-store", signal: ctrl.signal });
+    if (!r.ok) return "";
+    const j = await r.json().catch(() => ({}));
+    return j && j.ok ? base : "";
+  } catch (_) {
+    return "";
+  } finally {
+    clearTimeout(tid);
+  }
+}
+
+async function detectLocalServerBase() {
+  const b8000 = await probeServer("http://127.0.0.1:8000");
+  if (b8000) return b8000;
+  const b8001 = await probeServer("http://127.0.0.1:8001");
+  return b8001 || "";
+}
+
+async function postToLocalServer(base, path, payload) {
+  const res = await fetch(base + path, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Coach-Request": "1",
+    },
+    body: JSON.stringify(payload),
+  });
+  return res;
+}
+
+async function sendEntryToServer(base, entry) {
+  if (entry.kind === "hint") {
+    const r = await postToLocalServer(base, "/api/requests", {
+      id: entry.id,
+      request_type: "hint",
+      problem_id: entry.problem_id,
+      problem_url: entry.problem_url,
+      hint_level: entry.hint_level || "lv1",
+      symptom: entry.symptom || "stuck",
+      user_note: entry.memo || ("問題ページからのAI相談 (" + entry.problem_id + ")"),
+      code_snippet: entry.code_snippet || "",
+      elapsed_sec: entry.elapsed_sec || 0,
+    });
+    return r.ok;
+  }
+  const rWl = await postToLocalServer(base, "/api/weakness", {
+    id: entry.id,
+    problem_id: entry.problem_id,
+    title: entry.title || entry.problem_id,
+    url: entry.problem_url,
+    status: entry.status || "AC済",
+    tags: Array.isArray(entry.tags) ? entry.tags : [],
+    memo: entry.memo || (entry.kind === "solved" ? "拡張機能からワンクリック記録" : (entry.status || "問題ページ記録")),
+    prevention: entry.prevention || "",
+    elapsed_sec: entry.elapsed_sec || 0,
+  });
+  if (rWl.ok && entry.send_ai) {
+    await postToLocalServer(base, "/api/requests", {
+      id: "req-" + entry.id,
+      request_type: entry.status === "解説AC" ? "similar" : "review",
+      problem_id: entry.problem_id,
+      problem_url: entry.problem_url,
+      user_note: entry.memo || "",
+      code_snippet: entry.code_snippet || "",
+      elapsed_sec: entry.elapsed_sec || 0,
+    }).catch(() => {});
+  }
+  return rWl.ok;
+}
+
+async function flushUnsyncedLogs(base) {
+  if (!base) return 0;
+  const res = await chrome.storage.local.get(["ac_coach_ext_logs"]);
+  const logs = Array.isArray(res.ac_coach_ext_logs) ? res.ac_coach_ext_logs : [];
+  let flushed = 0;
+  for (const item of logs) {
+    if (!item || item.syncedToServer) continue;
+    try {
+      const ok = await sendEntryToServer(base, item);
+      if (ok) {
+        item.syncedToServer = true;
+        flushed++;
+      }
+    } catch (_) {}
+  }
+  if (flushed > 0) {
+    await chrome.storage.local.set({ ac_coach_ext_logs: logs });
+    await updateBadgeCount();
+  }
+  return flushed;
+}
+
+async function appendAndSyncExtLog(entry) {
+  const base = await detectLocalServerBase();
+  if (base) {
+    try {
+      entry.syncedToServer = await sendEntryToServer(base, entry);
+      await flushUnsyncedLogs(base);
+    } catch (_) {}
+  }
+  const res = await chrome.storage.local.get(["ac_coach_ext_logs"]);
+  const logs = Array.isArray(res.ac_coach_ext_logs) ? res.ac_coach_ext_logs : [];
+  logs.unshift(entry);
+  const sliced = logs.slice(0, 150);
+  await chrome.storage.local.set({ ac_coach_ext_logs: sliced });
+  const unsyncedCount = await updateBadgeCount();
+  return { entry, unsyncedCount };
+}
+
+chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  if (!msg || !msg.type) return false;
+
+  if (msg.type === "OPEN_DASHBOARD") {
+    openOrFocusDashboard().then(() => sendResponse({ ok: true }));
+    return true;
+  }
+
+  if (msg.type === "FLUSH_EXT_LOGS") {
+    (async () => {
+      const base = await detectLocalServerBase();
+      const count = await flushUnsyncedLogs(base);
+      const unsyncedCount = await updateBadgeCount();
+      sendResponse({ ok: true, flushed: count, unsyncedCount, connected: Boolean(base) });
+    })();
+    return true;
+  }
+
+  if (msg.type === "SAVE_SOLVED_QUICK") {
+    (async () => {
+      const p = msg.payload || {};
+      const sec = Number(p.elapsed_sec || 0);
+      const minStr = sec > 0 ? (" [所要" + Math.max(1, Math.round(sec / 60)) + "分]") : "";
+      const entry = {
+        id: "ext-solved-" + Date.now() + "-" + Math.floor(Math.random() * 1000),
+        kind: "solved",
+        created_at: new Date().toLocaleString("ja-JP"),
+        problem_id: p.problem_id || "",
+        title: p.title || p.problem_id || "",
+        problem_url: p.problem_url || "",
+        status: "AC済",
+        tags: [],
+        memo: "✓ 解いた！" + minStr,
+        prevention: "",
+        elapsed_sec: sec,
+        send_ai: false,
+        syncedToServer: false,
+      };
+      const { entry: saved, unsyncedCount } = await appendAndSyncExtLog(entry);
+      sendResponse({ ok: true, syncedToServer: saved.syncedToServer, unsyncedCount, entry: saved });
+    })();
+    return true;
+  }
+
+  if (msg.type === "SAVE_QUICK_REVIEW") {
+    (async () => {
+      const p = msg.payload || {};
+      const entry = {
+        id: "ext-qr-" + Date.now() + "-" + Math.floor(Math.random() * 1000),
+        kind: "quick_review",
+        created_at: new Date().toLocaleString("ja-JP"),
+        problem_id: p.problem_id || "",
+        title: p.title || p.problem_id || "",
+        problem_url: p.problem_url || "",
+        status: p.status || "AC済",
+        tags: Array.isArray(p.tags) ? p.tags : [],
+        memo: p.memo || "",
+        prevention: p.prevention || "",
+        elapsed_sec: Number(p.elapsed_sec || 0),
+        code_snippet: p.code_snippet || "",
+        send_ai: Boolean(p.send_ai),
+        syncedToServer: false,
+      };
+      const { entry: saved, unsyncedCount } = await appendAndSyncExtLog(entry);
+      sendResponse({ ok: true, syncedToServer: saved.syncedToServer, unsyncedCount, entry: saved });
+    })();
+    return true;
+  }
+
+  if (msg.type === "AI_FEEDBACK_REQUEST") {
+    (async () => {
+      const p = msg.payload || {};
+      const base = await detectLocalServerBase();
+      if (base) {
+        try {
+          const res = await postToLocalServer(base, "/api/ai/feedback", p);
+          const json = await res.json().catch(() => ({}));
+          if (res.ok) {
+            sendResponse({ ok: true, ...json });
+            return;
+          }
+          sendResponse({ ok: false, mode: "server_error", error: json.error || ("HTTP " + res.status) });
+          return;
+        } catch (err) {
+          sendResponse({ ok: false, mode: "server_error", error: String(err) });
+          return;
+        }
+      }
+      const entry = {
+        id: "ext-hint-" + Date.now() + "-" + Math.floor(Math.random() * 1000),
+        kind: "hint",
+        created_at: new Date().toLocaleString("ja-JP"),
+        problem_id: p.problem_id || "",
+        title: p.title || p.problem_id || "",
+        problem_url: p.problem_url || "",
+        hint_level: p.hint_level || "lv1",
+        symptom: p.symptom || "stuck",
+        memo: p.user_note || "",
+        code_snippet: p.code_snippet || "",
+        elapsed_sec: Number(p.elapsed_sec || 0),
+        syncedToServer: false,
+      };
+      const { entry: saved, unsyncedCount } = await appendAndSyncExtLog(entry);
+      sendResponse({ ok: true, mode: "offline_queued", unsyncedCount, entry: saved });
+    })();
+    return true;
+  }
+
+  if (msg.type === "OPEN_VSCODE") {
+    (async () => {
+      const base = await detectLocalServerBase();
+      if (!base) {
+        sendResponse({ ok: false, error: "ローカルサーバー未起動" });
+        return;
+      }
+      try {
+        const res = await postToLocalServer(base, "/api/system/open_vscode", msg.payload || {});
+        const json = await res.json().catch(() => ({}));
+        sendResponse({ ok: res.ok, ...json });
+      } catch (e) {
+        sendResponse({ ok: false, error: String(e) });
+      }
+    })();
+    return true;
+  }
+
+  return false;
+});
+"""
+    (ext_dir / "background.js").write_text(bg_js, encoding="utf-8")
+
+    # Remove legacy content.css if present (now encapsulated inside Shadow DOM)
+    old_css = ext_dir / "content.css"
+    if old_css.exists():
+        old_css.unlink()
+
+    content_js = r"""(function () {
+  if (document.getElementById("ac-coach-ext-host")) return;
+
+  const taskMatch = location.pathname.match(/^\/contests\/([^/]+)\/tasks\/([^/]+)/);
+  const subMatch = location.pathname.match(/^\/contests\/([^/]+)\/submissions(?:\/(\d+))?/);
+  if (!taskMatch && !subMatch) return;
+
+  let problemId = "";
+  let problemUrl = "";
+  let rawTitle = "";
+  let prefilledCode = "";
+  let detectedAcOnSub = false;
+
+  if (taskMatch) {
+    problemId = taskMatch[2].toLowerCase();
+    problemUrl = location.origin + location.pathname;
+    const titleEl = document.querySelector(".h2") || document.querySelector("h2");
+    rawTitle = titleEl ? titleEl.textContent.replace(/\s+/g, " ").replace(/Editorial.*$/i, "").trim() : problemId;
+  } else if (subMatch && subMatch[2]) {
+    const taskLink = document.querySelector('a[href*="/tasks/"]');
+    if (!taskLink) return;
+    const hrefMatch = (taskLink.getAttribute("href") || "").match(/\/contests\/([^/]+)\/tasks\/([^/?#]+)/);
+    if (!hrefMatch) return;
+    problemId = hrefMatch[2].toLowerCase();
+    problemUrl = location.origin + "/contests/" + hrefMatch[1] + "/tasks/" + hrefMatch[2];
+    rawTitle = (taskLink.textContent || problemId).trim();
+    const codeEl = document.getElementById("submission-code");
+    if (codeEl) prefilledCode = (codeEl.textContent || "").slice(0, 24000);
+    const judgeEl = document.getElementById("judge-status");
+    const judgeTxt = judgeEl ? (judgeEl.textContent || "").trim() : "";
+    if (judgeTxt === "AC") detectedAcOnSub = true;
+  } else {
+    return;
+  }
+
+  function detectLiveContest() {
+    const timerEl = document.getElementById("fixed-server-timer");
+    const timerTxt = timerEl ? (timerEl.textContent || "") : "";
+    if (/残り|Remaining/i.test(timerTxt)) return true;
+    const durationEl = document.querySelector(".contest-duration");
+    if (durationEl && /開催中|Running/i.test(document.body.innerText.slice(0, 1200))) return true;
+    return false;
+  }
+  const isLiveContest = detectLiveContest();
+
+  const TIMER_KEY = "ac_coach_timers";
+  const AUTO_TIMER_KEY = "ac_coach_auto_timer";
+  const COLLAPSED_KEY = "ac_coach_bar_collapsed";
+  let timerState = { running: false, accumSec: 0, startEpochMs: 0 };
+  let tickId = null;
+
+  const host = document.createElement("div");
+  host.id = "ac-coach-ext-host";
+  host.style.cssText = "position:fixed;left:16px;bottom:16px;z-index:2147483000;";
+  const shadow = host.attachShadow({ mode: "open" });
+
+  const styleEl = document.createElement("style");
+  styleEl.textContent = `
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", sans-serif; }
+    .wrap { color: #e2e8f0; font-size: 13px; line-height: 1.45; }
+    .bar {
+      background: rgba(15, 23, 42, 0.96);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      border-radius: 12px;
+      padding: 7px 10px;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.45);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      backdrop-filter: blur(8px);
+      transition: border-color 0.2s, background 0.2s;
+    }
+    .bar.flash-ok { border-color: #22c55e; background: rgba(6, 78, 59, 0.95); }
+    .bar.hidden { display: none; }
+    .pill-min {
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.32);
+      color: #94a3b8;
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+      display: none;
+      align-items: center;
+      gap: 5px;
+      opacity: 0.55;
+      transition: opacity 0.2s, border-color 0.2s, color 0.2s, background 0.2s;
+    }
+    .pill-min:hover {
+      opacity: 1;
+      background: rgba(15, 23, 42, 0.94);
+      border-color: rgba(56, 189, 248, 0.55);
+      color: #e2e8f0;
+    }
+    .pill-min.show { display: inline-flex; }
+    .pid { font-family: ui-monospace, SFMono-Regular, monospace; font-weight: 700; color: #67e8f9; font-size: 12px; }
+    .clock { font-family: ui-monospace, SFMono-Regular, monospace; font-weight: 700; font-size: 14px; color: #e2e8f0; min-width: 44px; text-align: center; }
+    .btn {
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      background: rgba(30, 41, 59, 0.9);
+      color: #e2e8f0;
+      border-radius: 8px;
+      padding: 5px 9px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn:hover { background: rgba(51, 65, 85, 0.95); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-solved {
+      background: linear-gradient(135deg, #10b981, #059669);
+      border-color: transparent;
+      color: #ecfdf5;
+    }
+    .btn-solved:hover { filter: brightness(1.08); }
+    .btn-hint { border-color: rgba(250, 204, 21, 0.45); color: #fde047; }
+    .btn-ghost { background: transparent; border-color: transparent; color: #94a3b8; padding: 4px 6px; }
+    .btn-ghost:hover { color: #e2e8f0; background: rgba(148, 163, 184, 0.14); }
+    .panel {
+      position: absolute;
+      left: 0;
+      bottom: 52px;
+      width: 390px;
+      max-width: calc(100vw - 32px);
+      background: #0f172a;
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      border-radius: 12px;
+      padding: 13px;
+      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.58);
+      display: none;
+    }
+    .panel.open { display: block; }
+    .panel-sm { width: 250px; padding: 10px; }
+    .panel-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+    .panel-title { font-size: 13.5px; font-weight: 700; color: #f8fafc; }
+    .chip-row { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 9px; }
+    .chip {
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      background: rgba(30, 41, 59, 0.8);
+      color: #cbd5e1;
+      border-radius: 999px;
+      padding: 4px 9px;
+      font-size: 11.5px;
+      cursor: pointer;
+    }
+    .chip.active { background: rgba(6, 182, 212, 0.25); border-color: #22d3ee; color: #cffafe; font-weight: 600; }
+    .input, .textarea {
+      width: 100%;
+      background: #020617;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      border-radius: 8px;
+      padding: 7px 9px;
+      color: #f8fafc;
+      font-size: 12.5px;
+      margin-bottom: 8px;
+    }
+    .textarea { min-height: 76px; font-family: ui-monospace, SFMono-Regular, monospace; font-size: 11.5px; resize: vertical; }
+    .sub { font-size: 11px; color: #94a3b8; margin-bottom: 6px; }
+    .ai-box {
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 8px;
+      padding: 9px;
+      font-size: 12px;
+      color: #e2e8f0;
+      white-space: pre-wrap;
+      max-height: 210px;
+      overflow-y: auto;
+      margin-top: 8px;
+      display: none;
+    }
+    .ai-box.show { display: block; }
+    .toast {
+      position: absolute;
+      left: 0;
+      bottom: 52px;
+      background: rgba(16, 185, 129, 0.96);
+      color: #fff;
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.35);
+      display: none;
+      white-space: nowrap;
+    }
+    .toast.show { display: block; }
+  `;
+
+  const wrap = document.createElement("div");
+  wrap.className = "wrap";
+  const toastEl = document.createElement("div");
+  toastEl.className = "toast";
+
+  function showExtToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    clearTimeout(showExtToast._t);
+    showExtToast._t = setTimeout(() => toastEl.classList.remove("show"), 3200);
+  }
+
+  function safeSendMessage(msg, cb) {
+    try {
+      if (typeof chrome === "undefined" || !chrome.runtime || !chrome.runtime.sendMessage) {
+        showExtToast("⚠ 拡張機能が更新されました。ページを F5 で再読み込みしてください");
+        if (cb) cb(null);
+        return;
+      }
+      chrome.runtime.sendMessage(msg, res => {
+        if (chrome.runtime.lastError) {
+          showExtToast("⚠ 拡張機能が更新されました。ページを F5 で再読み込みしてください");
+          if (cb) cb(null);
+          return;
+        }
+        if (cb) cb(res);
+      });
+    } catch (_) {
+      showExtToast("⚠ 拡張機能が更新されました。ページを F5 で再読み込みしてください");
+      if (cb) cb(null);
+    }
+  }
+
+  function getElapsedSec() {
+    if (!timerState.running) return timerState.accumSec || 0;
+    return (timerState.accumSec || 0) + Math.max(0, Math.floor((Date.now() - (timerState.startEpochMs || Date.now())) / 1000));
+  }
+
+  async function saveTimerState() {
+    try {
+      const res = await chrome.storage.local.get([TIMER_KEY]);
+      const map = (res && res[TIMER_KEY]) || {};
+      map[problemId] = timerState;
+      await chrome.storage.local.set({ [TIMER_KEY]: map });
+    } catch (_) {}
+  }
+
+  const bar = document.createElement("div");
+  bar.className = "bar";
+  const pillBtn = document.createElement("button");
+  pillBtn.type = "button";
+  pillBtn.className = "pill-min";
+  pillBtn.textContent = "Coach";
+  pillBtn.title = "AtCoder Coach を開く";
+
+  const pidSpan = document.createElement("span");
+  pidSpan.className = "pid";
+  pidSpan.textContent = detectedAcOnSub ? ("🎉 " + problemId) : problemId;
+
+  const clockSpan = document.createElement("span");
+  clockSpan.className = "clock";
+  clockSpan.style.fontSize = "12px";
+  clockSpan.style.color = "#94a3b8";
+  clockSpan.textContent = "";
+
+  const btnTimer = document.createElement("button");
+  btnTimer.type = "button";
+  btnTimer.className = "btn";
+  btnTimer.textContent = "▶";
+  btnTimer.title = "計測開始 / 一時停止";
+
+  const btnSolved = document.createElement("button");
+  btnSolved.type = "button";
+  btnSolved.className = "btn btn-solved";
+  btnSolved.textContent = detectedAcOnSub ? "✓ 解いたとして記録" : "✓ 解いた！";
+  btnSolved.title = "ワンクリックで拡張機能に蓄える（更新時にまとめて反映）";
+
+  const btnQr = document.createElement("button");
+  btnQr.type = "button";
+  btnQr.className = "btn";
+  btnQr.textContent = "📝 振り返り";
+  btnQr.title = "詰まった原因・解説ACメモを残す";
+
+  const btnHint = document.createElement("button");
+  btnHint.type = "button";
+  btnHint.className = "btn btn-hint";
+  btnHint.textContent = "💡 AI相談";
+  if (isLiveContest) btnHint.style.display = "none";
+
+  const btnGear = document.createElement("button");
+  btnGear.type = "button";
+  btnGear.className = "btn btn-ghost";
+  btnGear.textContent = "⚙";
+  btnGear.title = "設定・ダッシュボード";
+
+  function formatQuietElapsed(sec) {
+    const m = Math.floor(sec / 60);
+    if (m < 5) return "";
+    return "~" + (Math.floor(m / 5) * 5) + "m";
+  }
+
+  function renderClock() {
+    const sec = getElapsedSec();
+    const quiet = formatQuietElapsed(sec);
+    clockSpan.textContent = quiet || (timerState.running ? "計測中" : "");
+    clockSpan.title = "経過目安（5分刻み・秒数は非表示でバックグラウンド計測）";
+    btnTimer.textContent = timerState.running ? "⏸" : "▶";
+    if (pillBtn.classList.contains("show")) {
+      pillBtn.textContent = "Coach";
+      pillBtn.title = "AtCoder Coach を開く" + (quiet ? ("（目安 " + quiet + "）") : "");
+    }
+  }
+
+  function startTick() {
+    if (tickId) clearInterval(tickId);
+    tickId = setInterval(renderClock, 5000);
+    renderClock();
+  }
+
+  btnTimer.addEventListener("click", async () => {
+    if (timerState.running) {
+      timerState.accumSec = getElapsedSec();
+      timerState.running = false;
+    } else {
+      timerState.startEpochMs = Date.now();
+      timerState.running = true;
+      startTick();
+    }
+    renderClock();
+    await saveTimerState();
+  });
+
+  btnSolved.addEventListener("click", async () => {
+    if (btnSolved.disabled) return;
+    btnSolved.disabled = true;
+    const sec = getElapsedSec();
+    timerState = { running: false, accumSec: 0, startEpochMs: 0 };
+    renderClock();
+    await saveTimerState();
+    safeSendMessage(
+      {
+        type: "SAVE_SOLVED_QUICK",
+        payload: {
+          problem_id: problemId,
+          title: rawTitle,
+          problem_url: problemUrl,
+          elapsed_sec: sec,
+        },
+      },
+      res => {
+        btnSolved.disabled = false;
+        if (!res) return;
+        bar.classList.add("flash-ok");
+        setTimeout(() => bar.classList.remove("flash-ok"), 1800);
+        if (res && res.syncedToServer) {
+          showExtToast("✓ 記録しました！（ダッシュボードへ即時反映済）");
+        } else {
+          const n = (res && res.unsyncedCount) || 1;
+          showExtToast("✓ 蓄えました！（未反映 " + n + "件・あとでまとめて更新）");
+        }
+      }
+    );
+  });
+
+  // Settings Popover
+  const gearPanel = document.createElement("div");
+  gearPanel.className = "panel panel-sm";
+  const autoLbl = document.createElement("label");
+  autoLbl.style.cssText = "display:flex;align-items:center;gap:6px;font-size:12px;color:#cbd5e1;cursor:pointer;margin-bottom:8px;";
+  const autoChk = document.createElement("input");
+  autoChk.type = "checkbox";
+  autoLbl.append(autoChk, document.createTextNode("ページを開いたら自動計測"));
+
+  const btnVscode = document.createElement("button");
+  btnVscode.type = "button";
+  btnVscode.className = "btn";
+  btnVscode.style.cssText = "width:100%;margin-bottom:6px;text-align:left;";
+  btnVscode.textContent = "💻 VS Code でこの問題を開く";
+  btnVscode.addEventListener("click", () => {
+    safeSendMessage({ type: "OPEN_VSCODE", payload: { problem_id: problemId } }, res => {
+      if (res && res.ok) showExtToast("💻 VS Code を起動しました");
+      else showExtToast((res && res.error) ? ("⚠ " + res.error) : "ローカルサーバー起動時のみ利用できます");
+    });
+  });
+
+  const btnDash = document.createElement("button");
+  btnDash.type = "button";
+  btnDash.className = "btn";
+  btnDash.style.cssText = "width:100%;margin-bottom:6px;text-align:left;";
+  btnDash.textContent = "🏠 ダッシュボードを開く";
+  btnDash.addEventListener("click", () => safeSendMessage({ type: "OPEN_DASHBOARD" }));
+
+  const btnMin = document.createElement("button");
+  btnMin.type = "button";
+  btnMin.className = "btn btn-ghost";
+  btnMin.style.cssText = "width:100%;text-align:left;";
+  btnMin.textContent = "＿ バーを小さく折りたたむ";
+
+  gearPanel.append(autoLbl, btnVscode, btnDash, btnMin);
+
+  async function setCollapsed(collapsed, persist = true) {
+    bar.classList.toggle("hidden", collapsed);
+    pillBtn.classList.toggle("show", collapsed);
+    if (collapsed) closeAllPanels();
+    renderClock();
+    if (persist) {
+      try { await chrome.storage.local.set({ [COLLAPSED_KEY]: collapsed }); } catch (_) {}
+    }
+  }
+
+  btnMin.addEventListener("click", () => setCollapsed(true, true));
+  pillBtn.addEventListener("click", () => setCollapsed(false, true));
+
+  autoChk.addEventListener("change", async () => {
+    try { await chrome.storage.local.set({ [AUTO_TIMER_KEY]: autoChk.checked }); } catch (_) {}
+    if (autoChk.checked && !timerState.running && taskMatch) {
+      timerState.startEpochMs = Date.now();
+      timerState.running = true;
+      startTick();
+      await saveTimerState();
+    }
+  });
+
+  async function initBarState() {
+    try {
+      const res = await chrome.storage.local.get([TIMER_KEY, AUTO_TIMER_KEY, COLLAPSED_KEY]);
+      const map = (res && res[TIMER_KEY]) || {};
+      if (map[problemId]) timerState = map[problemId];
+      const autoOn = Boolean(res && res[AUTO_TIMER_KEY]);
+      autoChk.checked = autoOn;
+      if (autoOn && taskMatch && !timerState.running && (timerState.accumSec || 0) === 0) {
+        timerState.startEpochMs = Date.now();
+        timerState.running = true;
+        await saveTimerState();
+      }
+      const defaultCollapsed = (res && typeof res[COLLAPSED_KEY] === "boolean") ? res[COLLAPSED_KEY] : true;
+      await setCollapsed(defaultCollapsed, false);
+    } catch (_) {
+      await setCollapsed(true, false);
+    }
+    if (timerState.running) startTick();
+    else renderClock();
+  }
+
+  // AI Feedback / Hint Panel
+  const hintPanel = document.createElement("div");
+  hintPanel.className = "panel";
+  if (!isLiveContest) {
+    const head = document.createElement("div");
+    head.className = "panel-head";
+    const t = document.createElement("div");
+    t.className = "panel-title";
+    t.textContent = "💡 AIフィードバック・相談";
+    const xBtn = document.createElement("button");
+    xBtn.type = "button";
+    xBtn.className = "btn btn-ghost";
+    xBtn.textContent = "✕";
+    xBtn.addEventListener("click", () => hintPanel.classList.remove("open"));
+    head.append(t, xBtn);
+
+    let sit = prefilledCode ? "wa" : "stuck";
+    let currentLv = "lv1";
+
+    const noteIn = document.createElement("input");
+    noteIn.className = "input";
+    noteIn.placeholder = "聞きたいこと（空欄のままでもOK・ローカル.cpp自動読込）";
+
+    const optDetails = document.createElement("details");
+    optDetails.style.cssText = "margin-bottom:8px;font-size:11.5px;color:#94a3b8;";
+    const optSummary = document.createElement("summary");
+    optSummary.style.cssText = "cursor:pointer;user-select:none;margin-bottom:6px;";
+    optSummary.textContent = "⚙ 状況・コードを手動指定（省略時はローカル.cppを自動参照）";
+    optDetails.appendChild(optSummary);
+
+    const sitRow = document.createElement("div");
+    sitRow.className = "chip-row";
+    [["stuck", "方針が立たない"], ["wa", "WAが取れない"], ["tle", "TLEする"], ["review", "ACコード講評"]].forEach(([val, lbl]) => {
+      const c = document.createElement("button");
+      c.type = "button";
+      c.className = "chip" + (val === sit ? " active" : "");
+      c.textContent = lbl;
+      c.addEventListener("click", () => {
+        sit = val;
+        sitRow.querySelectorAll(".chip").forEach(b => b.classList.remove("active"));
+        c.classList.add("active");
+      });
+      sitRow.appendChild(c);
+    });
+
+    const codeIn = document.createElement("textarea");
+    codeIn.className = "textarea";
+    codeIn.placeholder = "書いたコード（空欄ならローカルの " + problemId + ".cpp を自動読込）";
+    if (prefilledCode) codeIn.value = prefilledCode;
+    optDetails.append(sitRow, codeIn);
+
+    const aiMeta = document.createElement("div");
+    aiMeta.style.cssText = "font-size:11px;color:#94a3b8;margin-top:6px;display:none;";
+
+    const aiOut = document.createElement("div");
+    aiOut.className = "ai-box";
+
+    const stepRow = document.createElement("div");
+    stepRow.style.cssText = "display:none;gap:6px;margin-top:8px;flex-wrap:wrap;";
+
+    const btnRow = document.createElement("div");
+    btnRow.style.cssText = "display:flex;gap:6px;";
+
+    const sendBtn = document.createElement("button");
+    sendBtn.type = "button";
+    sendBtn.className = "btn btn-solved";
+    sendBtn.style.flex = "1";
+    sendBtn.textContent = "💡 まず最小ヒントをもらう（Lv1）";
+
+    const copyBtn = document.createElement("button");
+    copyBtn.type = "button";
+    copyBtn.className = "btn";
+    copyBtn.textContent = "📋";
+    copyBtn.title = "質問文をコピー";
+
+    copyBtn.addEventListener("click", async () => {
+      const promptTxt = "問題: " + problemId + " (" + problemUrl + ")\n状況: " + sit + " / " + currentLv + "\nメモ: " + (noteIn.value || "(なし)") + (codeIn.value ? ("\n\nコード:\n" + codeIn.value) : "");
+      try { await navigator.clipboard.writeText(promptTxt); showExtToast("📋 相談文をコピーしました"); } catch (_) {}
+    });
+
+    let aiBusy = false;
+    let lv1GuardTimer = null;
+    function requestHint(targetLv) {
+      if (aiBusy) return;
+      aiBusy = true;
+      currentLv = targetLv;
+      sendBtn.disabled = true;
+      sendBtn.textContent = targetLv === "lv1" ? "最小ヒント取得中..." : (targetLv === "lv2" ? "Lv2ヒント取得中..." : "Lv3解説取得中...");
+      stepRow.querySelectorAll("button").forEach(b => { b.disabled = true; });
+      const sec = getElapsedSec();
+      safeSendMessage(
+        {
+          type: "AI_FEEDBACK_REQUEST",
+          payload: {
+            problem_id: problemId,
+            title: rawTitle,
+            problem_url: problemUrl,
+            hint_level: targetLv,
+            symptom: sit,
+            user_note: noteIn.value.trim() || ("[" + sit + "/" + targetLv + "] AIフィードバック依頼"),
+            code_snippet: codeIn.value.trim(),
+            elapsed_sec: sec,
+          },
+        },
+        res => {
+          aiBusy = false;
+          sendBtn.disabled = false;
+          sendBtn.textContent = "💡 最小ヒントをもらう（Lv1）";
+          stepRow.querySelectorAll("button").forEach(b => { b.disabled = false; });
+          if (res && res.mode === "live" && res.feedback) {
+            if (lv1GuardTimer) { clearInterval(lv1GuardTimer); lv1GuardTimer = null; }
+            aiOut.textContent = res.feedback;
+            aiOut.classList.add("show");
+            const lvTag = targetLv === "lv1" ? "Lv1 きっかけ" : (targetLv === "lv2" ? "Lv2 着眼点・反例" : "Lv3 原因特定・解法");
+            const fileTag = res.auto_loaded_file ? (" · 📂 " + res.auto_loaded_file + " を自動参照") : "";
+            aiMeta.textContent = "🤖 " + lvTag + fileTag;
+            aiMeta.style.display = "block";
+            stepRow.innerHTML = "";
+            if (targetLv === "lv1") {
+              const shownAt = Date.now();
+              const b2 = document.createElement("button");
+              b2.type = "button";
+              b2.className = "btn";
+              b2.style.flex = "1";
+              const updateGuardLabel = () => {
+                const remMin = Math.ceil((180000 - (Date.now() - shownAt)) / 60000);
+                if (remMin > 0) {
+                  b2.textContent = "▶ もう少し具体的に（Lv2・あと" + remMin + "分推奨）";
+                } else {
+                  b2.textContent = "▶ もう少し具体的に（Lv2）";
+                  if (lv1GuardTimer) { clearInterval(lv1GuardTimer); lv1GuardTimer = null; }
+                }
+              };
+              updateGuardLabel();
+              lv1GuardTimer = setInterval(updateGuardLabel, 15000);
+              b2.addEventListener("click", () => requestHint("lv2"));
+              const b3 = document.createElement("button");
+              b3.type = "button";
+              b3.className = "btn btn-ghost";
+              b3.textContent = "Lv3 原因・解法";
+              b3.addEventListener("click", () => requestHint("lv3"));
+              stepRow.append(b2, b3);
+              stepRow.style.display = "flex";
+            } else if (targetLv === "lv2") {
+              const b3 = document.createElement("button");
+              b3.type = "button";
+              b3.className = "btn";
+              b3.style.flex = "1";
+              b3.textContent = "▶ 原因・解法を見る（Lv3）";
+              b3.addEventListener("click", () => requestHint("lv3"));
+              stepRow.append(b3);
+              stepRow.style.display = "flex";
+            } else {
+              stepRow.style.display = "none";
+            }
+            showExtToast("🤖 " + lvTag + " を表示しました");
+          } else if (res && res.mode === "queued") {
+            aiOut.textContent = res.message || "AI相談メモに保存しました（GEMINI_API_KEYを設定するとその場で即時返答できます）";
+            aiOut.classList.add("show");
+            showExtToast("🤖 AI相談メモに保存しました");
+          } else if (res && res.mode === "server_error") {
+            aiOut.textContent = "⚠ サーバーエラー: " + (res.error || "応答に失敗しました");
+            aiOut.classList.add("show");
+            showExtToast("⚠ AI応答エラー（詳細はパネル参照）");
+          } else if (res && res.mode === "offline_queued") {
+            showExtToast("✓ 相談メモに蓄えました（更新時にまとめて反映）");
+          } else {
+            aiOut.textContent = "⚠ エラー: " + ((res && res.error) || "応答を取得できませんでした");
+            aiOut.classList.add("show");
+            showExtToast("⚠ AI応答エラー（詳細はパネル参照）");
+          }
+        }
+      );
+    }
+
+    sendBtn.addEventListener("click", () => requestHint("lv1"));
+
+    btnRow.append(sendBtn, copyBtn);
+    hintPanel.append(head, noteIn, optDetails, btnRow, aiMeta, aiOut, stepRow);
+  }
+
+  // Quick Review Panel (for struggles / editorial AC)
+  const qrPanel = document.createElement("div");
+  qrPanel.className = "panel";
+  (function buildQr() {
+    const head = document.createElement("div");
+    head.className = "panel-head";
+    const t = document.createElement("div");
+    t.className = "panel-title";
+    t.textContent = "📝 振り返りメモ（詰まり・解説AC）";
+    const xBtn = document.createElement("button");
+    xBtn.type = "button";
+    xBtn.className = "btn btn-ghost";
+    xBtn.textContent = "✕";
+    xBtn.addEventListener("click", () => qrPanel.classList.remove("open"));
+    head.append(t, xBtn);
+
+    let qrStatus = "解説AC";
+    const qrTags = new Set();
+
+    const tagHint = document.createElement("div");
+    tagHint.className = "sub";
+    tagHint.textContent = "主因タグ（複数選択可）";
+
+    const stRow = document.createElement("div");
+    stRow.className = "chip-row";
+    [["AC済", "✓ 苦戦してAC"], ["解説AC", "📖 解説AC"], ["復習中", "⏳ 未AC・撤退"]].forEach(([val, lbl]) => {
+      const c = document.createElement("button");
+      c.type = "button";
+      c.className = "chip" + (val === qrStatus ? " active" : "");
+      c.textContent = lbl;
+      c.addEventListener("click", () => {
+        qrStatus = val;
+        stRow.querySelectorAll(".chip").forEach(b => b.classList.remove("active"));
+        c.classList.add("active");
+      });
+      stRow.appendChild(c);
+    });
+
+    const tagRow = document.createElement("div");
+    tagRow.className = "chip-row";
+    ["考察漏れ", "実装バグ", "コーナーケース", "時間配分", "典型不足"].forEach(tg => {
+      const c = document.createElement("button");
+      c.type = "button";
+      c.className = "chip";
+      c.textContent = tg;
+      c.addEventListener("click", () => {
+        if (qrTags.has(tg)) qrTags.delete(tg);
+        else qrTags.add(tg);
+        c.classList.toggle("active", qrTags.has(tg));
+      });
+      tagRow.appendChild(c);
+    });
+
+    const memoIn = document.createElement("input");
+    memoIn.className = "input";
+    memoIn.placeholder = "1行教訓（例: 後ろからDPに気づけず20分溶かした）";
+    memoIn.addEventListener("keydown", e => {
+      if (e.key === "Enter" && (e.isComposing || e.keyCode === 229)) e.preventDefault();
+    });
+
+    const aiLabel = document.createElement("label");
+    aiLabel.style.cssText = "display:flex;align-items:center;gap:6px;font-size:11.5px;color:#cbd5e1;margin-bottom:9px;cursor:pointer;";
+    const aiChk = document.createElement("input");
+    aiChk.type = "checkbox";
+    aiLabel.append(aiChk, document.createTextNode("🤖 AI相談メモにも送る"));
+
+    const saveBtn = document.createElement("button");
+    saveBtn.type = "button";
+    saveBtn.className = "btn btn-solved";
+    saveBtn.style.width = "100%";
+    saveBtn.textContent = "✓ 振り返りを保存";
+    saveBtn.addEventListener("click", async () => {
+      if (saveBtn.disabled) return;
+      saveBtn.disabled = true;
+      const sec = getElapsedSec();
+      const timeTag = sec > 0 ? "[所要" + Math.max(1, Math.round(sec / 60)) + "分] " : "";
+      const rawMemo = memoIn.value.trim();
+      const fullMemo = timeTag + (rawMemo || qrStatus);
+      if (timerState.running) {
+        timerState = { running: false, accumSec: 0, startEpochMs: 0 };
+        renderClock();
+        await saveTimerState();
+      }
+      safeSendMessage(
+        {
+          type: "SAVE_QUICK_REVIEW",
+          payload: {
+            problem_id: problemId,
+            title: rawTitle,
+            problem_url: problemUrl,
+            status: qrStatus,
+            tags: Array.from(qrTags),
+            memo: fullMemo,
+            prevention: rawMemo,
+            elapsed_sec: sec,
+            code_snippet: prefilledCode,
+            send_ai: aiChk.checked,
+          },
+        },
+        res => {
+          saveBtn.disabled = false;
+          if (!res) return;
+          qrPanel.classList.remove("open");
+          memoIn.value = "";
+          aiChk.checked = false;
+          showExtToast(res && res.syncedToServer
+            ? "✓ 弱点カルテへ即時保存しました！"
+            : "✓ 拡張機能に蓄えました（更新時にまとめて反映）");
+        }
+      );
+    });
+
+    qrPanel.append(head, stRow, tagHint, tagRow, memoIn, aiLabel, saveBtn);
+  })();
+
+  function closeAllPanels() {
+    hintPanel.classList.remove("open");
+    qrPanel.classList.remove("open");
+    gearPanel.classList.remove("open");
+  }
+
+  if (!isLiveContest) {
+    btnHint.addEventListener("click", () => {
+      const open = !hintPanel.classList.contains("open");
+      closeAllPanels();
+      if (open) hintPanel.classList.add("open");
+    });
+  }
+  btnQr.addEventListener("click", () => {
+    const open = !qrPanel.classList.contains("open");
+    closeAllPanels();
+    if (open) qrPanel.classList.add("open");
+  });
+  btnGear.addEventListener("click", () => {
+    const open = !gearPanel.classList.contains("open");
+    closeAllPanels();
+    if (open) gearPanel.classList.add("open");
+  });
+
+  bar.append(pidSpan, clockSpan, btnTimer, btnSolved, btnQr, btnHint, btnGear);
+  wrap.append(hintPanel, qrPanel, gearPanel, bar, pillBtn, toastEl);
+  shadow.append(styleEl, wrap);
+  document.body.appendChild(host);
+  initBarState();
+})();
+"""
+    (ext_dir / "content.js").write_text(content_js, encoding="utf-8")
+    return ext_dir
 
 def build_standalone_dashboard_html(
     bundle: dict[str, Any],
@@ -3661,11 +5023,30 @@ def git_publish_dashboard(
         run_git(["fetch", "origin"])
         ahead_res = run_git(["rev-list", "--count", "HEAD..@{u}"])
         if ahead_res.returncode == 0 and int(ahead_res.stdout.strip() or "0") > 0:
-            # Include untracked new files (-u) so newly created data/*.json are preserved
-            stash_res = run_git(["stash", "push", "-u", "--", *existing])
-            did_stash = stash_res.returncode == 0 and "No local changes to save" not in (stash_res.stdout or "")
+            generated_outputs = ("docs/index.html", "docs/data.json", "data/latest_sync.md")
+            gen_snapshots: dict[str, bytes] = {}
+            for gen in generated_outputs:
+                gen_path = repo_root / gen
+                if gen_path.exists() and gen_path.is_file():
+                    gen_snapshots[gen] = gen_path.read_bytes()
+
+            # Stash all tracked modifications (no -u, so untracked files such as data/ai_config.json are never touched)
+            stash_res = run_git(["stash", "push", "-m", "atcoder-coach-auto-publish"])
+            if stash_res.returncode != 0:
+                detail = (stash_res.stderr or stash_res.stdout or "").strip()
+                return {
+                    "ok": False,
+                    "committed": False,
+                    "pushed": False,
+                    "message": f"ローカル変更の退避 (git stash) に失敗しました: {detail}",
+                }
+            did_stash = "No local changes to save" not in (stash_res.stdout or "")
+
             rb = run_git(["pull", "--rebase"])
             if rb.returncode != 0:
+                rb_detail = "\n".join(
+                    part for part in ((rb.stderr or "").strip(), (rb.stdout or "").strip()) if part
+                )
                 run_git(["rebase", "--abort"])
                 if did_stash:
                     run_git(["stash", "pop"])
@@ -3673,15 +5054,21 @@ def git_publish_dashboard(
                     "ok": False,
                     "committed": False,
                     "pushed": False,
-                    "message": "リモート変更との rebase で競合が発生しました。手動で `git pull --rebase` を解消してください。",
+                    "message": f"リモート変更との rebase でエラーが発生しました: {rb_detail}" if rb_detail else "リモート変更との rebase で競合が発生しました。手動で `git pull --rebase` を解消してください。",
+                    "stderr": (rb.stderr or "").strip(),
+                    "stdout": (rb.stdout or "").strip(),
                 }
+
             if did_stash:
                 pop = run_git(["stash", "pop"])
                 if pop.returncode != 0:
-                    # Auto-resolve ONLY regenerated output files; never blindly drop stash on data/*.json conflicts
-                    for gen in ("docs/index.html", "docs/data.json", "data/latest_sync.md"):
-                        run_git(["checkout", "--theirs", "--", gen])
-                        run_git(["add", "--", gen])
+                    # Auto-resolve ONLY regenerated output files using pre-stash snapshots; never drop stash on data/*.json conflicts
+                    for gen in generated_outputs:
+                        if gen in gen_snapshots:
+                            gen_path = repo_root / gen
+                            gen_path.parent.mkdir(parents=True, exist_ok=True)
+                            gen_path.write_bytes(gen_snapshots[gen])
+                            run_git(["add", "--", gen])
                     unmerged_res = run_git(["diff", "--name-only", "--diff-filter=U"])
                     unresolved = [f.strip() for f in (unmerged_res.stdout or "").splitlines() if f.strip()]
                     if unresolved:
@@ -3802,6 +5189,7 @@ def run_sync_pipeline(
     )
     catalog = build_problem_catalog(problems, models)
     stats = analyze_submissions(submissions)
+    auto_complete_weekly_tasks(data_dir, stats)
     review_queue, added_reviews = update_review_queue(
         data_dir, catalog, submissions, stats, contests=contests
     )
@@ -3999,6 +5387,7 @@ def find_similar_problems(
     attempted_first: bool = False,
     problem_tags: dict[str, list[str]] | None = None,
     tag_filter: str | None = None,
+    include_ac: bool = False,
 ) -> dict[str, Any]:
     ac_set = set(stats["ac_problems"].keys())
     attempted_set = stats["attempted_only"]
@@ -4035,7 +5424,7 @@ def find_similar_problems(
 
     candidates: list[dict[str, Any]] = []
     for cid_pid, p in catalog.items():
-        if cid_pid == pid or cid_pid in ac_set:
+        if cid_pid == pid or (not include_ac and cid_pid in ac_set):
             continue
         diff = p["difficulty"]
         if diff is None or diff < lo or diff > hi:
@@ -4075,6 +5464,7 @@ def find_similar_problems(
                     continue
             tier = 0 if p["series"] in {"abc", "arc"} else 1
 
+        is_ac = cid_pid in ac_set
         is_attempted = cid_pid in attempted_set
         item = dict(p)
         item["delta"] = diff - ref_diff
@@ -4083,13 +5473,14 @@ def find_similar_problems(
         item["tags"] = cand_tags
         item["shared_tags"] = shared_tags
         item["is_attempted"] = is_attempted
-        item["status"] = "Attempted" if is_attempted else "Unsolved"
+        item["is_ac"] = is_ac
+        item["status"] = "AC済" if is_ac else ("Attempted" if is_attempted else "Unsolved")
         candidates.append(item)
 
     if target is not None and not all_contests and len(candidates) < limit:
         existing_ids = {c["id"] for c in candidates}
         for cid_pid, p in catalog.items():
-            if cid_pid == pid or cid_pid in ac_set or cid_pid in existing_ids:
+            if cid_pid == pid or (not include_ac and cid_pid in ac_set) or cid_pid in existing_ids:
                 continue
             diff = p["difficulty"]
             if diff is None or diff < lo or diff > hi:
@@ -4221,6 +5612,32 @@ def cmd_daily(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_pending(args: argparse.Namespace) -> int:
+    data_dir = Path(args.data_dir)
+    if args.resolve:
+        items = resolve_pending_request(data_dir, args.resolve, status="done", resolution_note=args.note or "")
+        print(f"Resolved request `{args.resolve}`. Remaining pending: {sum(1 for x in items if x.get('status') == 'pending')}")
+        return 0
+    items = load_pending_requests(data_dir)
+    pending = [x for x in items if x.get("status") == "pending"] if not args.all else items
+    if args.format == "json":
+        print(json.dumps(pending, ensure_ascii=False, indent=2))
+        return 0
+    if not pending:
+        print("未処理のAI相談リクエストはありません (`data/pending_requests.json`)。")
+        return 0
+    print(f"# Pending AI Coach Requests ({len(pending)} 件)\n")
+    for x in pending:
+        print(f"- **[{x.get('id')}]** `{x.get('request_type')}` / `{x.get('problem_id') or '-'}` ({x.get('created_at')}) status={x.get('status')}")
+        if x.get("hint_level") or x.get("symptom"):
+            print(f"  - level={x.get('hint_level') or '-'} / symptom={x.get('symptom') or '-'}")
+        if x.get("user_note"):
+            print(f"  - note: {x.get('user_note')}")
+        if x.get("code_snippet"):
+            print(f"  - code_snippet: {len(x.get('code_snippet'))} chars")
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="AtCoder Local Coach CLI (AtCoder Problems API + local cache)"
@@ -4285,6 +5702,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_daily.add_argument("--regenerate", action="store_true", help="Force regenerate today's mission")
     p_daily.add_argument("--format", choices=["markdown", "json"], default="markdown")
     p_daily.set_defaults(func=cmd_daily)
+
+    p_pending = sub.add_parser("pending", help="List or resolve pending AI coach requests from Web UI")
+    p_pending.add_argument("--all", action="store_true", help="Show resolved requests as well")
+    p_pending.add_argument("--resolve", default=None, help="Mark request ID as done")
+    p_pending.add_argument("--note", default="", help="Optional resolution note")
+    p_pending.add_argument("--format", choices=["markdown", "json"], default="markdown")
+    p_pending.set_defaults(func=cmd_pending)
 
     return parser
 

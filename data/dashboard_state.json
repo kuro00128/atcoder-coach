@@ -5,7 +5,7 @@
     "highest_rating": 1562,
     "weekly_hours_target_min": 15,
     "weekly_hours_target_max": 20,
-    "weekly_hours_logged": 0,
+    "weekly_hours_logged": 0.7,
     "week_label": "2026-12-09 〜 2026-12-15",
     "goal_blue_date": "2027-03-31",
     "goal_blue_rating": 1600,
@@ -177,6 +177,141 @@
     }
   ],
   "weakness_logs": [
+    {
+      "id": "wl-rev-1796960345405",
+      "date": "2026-12-11",
+      "problem_id": "abc417_d",
+      "title": "D. Takahashi's Expectation",
+      "difficulty": 1230,
+      "color": "水",
+      "url": "https://atcoder.jp/contests/abc417/tasks/abc417_d",
+      "status": "AC済",
+      "tags": [
+        "考察漏れ"
+      ],
+      "memo": "【メモ】L229: dp[i][j]:i番目のギフトを受け取る時点で、テンションがjであるときの、最終的なテンション\nmaxXiを含めて全て行うとMLEするが、あるところまでは下がり続けるので、下がり続ける所はカットすれば良い\nその後に前計算したdpで考えれば良い。\nXが減り続けるラインは、XがMAXを下回るときまで続くので、upper_boundでその値を出す。\ni番目まで下がり続けるとする。\ni+1番目はMAX未満なので、それはdp[i+1][val]で出せば良い\nupper_boundではかれるiのはX - MAX < sumb[i]よりそこまで引いてあげて、上で出せば良い。\n静的チェック上、明らかなテンプレート罠・オーバーフロー・出力遅延パターンは検出されませんでした。WA/TLEが出た場合は境界値（N=1・同値・0/負数）と計算量の定数倍・アルゴリズム正当性を確認してください。",
+      "prevention": "提出前に N=1・同値・境界値・オーバーフローの4点チェックを15秒で実施してから投げる。"
+    },
+    {
+      "id": "wl-rev-1796960301418",
+      "date": "2026-12-11",
+      "problem_id": "arc152_b",
+      "title": "B. Pass on Path",
+      "difficulty": 1628,
+      "color": "青",
+      "url": "https://atcoder.jp/contests/arc152/tasks/arc152_b",
+      "status": "AC済",
+      "tags": [
+        "時間配分"
+      ],
+      "memo": "【メモ】L219: この問題の下限は2 * L(一度も休憩所以外ですれ違うことがない)\n上限は4 * L(1人が移動してからもう1人が移動する)\nすれ違う回数は2回まで\nそして、方向を端以外で変えない最適解が存在する。\n（なぜなら、端以外で方向変換するようなルートが存在した場合、その部分を待つことやそのまま直進することで\n解が悪化しないから。）\nまた、早さが1のみである最適解も存在する。\n（なぜなら、早さが1未満であれば、休憩所で時間をずらすことができる）\nさらに、すれ違う場所を考えると、一方を休憩所にしても良く、それは始点をどこかの休憩所にし、\n左右それぞれ進んでいくルートがよさそう\nよって以下のように考えられる\n始点となる休憩所(i)を全探索する。\nAiに休憩所があるとし、L - Aiにも休憩所がある場合、2 * L\nそうでない場合、L - Ai付近の休憩所で待てば良いので、そこを二分探索\nすれ違うところより前なら、左から行った人のコスト、後ろなら右から行った人のコストが答えになる。\nそしてそのminを取れば良い。\n・`endl` が使われています。出力行が多い問題ではフラッシュでTLEの原因になるため `'\\n'` の使用を推奨します。",
+      "prevention": "`endl` が使われています。出力行が多い問題ではフラッシュでTLEの原因になるため `'\\n'` の使用を推奨します。"
+    },
+    {
+      "id": "ext-solved-1796910746235-840",
+      "date": "2026-12-10",
+      "problem_id": "arc158_b",
+      "title": "B. Sum-Product Ratio",
+      "difficulty": 1446,
+      "color": "水",
+      "url": "https://atcoder.jp/contests/arc158/tasks/arc158_b",
+      "status": "AC済",
+      "tags": [],
+      "memo": "✓ 解いた！ [所要15分]",
+      "prevention": ""
+    },
+    {
+      "id": "ext-qr-1796909179249-982",
+      "date": "2026-12-10",
+      "problem_id": "abc333_f",
+      "title": "F. Bomb Game 2",
+      "difficulty": 1770,
+      "color": "青",
+      "url": "https://atcoder.jp/contests/abc333/tasks/abc333_f",
+      "status": "AC済",
+      "tags": [
+        "考察漏れ"
+      ],
+      "memo": "[所要24分] 後ろに行くパターンを見落としていた",
+      "prevention": "後ろに行くパターンを見落としていた"
+    },
+    {
+      "id": "wl-rev-1796823804183",
+      "date": "2026-12-09",
+      "problem_id": "abc147_d",
+      "title": "D. Xor Sum 4",
+      "difficulty": 1205,
+      "color": "水",
+      "url": "https://atcoder.jp/contests/abc147/tasks/abc147_d",
+      "status": "AC済",
+      "tags": [
+        "実装バグ"
+      ],
+      "memo": "【メモ】L229: bit毎の寄与を考える\n・`mint` が `modint1000000007` になっています。問題指定の法（998244353 / 10^9+7 / 任意mod）と一致しているか確認してください。\n・浮動小数点 `pow()` を検出しました。整数累乗では精度誤差の原因になります。",
+      "prevention": "`mint` が `modint1000000007` になっています。問題指定の法（998244353 / 10^9+7 / 任意mod）と一致しているか確認してください。"
+    },
+    {
+      "id": "wl-rev-1796823776867",
+      "date": "2026-12-09",
+      "problem_id": "abc417_d",
+      "title": "D. Takahashi's Expectation",
+      "difficulty": 1230,
+      "color": "水",
+      "url": "https://atcoder.jp/contests/abc417/tasks/abc417_d",
+      "status": "AC済",
+      "tags": [
+        "考察漏れ"
+      ],
+      "memo": "【メモ】L229: dp[i][j]:i番目のギフトを受け取る時点で、テンションがjであるときの、最終的なテンション\nmaxXiを含めて全て行うとMLEするが、あるところまでは下がり続けるので、下がり続ける所はカットすれば良い\nその後に前計算したdpで考えれば良い。\nXが減り続けるラインは、XがMAXを下回るときまで続くので、upper_boundでその値を出す。\ni番目まで下がり続けるとする。\ni+1番目はMAX未満なので、それはdp[i+1][val]で出せば良い\nupper_boundではかれるiのはX - MAX < sumb[i]よりそこまで引いてあげて、上で出せば良い。\n静的チェック上、明らかなテンプレート罠・オーバーフロー・出力遅延パターンは検出されませんでした。WA/TLEが出た場合は境界値（N=1・同値・0/負数）と計算量の定数倍・アルゴリズム正当性を確認してください。",
+      "prevention": "提出前に N=1・同値・境界値・オーバーフローの4点チェックを15秒で実施してから投げる。"
+    },
+    {
+      "id": "wl-rev-1796808624955",
+      "date": "2026-12-09",
+      "problem_id": "abc128_d",
+      "title": "D. equeue",
+      "difficulty": 1354,
+      "color": "水",
+      "url": "https://atcoder.jp/contests/abc128/tasks/abc128_d",
+      "status": "復習中",
+      "tags": [
+        "考察漏れ"
+      ],
+      "memo": "【メモ】L229: 取る動作をA、詰める動作をBとすると\nAをやった後にBをやる最適解が存在する。\n[l, r]残った区間0indexed\n静的チェック上、明らかなテンプレート罠・オーバーフロー・出力遅延パターンは検出されませんでした。WA/TLEが出た場合は境界値（N=1・同値・0/負数）と計算量の定数倍・アルゴリズム正当性を確認してください。",
+      "prevention": "提出前に N=1・同値・境界値・オーバーフローの4点チェックを15秒で実施してから投げる。"
+    },
+    {
+      "id": "wl-rev-1796808112724",
+      "date": "2026-12-09",
+      "problem_id": "abc487_f",
+      "title": "F. Uninchet",
+      "difficulty": 1723,
+      "color": "青",
+      "url": "https://atcoder.jp/contests/abc487/tasks/abc487_f",
+      "status": "復習中",
+      "tags": [
+        "実装バグ",
+        "コーナーケース",
+        "考察漏れ"
+      ],
+      "memo": "未AC提出（#81320616）から明確なバグを3点特定しました。① 集計側の `for (auto nv : G[v])` に `if (nv == par) continue;` が抜けており、未計算の親 `dp[par]=INF` が `d`, `d2` に混入しています。② `rep(i, K) sum -= d[i];` で子の個数が `K` 未満の頂点（葉など）で範囲外アクセス（RE/UB）が起きます（`min<ll>(K, d.size())` が必須）。③ `sum`（`dp[nv][1]` の和）を `dp[nv][0]` に切り替える増分 `d = dp[nv][0] - dp[nv][1]` を引くのではなく足す（`sum += d[i]`）方向が逆になっており、木DPのコスト定義・状態遷移の再確認が必要です。",
+      "prevention": "木DPは冒頭で子リスト `ch` を1度だけ作って親除外を統一し、上位K個選択は必ず `min<ll>(K, d.size())` でガードする。"
+    },
+    {
+      "id": "wl-rev-1796808022107",
+      "date": "2026-12-09",
+      "problem_id": "abc337_g",
+      "title": "G. Tree Inversion",
+      "difficulty": 2080,
+      "color": "黄",
+      "url": "https://atcoder.jp/contests/abc337/tasks/abc337_g",
+      "status": "AC済",
+      "tags": [
+        "考察漏れ"
+      ],
+      "memo": "【メモ】L219: wを固定する。このとき、wに対する寄与は以下のようになる。\n(wの部分木に対して全て)×(wの部分木ではない頂点に対してwより小さい頂点)\n(wの部分木に対してwより小さい頂点)×(wの部分木ではない頂点に対してすべて)\nwの小さい順から考える。\n最初にオイラーツアーでin[v], out[v]を求めておく。\nwの部分木のサイズはout[v] - in[v]で求められる\nwの部分木に対してwより小さい頂点は、[in[w], out[w])の区間和で求められる\nwの部分木ではない頂点に対してwより小さい頂点は、[0, N) - [in[w], out[w])の区間和で求められる。\nこれを加算すればu != wかつv != wのときは求められる。\nu = wのときは、v < wを満たせば良いので、[0, N)の区間和で求められる\nv = wのときはv < wを満たさないのでNG\n1番目のパターンの時、wで切ると3個以上の森に分かれるときがあるので、wの子であるような頂点の\n全てについて加算しなければならない。\n静的チェック上、明らかなテンプレート罠・オーバーフロー・出力遅延パターンは検出されませんでした。WA/TLEが出た場合は境界値（N=1・同値・0/負数）と計算量の定数倍・アルゴリズム正当性を確認してください。",
+      "prevention": "提出前に N=1・同値・境界値・オーバーフローの4点チェックを15秒で実施してから投げる。"
+    },
     {
       "id": "wl-sub-abc202_e",
       "date": "2026-12-09",
@@ -380,7 +515,7 @@
       "prevention": ""
     }
   ],
-  "updated_at_jst": "2026-12-09 15:53 JST",
+  "updated_at_jst": "2026-12-11 12:39:05 JST",
   "library_tasks": [
     {
       "id": "lib-s1",
@@ -472,5 +607,14 @@
       "text": "ACL convolution（NTT）＆ 最小FPS（多項式操作）",
       "done": false
     }
-  ]
+  ],
+  "weekly": {
+    "auto_logged_dates": {
+      "2026-12-10": [
+        "abc333_f",
+        "arc158_b"
+      ]
+    },
+    "hours_logged": 0.7
+  }
 }

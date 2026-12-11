@@ -484,7 +484,8 @@
     background: rgba(6, 182, 212, 0.06); border: 1px solid rgba(6, 182, 212, 0.25);
     display: grid; gap: 8px; font-size: 12.5px;
   }
-  .ai-fb-row strong { color: #67e8f9; display: block; font-size: 11.5px; margin-bottom: 2px; }
+  .ai-fb-row { white-space: pre-wrap; line-height: 1.6; }
+  .ai-fb-row strong { color: #67e8f9; display: block; font-size: 11.5px; margin-bottom: 3px; }
   .ai-fb-lesson {
     padding: 7px 10px; border-radius: 8px;
     background: rgba(34, 197, 94, 0.1); border-left: 3px solid var(--success);
@@ -680,6 +681,65 @@
     .alert-25-banner { flex-direction: column; align-items: flex-start; font-size: 12px; }
     .toast { left: 12px; right: 12px; bottom: 14px; text-align: center; }
   }
+
+  .auto-sync-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11.5px;
+    color: var(--muted);
+    cursor: pointer;
+    padding: 3px 8px;
+    border-radius: 999px;
+    border: 1px solid rgba(255,255,255,0.12);
+    background: rgba(15,23,42,0.55);
+  }
+  .auto-sync-label input { accent-color: var(--accent); cursor: pointer; }
+  .solve-timer-bar {
+    position: fixed;
+    right: 18px;
+    bottom: 18px;
+    z-index: 95;
+    display: none;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    background: rgba(15, 23, 42, 0.96);
+    border: 1px solid rgba(6, 182, 212, 0.55);
+    border-radius: 12px;
+    padding: 10px 14px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+    backdrop-filter: blur(8px);
+    max-width: min(94vw, 540px);
+  }
+  .solve-timer-bar.open { display: flex; }
+  .solve-timer-bar.warn {
+    border-color: rgba(234, 179, 8, 0.85);
+    box-shadow: 0 0 0 1px rgba(234, 179, 8, 0.35), 0 12px 32px rgba(0, 0, 0, 0.6);
+  }
+  .solve-timer-bar.over {
+    border-color: rgba(239, 68, 68, 0.85);
+    box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.4), 0 12px 32px rgba(0, 0, 0, 0.6);
+  }
+  .solve-timer-clock {
+    font-size: 18px;
+    font-weight: 800;
+    color: #67e8f9;
+    min-width: 62px;
+  }
+  .solve-timer-bar.warn .solve-timer-clock { color: #fde047; }
+  .solve-timer-bar.over .solve-timer-clock { color: #fca5a5; }
+  .req-card {
+    background: rgba(15, 23, 42, 0.65);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 10px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .req-card.pending { border-left: 3px solid var(--accent); }
+  .req-card.done { opacity: 0.68; }
 </style>
 </head>
 <body>
@@ -699,9 +759,16 @@
     </div>
     <div class="header-actions">
       <span class="sync-meta" id="hdr-synced" title="最終同期日時">同期: -</span>
+      <button class="btn btn-sm" id="btn-open-closing" type="button" title="今日の振り返り（最大2件）と3分フラッシュ復習で1日を締める" style="border-color:rgba(168,85,247,0.45);color:#d8b4fe;">
+        <span>🌙 今日の締め</span>
+      </button>
       <button class="btn btn-sm btn-warn" id="btn-precontest" type="button" title="本番15分前チェックカード（バグDNA・5分脳慣らし・目標タイムライン）">
         <span>🚀 本番前</span>
       </button>
+      <label class="auto-sync-label server-only" title="タブに戻ったとき自動で差分同期し、新規ACをミッションに反映します">
+        <input type="checkbox" id="chk-auto-sync" checked />
+        <span>自動同期</span>
+      </label>
       <button class="btn btn-sm btn-primary server-only" id="btn-sync" type="button" title="AtCoder Problems APIから最新提出を差分同期">
         <span id="sync-icon">↻</span>
         <span>Sync</span>
@@ -710,13 +777,15 @@
         <span id="sync-push-icon">⬆</span>
         <span>公開</span>
       </button>
+      <button class="btn btn-sm btn-ghost server-only" id="btn-open-sysupdate" type="button" title="ZIP適用・Git Pull・サーバー再起動をサイト内で完結">
+        <span>⚙</span>
+      </button>
     </div>
   </div>
   <nav class="tabs-wrap" role="tablist">
     <button class="tab-btn active" data-tab="overview" role="tab">概要・今日</button>
     <button class="tab-btn" data-tab="unsolved" role="tab">未AC演習 <span class="tab-count" id="cnt-unsolved">0</span></button>
-    <button class="tab-btn" data-tab="weakness" role="tab">弱点・図鑑 <span class="tab-count" id="cnt-weakness">0</span></button>
-    <button class="tab-btn" data-tab="similar" role="tab">類題検索</button>
+    <button class="tab-btn" data-tab="weakness" role="tab">振り返り・図鑑 <span class="tab-count" id="cnt-weakness">0</span></button>
     <button class="tab-btn" data-tab="vcon" role="tab">バチャ模擬戦 <span class="tab-count" id="cnt-vcon">0</span></button>
   </nav>
 </header>
@@ -735,12 +804,23 @@
     </form>
 
     <!-- TODAY'S MISSION -->
+    <div class="card section-gap" id="ext-unsynced-banner" style="display:none;border-color:rgba(16,185,129,0.55);background:linear-gradient(135deg, rgba(16,185,129,0.14), rgba(6,182,212,0.08));padding:12px 16px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+        <div>
+          <strong style="color:#6ee7b7;" id="ext-banner-title">📦 拡張機能で記録した問題が 0 件あります</strong>
+          <div class="card-sub">「まとめて更新・反映」を押すと、Today's Mission・今週の目標時間・AtCoder最新提出を一括で更新します</div>
+        </div>
+        <button type="button" class="btn btn-primary server-only" id="btn-banner-sync-all">🔄 まとめて更新・反映</button>
+      </div>
+    </div>
+
     <div class="card mission-card-wrap" id="daily-mission-card">
       <div class="card-header" style="margin-bottom:10px;">
         <div>
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <h2 class="card-title" id="dm-title">🎯 Today's Mission</h2>
             <span class="pill pill-cyan" id="dm-progress-pill">0 / 0 完了</span>
+            <span class="pill" id="dm-weekly-pill" title="Today's Mission や拡張機能「解いた！」で自動加算されます">今週 0.0 / 15h</span>
             <span class="pill" id="dm-focus-pill" style="display:none;color:#d8b4fe;border-color:rgba(168,85,247,0.45);background:rgba(168,85,247,0.14);"></span>
           </div>
           <div class="card-sub" id="dm-subtitle">曜日テーマ × 時間モードから有益な既AC復習(SR)と未AC演習を自動編成</div>
@@ -758,30 +838,42 @@
           <button class="chip" type="button" data-action="set-daily-mode" data-mode="light">ライト 1h</button>
           <button class="chip active" type="button" data-action="set-daily-mode" data-mode="standard">標準 2h</button>
           <button class="chip" type="button" data-action="set-daily-mode" data-mode="heavy">ガッツリ 3.5h</button>
+          <button class="btn btn-sm btn-warn server-only" type="button" id="btn-dm-reset-focus" style="display:none;" title="特化モードを解除して普段のバランスに戻す">↺ 普段（バランス）に戻す</button>
           <button class="btn btn-sm btn-ghost server-only" type="button" id="btn-dm-regen" title="今日のメニューを再編成">↻ 再編成</button>
+          <button class="btn btn-sm" type="button" id="btn-open-closing-mission" style="border-color:rgba(168,85,247,0.45);color:#d8b4fe;" title="今日の振り返り・フラッシュ復習で1日を締める">🌙 今日の締め</button>
         </div>
       </div>
       <div class="mission-grid" id="dm-items"></div>
     </div>
 
-    <div class="grid grid-2" id="goal-gauges"></div>
-    <div class="grid grid-4 section-gap" id="kpi-strip"></div>
-
-    <div class="card section-gap">
-      <div class="card-header" style="margin-bottom:10px;">
-        <div>
-          <h2 class="card-title">Difficulty別 AC進捗・消化率</h2>
-          <div class="card-sub">各バーをクリックすると「未AC演習」タブでその色帯を即絞り込みできます</div>
+    <details class="card collapsible-card section-gap" id="overview-stats-details">
+      <summary>
+        <div class="collapse-title-wrap">
+          <span class="collapse-chevron">▶</span>
+          <span class="card-title">📊 統計・進捗を見る（目標・KPI・色別消化率）</span>
+        </div>
+        <span class="collapse-summary-meta" id="overview-stats-meta"></span>
+      </summary>
+      <div class="collapse-body">
+        <div class="grid grid-2" id="goal-gauges"></div>
+        <div class="grid grid-4 section-gap" id="kpi-strip"></div>
+        <div class="card section-gap" style="margin-bottom:0;">
+          <div class="card-header" style="margin-bottom:10px;">
+            <div>
+              <h2 class="card-title">Difficulty別 AC進捗・消化率</h2>
+              <div class="card-sub">各バーをクリックすると「未AC演習」タブでその色帯を即絞り込みできます</div>
+            </div>
+          </div>
+          <div id="diff-bars"></div>
         </div>
       </div>
-      <div id="diff-bars"></div>
-    </div>
+    </details>
 
     <details class="card collapsible-card section-gap" id="weekly-details">
       <summary>
         <div class="collapse-title-wrap">
           <span class="collapse-chevron">▶</span>
-          <span class="card-title">今週の目標時間 &amp; 演習チェックリスト</span>
+          <span class="card-title">週次プラン詳細（Today's Mission と自動連動）</span>
         </div>
         <span class="collapse-summary-meta" id="weekly-summary-meta">0.0h / 15–20h · 0 / 0 完了</span>
       </summary>
@@ -935,44 +1027,27 @@
 
   <!-- TAB 3: WEAKNESS LOG -->
   <section class="tab-panel" id="tab-weakness">
-    <!-- Top Collapsible Analytics: Bug DNA + Live Contest Time-Loss Anatomy -->
-    <details class="card collapsible-card" id="tab3-analytics-details" style="margin-bottom:12px;">
+    <!-- Conditional Offline AI Consultation Queue Banner (hidden when 0) -->
+    <details class="card collapsible-card server-only" id="tab3-pending-req-banner" style="display:none;margin-bottom:12px;border-color:rgba(245,158,11,0.45);">
       <summary>
         <div class="collapse-title-wrap">
           <span class="collapse-chevron">▶</span>
-          <span class="card-title">🧬 バグDNA Top 5 ＆ ⏱ 本番Time-Loss解剖</span>
+          <span class="card-title" style="color:#fde047;">🤖 未処理のオフラインAI相談メモ <span class="tab-count" id="subcnt-req">0</span></span>
         </div>
-        <span class="collapse-summary-meta" id="tab3-analytics-summary-meta">集計中...</span>
+        <span class="collapse-summary-meta">展開して確認・コピー</span>
       </summary>
       <div class="collapse-body">
-        <div class="grid grid-2">
-          <div style="background:rgba(15,23,42,0.5);border:1px solid rgba(255,255,255,0.06);border-radius:10px;padding:13px;">
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
-              <div>
-                <div style="font-weight:700;font-size:13.5px;">🧬 自分のバグDNA Top 5</div>
-                <div class="card-sub">レビュー・カルテ・提出傾向から自動集計</div>
-              </div>
-              <span class="meta-inline" id="dna-total-pill">0 件</span>
-            </div>
-            <div id="bug-dna-panel"></div>
-          </div>
-
-          <div style="background:rgba(15,23,42,0.5);border:1px solid rgba(255,255,255,0.06);border-radius:10px;padding:13px;">
-            <div style="margin-bottom:10px;">
-              <div style="font-weight:700;font-size:13.5px;">⏱ 本番Time-Loss解剖（直近ABC 10回）</div>
-              <div class="card-sub">考察＋実装 vs WAデバッグ・本番未提出D/E</div>
-            </div>
-            <div id="timeloss-panel"></div>
-          </div>
+        <div style="display:flex;justify-content:flex-end;margin-bottom:8px;">
+          <button class="btn btn-sm btn-ghost" type="button" id="btn-copy-pending-summary">📋 未処理一覧をコピー</button>
         </div>
+        <div class="wl-grid" id="req-cards"></div>
       </div>
     </details>
 
-    <!-- Tab 3 Sub-Navigation (Review Queue / Weakness Log / Pattern Book) -->
+    <!-- Tab 3 Sub-Navigation (Consolidated into 2 Subtabs) -->
     <div class="subtab-bar" role="tablist">
-      <button class="subtab-btn active" type="button" data-action="switch-tab3-sub" data-sub="review">🔍 レビューキュー <span class="tab-count" id="subcnt-rq">0</span></button>
-      <button class="subtab-btn" type="button" data-action="switch-tab3-sub" data-sub="weakness">📋 弱点カルテ <span class="tab-count" id="subcnt-wl">0</span></button>
-      <button class="subtab-btn" type="button" data-action="switch-tab3-sub" data-sub="patterns">📖 逆引き典型図鑑 <span class="tab-count" id="subcnt-pat">0</span></button>
+      <button class="subtab-btn active" type="button" data-action="switch-tab3-sub" data-sub="review">🔍 提出・レビュー履歴 <span class="tab-count" id="subcnt-rq">0</span></button>
+      <button class="subtab-btn" type="button" data-action="switch-tab3-sub" data-sub="knowledge">📖 弱点・典型図鑑 <span class="tab-count" id="subcnt-know">0</span></button>
     </div>
 
     <!-- Sub 1: Auto-detected Review Queue & AI Feedback -->
@@ -994,8 +1069,39 @@
       </div>
     </div>
 
+    <!-- Sub 1.5: Recent AC History (Self-solved 20-30 problems) -->
+    <div class="subtab-panel" id="tab3-sub-recent_ac">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">✅ 直近で自分が解いた問題（AC履歴・最新20〜30件）</h2>
+            <div class="card-sub">1発ACした問題も含め、直近に解いた問題を新しい順に表示します。どの問題もそのまま「🔍 AIレビュー」で詳細振り返りできます。</div>
+          </div>
+          <div class="chip-row">
+            <button class="btn btn-sm btn-ghost" type="button" id="btn-rac-toggle-limit">30件まで表示</button>
+          </div>
+        </div>
+        <div class="chip-row" id="rac-status-chips" style="margin-bottom:12px;"></div>
+        <div class="wl-grid" id="rac-cards"></div>
+      </div>
+    </div>
+
     <!-- Sub 2: Weakness Log -->
     <div class="subtab-panel" id="tab3-sub-weakness">
+      <div class="card" id="ext-logs-card" style="display:none;margin-bottom:14px;">
+        <div class="card-header" style="margin-bottom:10px;">
+          <div>
+            <h2 class="card-title">📦 拡張機能で記録した問題（未反映をまとめて更新）</h2>
+            <div class="card-sub">AtCoder のページで「✓ 解いた！」「📝 振り返り」「💡 AI相談」を押した履歴です</div>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <span class="pill" id="ext-logs-unsynced-pill" style="display:none;">未同期 0件</span>
+            <button type="button" class="btn btn-sm btn-primary server-only" id="btn-sync-ext-logs" style="display:none;">🔄 まとめて更新・反映</button>
+            <button type="button" class="btn btn-sm btn-ghost" id="btn-clear-ext-logs">履歴クリア</button>
+          </div>
+        </div>
+        <div class="wl-grid" id="ext-logs-list"></div>
+      </div>
       <div class="grid grid-weakness">
         <div class="card">
           <div class="card-header">
@@ -1029,6 +1135,7 @@
                 <button type="button" class="chip" data-tag="実装バグ">実装バグ</button>
                 <button type="button" class="chip" data-tag="コーナーケース">コーナーケース</button>
                 <button type="button" class="chip" data-tag="時間配分">時間配分</button>
+                <button type="button" class="chip" data-tag="典型不足">典型不足</button>
               </div>
             </div>
 
@@ -1038,6 +1145,7 @@
                 <option value="未回収">未回収</option>
                 <option value="Attempted">Attempted</option>
                 <option value="復習中">復習中</option>
+                <option value="解説AC">解説AC</option>
                 <option value="AC済">AC済</option>
               </select>
             </div>
@@ -1104,6 +1212,39 @@
         </div>
       </div>
     </div>
+    <!-- Top Collapsible Analytics: Bug DNA + Live Contest Time-Loss Anatomy -->
+    <details class="card collapsible-card" id="tab3-analytics-details" style="margin-top:16px;">
+      <summary>
+        <div class="collapse-title-wrap">
+          <span class="collapse-chevron">▶</span>
+          <span class="card-title">📊 週次・月次分析レポート（バグDNA Top 5 ＆ 本番Time-Loss解剖）</span>
+        </div>
+        <span class="collapse-summary-meta" id="tab3-analytics-summary-meta">集計中...</span>
+      </summary>
+      <div class="collapse-body">
+        <div class="grid grid-2">
+          <div style="background:rgba(15,23,42,0.5);border:1px solid rgba(255,255,255,0.06);border-radius:10px;padding:13px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
+              <div>
+                <div style="font-weight:700;font-size:13.5px;">🧬 自分のバグDNA Top 5</div>
+                <div class="card-sub">レビュー・カルテ・提出傾向から自動集計</div>
+              </div>
+              <span class="meta-inline" id="dna-total-pill">0 件</span>
+            </div>
+            <div id="bug-dna-panel"></div>
+          </div>
+
+          <div style="background:rgba(15,23,42,0.5);border:1px solid rgba(255,255,255,0.06);border-radius:10px;padding:13px;">
+            <div style="margin-bottom:10px;">
+              <div style="font-weight:700;font-size:13.5px;">⏱ 本番Time-Loss解剖（直近ABC 10回）</div>
+              <div class="card-sub">考察＋実装 vs WAデバッグ・本番未提出D/E</div>
+            </div>
+            <div id="timeloss-panel"></div>
+          </div>
+        </div>
+      </div>
+    </details>
+
   </section>
 
   <!-- TAB 4: SIMILAR PROBLEMS -->
@@ -1111,9 +1252,10 @@
     <div class="card">
       <div class="card-header">
         <div>
-          <h2 class="card-title">類題ファインダー（未ACのみ抽出）</h2>
-          <div class="card-sub">問題IDまたは難易度帯から、近いDiff・同コンテスト帯の未AC問題を即座に検索します</div>
+          <h2 class="card-title">🔎 類題ファインダー</h2>
+          <div class="card-sub">問題IDまたは難易度帯から、近いDiff・同コンテスト帯の類題を即座に検索します</div>
         </div>
+        <button class="btn btn-sm btn-ghost" type="button" data-action="close-similar-view">← 元の画面に戻る</button>
       </div>
 
       <div class="chip-row" style="margin-bottom:12px;">
@@ -1154,6 +1296,12 @@
             <option value="ARC">ARC全体</option>
           </select>
           <button class="btn btn-primary" type="submit">この帯で検索</button>
+        </div>
+
+        <div class="chip-row" style="margin-top:4px;">
+          <label class="card-sub" style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;">
+            <input type="checkbox" id="sim-include-ac" checked /> AC済みも含める（復習・比較用）
+          </label>
         </div>
 
         <div class="chip-row" id="sim-quick-chips">
@@ -1390,7 +1538,10 @@
 
       <div class="chip-row" style="margin-bottom:12px;">
         <button class="btn" type="button" id="btn-hint-check">⚡ ローカル簡易バグチェック（ネタバレなし）</button>
-        <button class="btn btn-primary" type="button" id="btn-hint-copy">📋 Antigravity用 /hint 依頼をコピー</button>
+        <button class="btn btn-primary" type="button" id="btn-hint-copy">📋 /hint 依頼をコピー</button>
+        <button class="btn btn-primary server-only" type="button" id="btn-hint-ai-live">🤖 即時AIアドバイス</button>
+        <button class="btn server-only" type="button" id="btn-hint-vscode">💻 VS Codeで開く</button>
+        <button class="btn btn-warn server-only" type="button" id="btn-hint-send-queue">📝 相談メモに保存</button>
       </div>
 
       <div id="rm-hint-output"></div>
@@ -1399,7 +1550,7 @@
     <!-- MODE A: POST-SOLVE REVIEW -->
     <div id="rm-review-pane">
     <div class="chip-row" style="margin-bottom:14px;">
-      <button class="btn btn-primary" type="button" id="btn-rm-analyze">⚡ コメント抽出 &amp; 自動静的レビュー実行</button>
+      <button class="btn btn-primary" type="button" id="btn-rm-analyze">🤖 AI詳細レビュー &amp; コメント抽出を実行</button>
       <label class="card-sub" style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;">
         <input type="checkbox" id="rm-include-similar" checked /> 類題候補（3問）も自動抽出する
       </label>
@@ -1447,17 +1598,17 @@
 
       <div class="field">
         <label for="rm-comment-reply">💬 ユーザーコメントへの回答・思考の振り返り</label>
-        <textarea class="textarea" id="rm-comment-reply" style="min-height:60px;" placeholder="コード内コメントの疑問・迷いに対する整理や回答"></textarea>
+        <textarea class="textarea" id="rm-comment-reply" style="min-height:86px;" placeholder="コード内コメントの疑問・迷いに対する整理や回答"></textarea>
       </div>
 
       <div class="field">
         <label for="rm-why">なぜ WA / TLE / 詰まりになったか（自動チェック結果＋追記）</label>
-        <textarea class="textarea" id="rm-why" style="min-height:74px;" placeholder="考察漏れ・コーナーケース・実装ミスなど"></textarea>
+        <textarea class="textarea" id="rm-why" style="min-height:130px;" placeholder="考察漏れ・コーナーケース・実装ミスなど"></textarea>
       </div>
 
       <div class="field">
         <label for="rm-lib">既存ライブラリ（template/main.cpp・ACL）活用提案</label>
-        <textarea class="textarea" id="rm-lib" style="min-height:58px;" placeholder="bsearch / UnionFind / RollingHash / ACL 等"></textarea>
+        <textarea class="textarea" id="rm-lib" style="min-height:76px;" placeholder="bsearch / UnionFind / RollingHash / ACL 等"></textarea>
       </div>
 
       <div class="field">
@@ -1479,7 +1630,10 @@
         <label class="card-sub" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
           <input type="checkbox" id="rm-also-wl" checked /> 弱点カルテ（`weakness_log.md` ＆ カルテ一覧）にも同時保存する
         </label>
-        <button class="btn btn-primary" type="submit" id="btn-rm-save">✓ レビュー完了 &amp; 保存</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-warn server-only" type="button" id="btn-rm-send-queue">🤖 AI相談キューへ送る</button>
+          <button class="btn btn-primary" type="submit" id="btn-rm-save">✓ レビュー完了 &amp; 保存</button>
+        </div>
       </div>
     </form>
     </div>
@@ -1583,7 +1737,170 @@
   </div>
 </div>
 
+<!-- 10-Second Quick Reflection Modal -->
+<div class="modal-backdrop" id="quick-review-modal">
+  <div class="modal-dialog" role="dialog" aria-modal="true" style="max-width:540px;">
+    <div class="modal-head">
+      <div>
+        <h2 class="card-title">🔍 10秒クイック振り返り</h2>
+        <div class="card-sub" id="qr-prob-label">問題ID自動セット済・ワンタップで弱点カルテへ記録</div>
+      </div>
+      <button class="btn btn-sm btn-ghost" type="button" id="btn-close-qr">✕ 閉じる</button>
+    </div>
+
+    <form id="qr-form">
+      <input type="hidden" id="qr-pid" />
+      <input type="hidden" id="qr-url" />
+      <input type="hidden" id="qr-elapsed" value="0" />
+
+      <div class="field">
+        <label>結果ステータス</label>
+        <div class="chip-row" id="qr-status-chips">
+          <button type="button" class="chip active" data-action="set-qr-status" data-status="AC済">✓ 自力AC</button>
+          <button type="button" class="chip" data-action="set-qr-status" data-status="解説AC">📖 解説AC</button>
+          <button type="button" class="chip" data-action="set-qr-status" data-status="復習中">⏳ 未AC・撤退</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label id="qr-tag-label">主因タグ（自力AC時は空のままでOK）</label>
+        <div class="chip-row" id="qr-tag-chips">
+          <button type="button" class="chip" data-action="toggle-qr-tag" data-tag="考察漏れ">考察漏れ</button>
+          <button type="button" class="chip" data-action="toggle-qr-tag" data-tag="実装バグ">実装バグ</button>
+          <button type="button" class="chip" data-action="toggle-qr-tag" data-tag="コーナーケース">コーナーケース</button>
+          <button type="button" class="chip" data-action="toggle-qr-tag" data-tag="時間配分">時間配分</button>
+          <button type="button" class="chip" data-action="toggle-qr-tag" data-tag="典型不足">典型不足</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="qr-memo">1行教訓・メモ（なぜ詰まったか／次どう防ぐか）</label>
+        <input class="input" id="qr-memo" placeholder="例: 後ろからDPに気づかず20分溶かした / N=1の境界抜け" />
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:14px;">
+        <label class="card-sub" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+          <input type="checkbox" id="qr-mark-done" checked /> Today's Mission に含まれていれば完了にする
+        </label>
+        <label class="card-sub" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
+          <input type="checkbox" id="qr-send-ai" /> 🤖 Antigravity 相談キュー（`pending_requests.json`）にも送る
+        </label>
+      </div>
+
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button type="button" class="btn btn-ghost" id="btn-qr-open-full">詳細レビューを開く</button>
+        <button type="submit" class="btn btn-primary" id="btn-qr-submit">✓ 10秒記録を保存</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Floating Problem Solve Timer -->
+<div class="solve-timer-bar" id="solve-timer-bar">
+  <div style="min-width:120px;flex:1;">
+    <div style="font-size:12px;font-weight:700;" id="st-prob-title">-</div>
+    <div class="card-sub" id="st-prob-meta">目安 20分</div>
+  </div>
+  <div class="solve-timer-clock mono" id="st-clock">00:00</div>
+  <div style="display:flex;gap:5px;flex-wrap:wrap;">
+    <button type="button" class="btn btn-sm" id="btn-st-toggle">⏸</button>
+    <button type="button" class="btn btn-sm btn-primary server-only" id="btn-st-quick-review" title="計測を終了して10秒振り返りを記録">🔍 振り返り</button>
+    <button type="button" class="btn btn-sm btn-ghost server-only" id="btn-st-hint" title="解答前ヒントを開く">💡</button>
+    <button type="button" class="btn btn-sm btn-ghost" id="btn-st-close" title="タイマーを閉じる">✕</button>
+  </div>
+</div>
+
+<!-- System Update & Server Restart Modal -->
+<div class="modal-backdrop" id="sysupdate-modal">
+  <div class="modal-dialog" role="dialog" aria-modal="true" style="max-width:520px;">
+    <div class="modal-head">
+      <div>
+        <h2 class="card-title">⚙ サイト内アップデート ＆ サーバー再起動</h2>
+        <div class="card-sub">ターミナルを開かずに、ZIP適用・GitHub同期・server.py再起動まで完結できます</div>
+      </div>
+      <button class="btn btn-sm btn-ghost" type="button" id="btn-close-sysupdate">✕ 閉じる</button>
+    </div>
+
+    <div class="pre-box">
+      <div style="font-size:13px;font-weight:700;margin-bottom:6px;">① 更新ZIPをブラウザから直接適用＆自動再起動</div>
+      <div class="card-sub" style="margin-bottom:10px;">AIから受け取った <code>atcoder-coach-update.zip</code> を選ぶだけで上書き＋再起動します。</div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <input type="file" id="sys-zip-file" accept=".zip" class="input" style="flex:1;padding:6px;" />
+        <button type="button" class="btn btn-primary" id="btn-sys-apply-zip">適用して再起動</button>
+      </div>
+    </div>
+
+    <div class="pre-box">
+      <div style="font-size:13px;font-weight:700;margin-bottom:6px;">② GitHub から最新コードを取得（git pull）＆ 再起動</div>
+      <div class="card-sub" style="margin-bottom:10px;">リモートリポジトリの最新変更をローカルへ取り込み、サーバーを再起動します。</div>
+      <button type="button" class="btn" id="btn-sys-git-pull">⬇ Git Pull して再起動</button>
+    </div>
+
+    <div class="pre-box">
+      <div style="font-size:13px;font-weight:700;margin-bottom:6px;">③ ローカルサーバー（server.py）だけ再起動</div>
+      <div class="card-sub" style="margin-bottom:10px;">Antigravity等がローカルファイルを書き換えた後、ブラウザ上から再起動できます。</div>
+      <button type="button" class="btn btn-warn" id="btn-sys-restart-only">↻ サーバーを再起動してリロード</button>
+    </div>
+
+    <div class="pre-box" style="margin-bottom:0;">
+      <div style="font-size:13px;font-weight:700;margin-bottom:6px;">④ 自分の VS Code 作業フォルダと連携</div>
+      <div class="card-sub" style="margin-bottom:8px;">普段使っている AtCoder フォルダを指定すると、そのフォルダで問題を開き、VS Code タスク（AIアドバイス・解いた記録）も自動導入します。</div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <input type="text" id="sys-vscode-dir" class="input mono" style="flex:1;font-size:12px;" placeholder="例: C:\Users\...\atcoder" />
+        <button type="button" class="btn btn-primary" id="btn-sys-vscode-save">保存＆タスク導入</button>
+      </div>
+    </div>
+
+    <div class="card-sub" id="sys-update-status" style="margin-top:10px;"></div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
+
+<!-- ACT 3: CLOSING RITUAL MODAL (🌙 今日の締め) -->
+<div class="modal-backdrop" id="closing-modal">
+  <div class="modal" style="max-width:720px;">
+    <div class="modal-header">
+      <div>
+        <h2 class="card-title">🌙 今日の締め</h2>
+        <div class="card-sub">今日の振り返り（最大2件）と3分フラッシュ復習で、気持ちよく1日を終える場所です</div>
+      </div>
+      <button class="btn btn-sm btn-ghost" type="button" id="btn-close-closing">✕ 閉じる</button>
+    </div>
+    <div class="modal-body" id="closing-active-view" style="display:grid;gap:14px;">
+      <div class="card" style="padding:14px 16px;margin:0;border-color:rgba(56,189,248,0.32);">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+          <strong style="font-size:13.5px;color:#e2e8f0;">① 今日の振り返り（最大2件）</strong>
+          <span class="meta-inline">未処理の総数はあえて出さず、今日の2件だけ見ます</span>
+        </div>
+        <div id="closing-review-list" style="display:grid;gap:8px;"></div>
+      </div>
+
+      <div class="card" id="pat-flash-card" style="padding:14px 16px;margin:0;border-color:rgba(168,85,247,0.38);background:linear-gradient(135deg, rgba(168,85,247,0.08), rgba(6,182,212,0.04));">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+          <strong style="font-size:13.5px;color:#e2e8f0;">② 今日の3分フラッシュ復習（典型図鑑・最大3件）</strong>
+          <span class="pill" id="pat-flash-count-pill" style="color:#d8b4fe;border-color:rgba(168,85,247,0.45);">0 件</span>
+        </div>
+        <div class="card-sub" style="margin-bottom:8px;">Trigger（問題の見た目）を見て Pattern（解法）を思い出すだけで定着します</div>
+        <div id="pat-flash-list" style="display:grid;gap:10px;"></div>
+      </div>
+
+      <div style="display:flex;justify-content:flex-end;align-items:center;gap:8px;padding-top:4px;">
+        <button class="btn btn-primary" type="button" id="btn-finish-today" style="padding:9px 18px;font-size:13.5px;">✓ 今日の精進を完了する</button>
+      </div>
+    </div>
+
+    <div class="modal-body" id="closing-done-view" style="display:none;text-align:center;padding:28px 18px;">
+      <div style="font-size:32px;margin-bottom:8px;">🌙</div>
+      <h3 style="font-size:18px;margin:0 0 8px;color:#f8fafc;">おつかれさまでした。今日の精進は完了です。</h3>
+      <div id="closing-done-summary" class="card-sub" style="font-size:13.5px;margin-bottom:18px;line-height:1.7;"></div>
+      <div style="display:flex;justify-content:center;gap:10px;flex-wrap:wrap;">
+        <button class="btn btn-primary" type="button" id="btn-closing-done-close">閉じる</button>
+        <button class="btn btn-ghost btn-sm" type="button" id="btn-closing-reopen">振り返り一覧に戻る</button>
+      </div>
+    </div>
+  </div>
+</div>
 
 <script>
 const EMBEDDED_DATA = /*__EMBEDDED_DASHBOARD_DATA__*/null;
@@ -1733,6 +2050,11 @@ function safeHref(url) {
   return "#";
 }
 
+function apiUrl(path) {
+  const base = (APP && APP.apiBase) ? APP.apiBase : "";
+  return base + path;
+}
+
 function apiPost(url, payload) {
   const opts = {
     method: "POST",
@@ -1742,7 +2064,7 @@ function apiPost(url, payload) {
     opts.headers["Content-Type"] = "application/json";
     opts.body = JSON.stringify(payload);
   }
-  return fetch(url, opts);
+  return fetch(apiUrl(url), opts);
 }
 
 function diffBadgeHtml(diff, extra = "") {
@@ -1755,6 +2077,7 @@ function diffBadgeHtml(diff, extra = "") {
 function statusBadgeHtml(st) {
   if (st === "Attempted") return `<span class="status-badge st-attempted">Attempted</span>`;
   if (st === "AC済") return `<span class="status-badge st-ac">AC済</span>`;
+  if (st === "解説AC") return `<span class="status-badge st-review">解説AC</span>`;
   if (st === "復習中") return `<span class="status-badge st-review">復習中</span>`;
   return `<span class="status-badge st-unsolved">${escapeHtml(st || "Unsolved")}</span>`;
 }
@@ -1763,7 +2086,7 @@ function tagClass(t) {
   if (t.includes("バグ") || t.includes("実装")) return "tag-bug";
   if (t.includes("コーナー")) return "tag-corner";
   if (t.includes("時間")) return "tag-time";
-  if (t.includes("考察")) return "tag-idea";
+  if (t.includes("考察") || t.includes("典型")) return "tag-idea";
   return "";
 }
 
@@ -1783,18 +2106,51 @@ function daysUntil(dateStr) {
   return Math.max(0, Math.ceil((target - today) / 86400000));
 }
 
+async function detectExtensionServerBase() {
+  const candidates = ["http://127.0.0.1:8000", "http://127.0.0.1:8001"];
+  for (const base of candidates) {
+    try {
+      const ctrl = new AbortController();
+      const tid = setTimeout(() => ctrl.abort(), 900);
+      const r = await fetch(base + "/api/health", { cache: "no-store", signal: ctrl.signal });
+      clearTimeout(tid);
+      if (r.ok) {
+        const j = await r.json().catch(() => ({}));
+        if (j && j.ok) return base;
+      }
+    } catch (_) {}
+  }
+  return "";
+}
+
 async function init() {
-  const isHttp = location.protocol === "http:" || location.protocol === "https:";
+  const isExt = location.protocol === "chrome-extension:";
+  const isHttp = location.protocol === "http:" || location.protocol === "https:" || isExt;
   const isLocalHost = ["localhost", "127.0.0.1", "::1"].includes(location.hostname);
 
-  if (isHttp && isLocalHost) {
+  if (isExt) {
+    APP.apiBase = await detectExtensionServerBase();
+  }
+
+  if ((isHttp && isLocalHost) || (isExt && APP.apiBase)) {
     try {
-      const res = await fetch("/api/data", { cache: "no-store" });
+      const [res, hRes] = await Promise.all([
+        fetch(apiUrl("/api/data"), { cache: "no-store" }),
+        fetch(apiUrl("/api/health"), { cache: "no-store" }).catch(() => null),
+      ]);
       if (res.ok) {
         APP.data = await res.json();
         APP.serverMode = true;
+        if (hRes && hRes.ok) {
+          const hJson = await hRes.json().catch(() => ({}));
+          if (!hJson.api_version) {
+            setTimeout(() => showToast("⚠ ローカルサーバー(server.py)が旧版です。再起動してください"), 600);
+          }
+        }
       }
-    } catch (_) {}
+    } catch (_) {
+      APP.apiBase = "";
+    }
   }
 
   if (!APP.data && isHttp && !EMBEDDED_DATA) {
@@ -1831,10 +2187,74 @@ async function init() {
   restoreVconActive();
   renderAll();
   runSimilarSearch();
+  if (typeof loadExtensionLogs === "function") {
+    loadExtensionLogs(APP.serverMode);
+  }
+  if (APP.serverMode) {
+    autoSyncOnStartup();
+  }
+}
+
+async function autoSyncOnStartup() {
+  try {
+    // 1. Silently flush unsynced extension logs if running inside extension
+    if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.local) {
+      const store = await chrome.storage.local.get(["ac_coach_ext_logs"]).catch(() => ({}));
+      const logs = Array.isArray(store.ac_coach_ext_logs) ? store.ac_coach_ext_logs : [];
+      const unsynced = logs.filter(x => x && !x.syncedToServer);
+      if (unsynced.length > 0) {
+        let flushed = 0;
+        for (const item of unsynced) {
+          try {
+            if (item.kind === "hint") {
+              const r = await apiPost("/api/requests", {
+                id: item.id, request_type: "hint", problem_id: item.problem_id,
+                problem_url: item.problem_url, hint_level: item.hint_level || "lv1",
+                symptom: item.symptom || "stuck", user_note: item.memo || "",
+                code_snippet: item.code_snippet || "", elapsed_sec: item.elapsed_sec || 0,
+              });
+              if (r.ok) { item.syncedToServer = true; flushed++; }
+            } else {
+              const r = await apiPost("/api/weakness", {
+                id: item.id, problem_id: item.problem_id, title: item.title || item.problem_id,
+                url: item.problem_url, status: item.status || "AC済",
+                tags: Array.isArray(item.tags) ? item.tags : [],
+                memo: item.memo || "拡張機能から自動反映",
+                prevention: item.prevention || "", elapsed_sec: item.elapsed_sec || 0,
+              });
+              if (r.ok) { item.syncedToServer = true; flushed++; }
+            }
+          } catch (_) {}
+        }
+        if (flushed > 0) {
+          await chrome.storage.local.set({ ac_coach_ext_logs: logs }).catch(() => {});
+          if (typeof renderExtensionLogs === "function") renderExtensionLogs();
+          showToast(`✓ 未反映ログ ${flushed}件を自動で反映しました`);
+        }
+      }
+    }
+    // 2. Background quick sync if >15 minutes since last auto sync
+    const nowMs = Date.now();
+    const lastMs = Number(localStorage.getItem("ac_coach_last_auto_sync") || 0);
+    if (nowMs - lastMs >= 15 * 60 * 1000) {
+      localStorage.setItem("ac_coach_last_auto_sync", String(nowMs));
+      const res = await apiPost("/api/sync/quick", {});
+      if (res.ok) {
+        const j = await res.json().catch(() => null);
+        if (j && j.summary) {
+          APP.data = j;
+          renderAll();
+          const added = Number(j.added_submissions || 0);
+          if (added > 0) showToast(`🔄 自動同期完了（新規提出 +${added}件）`);
+        }
+      }
+    }
+  } catch (_) {}
 }
 
 function renderAll() {
   renderHeader();
+  renderPatternFlashReview();
   renderOverview();
   renderUnsolved();
   renderWeakness();
@@ -1865,12 +2285,80 @@ function renderHeader() {
   document.getElementById("cnt-unsolved").textContent = APP.data.unsolved_problems.length;
   document.getElementById("cnt-weakness").textContent = (APP.data.state.weakness_logs || []).length;
   document.getElementById("cnt-vcon").textContent = (APP.data.vcon_history || []).length;
+  const reqPendingCnt = (APP.data.pending_requests || []).filter(r => r.status === "pending").length;
+  const subReqEl = document.getElementById("subcnt-req");
+  if (subReqEl) subReqEl.textContent = reqPendingCnt;
+}
+
+function renderPatternFlashReview() {
+  const card = document.getElementById("pat-flash-card");
+  const listEl = document.getElementById("pat-flash-list");
+  const pill = document.getElementById("pat-flash-count-pill");
+  if (!card || !listEl) return;
+  const pats = APP.data?.pattern_book || [];
+  const today = new Date();
+  const todayIso = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,"0")}-${String(today.getDate()).padStart(2,"0")}`;
+  const due = pats.filter(p => p && p.id && (!p.next_review_date || String(p.next_review_date) <= todayIso));
+  const show = due.slice(0, 3);
+  if (pill) pill.textContent = show.length ? `${show.length} 件` : "完了";
+  if (!show.length) {
+    listEl.innerHTML = `<div class="meta-inline" style="padding:8px 4px;">今日のフラッシュ復習カードはありません。</div>`;
+    return;
+  }
+  listEl.innerHTML = show.map(p => {
+    const stage = Number(p.review_stage || 0);
+    const nextDays = [3, 7, 21, 60][Math.min(stage, 3)];
+    const tagsHtml = (p.tags || []).slice(0, 4).map(t => `<span class="wl-tag">${escapeHtml(t)}</span>`).join("");
+    const answerText = p.pattern || p.solution || "";
+    return `
+      <div class="wl-card" style="padding:12px 14px;" data-flash-pid="${escapeHtml(p.id)}">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap;">
+          <div>
+            <div style="font-size:11.5px;color:#d8b4fe;font-weight:700;margin-bottom:3px;">Trigger（問題の見た目・条件）</div>
+            <div style="font-size:13.5px;font-weight:600;color:#f8fafc;">${escapeHtml(p.trigger || "")}</div>
+          </div>
+          <div class="wl-tags" style="margin:0;">${tagsHtml}</div>
+        </div>
+        <div class="flash-answer" id="flash-ans-${escapeHtml(p.id)}" style="display:none;margin-top:10px;padding:10px 12px;border-radius:8px;background:rgba(15,23,42,0.7);border:1px solid rgba(56,189,248,0.3);">
+          <div style="font-size:11.5px;color:#67e8f9;font-weight:700;margin-bottom:3px;">Pattern（定石・解法）</div>
+          <div style="font-size:13px;white-space:pre-wrap;line-height:1.55;">${escapeHtml(answerText)}</div>
+          <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
+            <button class="btn btn-sm btn-primary server-only" type="button" data-action="review-pattern-flash" data-id="${escapeHtml(p.id)}" data-ok="1">✓ 思い出せた（次回 ${nextDays}日後）</button>
+            <button class="btn btn-sm btn-ghost server-only" type="button" data-action="review-pattern-flash" data-id="${escapeHtml(p.id)}" data-ok="0">✕ もう一度（明日）</button>
+          </div>
+        </div>
+        <div style="margin-top:8px;" id="flash-reveal-wrap-${escapeHtml(p.id)}">
+          <button class="btn btn-sm" type="button" data-action="reveal-pattern-flash" data-id="${escapeHtml(p.id)}">💡 Pattern（答え）を見る</button>
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+async function submitPatternFlashReview(patternId, remembered) {
+  if (!APP.serverMode || !patternId) return;
+  try {
+    const res = await apiPost("/api/patterns/review", { pattern_id: patternId, remembered });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.error || "更新失敗");
+    if (json.pattern_book) APP.data.pattern_book = json.pattern_book;
+    renderPatternFlashReview();
+    renderPatternBook();
+    const nextD = json.entry?.next_review_date || "";
+    showToast(remembered ? `✓ 復習完了！（次回確認: ${nextD}）` : `↺ 明日の復習に再セットしました（${nextD}）`);
+  } catch (err) {
+    showToast("復習記録エラー: " + err.message);
+  }
 }
 
 function renderOverview() {
   renderDailyMission();
   const prof = APP.data.state.profile;
   const sum = APP.data.summary;
+  const statsMeta = document.getElementById("overview-stats-meta");
+  if (statsMeta) {
+    statsMeta.textContent = `Rate ${prof.current_rating} · 累計AC ${sum.total_ac_unique || 0}`;
+  }
 
   // Goal gauges (baseline = 1200 Cyan entry for meaningful progress display)
   const baseRate = 1200;
@@ -2231,9 +2719,11 @@ function renderUnsolved() {
         <td>${statusBadgeHtml(p.st)}</td>
         <td style="white-space:nowrap;">
           <a class="btn btn-sm" href="${safeHref(p.u)}" target="_blank" rel="noopener">開く ↗</a>
+          <button class="btn btn-sm btn-ghost" type="button" data-action="start-solve-timer" data-pid="${escapeHtml(p.id)}" data-title="${escapeHtml(p.t)}" data-url="${safeHref(p.u)}" data-min="20" title="この問題の経過時間を計測">▶ 計測</button>
+          <button class="btn btn-sm btn-ghost server-only" type="button" data-action="open-review-modal" data-pid="${escapeHtml(p.id)}" data-url="${safeHref(p.u)}" data-mode="hint" title="解答前ヒントを開く">💡</button>
+          <button class="btn btn-sm btn-ghost server-only" type="button" data-action="open-quick-review" data-pid="${escapeHtml(p.id)}" data-title="${escapeHtml(p.t)}" data-url="${safeHref(p.u)}" title="10秒クイック振り返り">🔍</button>
           <button class="btn btn-sm btn-ghost server-only" type="button" data-action="quick-add-weekly" data-pid="${escapeHtml(p.id)}" title="今週のチェックリストへ追加">＋今週</button>
           <button class="btn btn-sm btn-ghost" type="button" data-action="open-similar" data-pid="${escapeHtml(p.id)}">類題</button>
-          <button class="btn btn-sm btn-ghost server-only" type="button" data-action="open-review-modal" data-pid="${escapeHtml(p.id)}" data-url="${safeHref(p.u)}" title="レビュー・ヒントを開く">🔍</button>
         </td>
       </tr>
     `;
@@ -2249,18 +2739,26 @@ function renderWeakness() {
   renderBugDna();
   renderContestTimeLoss();
   renderReviewQueue();
+  if (typeof renderRecentAcHistory === 'function') renderRecentAcHistory();
   renderPatternBook();
+  if (typeof renderPendingRequests === "function") renderPendingRequests();
   const logs = APP.data.state.weakness_logs || [];
   const rqAll = APP.data.review_queue || [];
   const rqPending = rqAll.filter(r => r.status === "pending").length;
   const pats = APP.data.pattern_book || [];
-  document.getElementById("cnt-weakness").textContent = logs.length + (rqPending > 0 ? `+${rqPending}` : "");
+  document.getElementById("cnt-weakness").textContent = String(logs.length);
   const scRq = document.getElementById("subcnt-rq");
   const scWl = document.getElementById("subcnt-wl");
   const scPat = document.getElementById("subcnt-pat");
-  if (scRq) scRq.textContent = rqPending > 0 ? `${rqPending}未/${rqAll.length}` : String(rqAll.length);
-  if (scWl) scWl.textContent = String(logs.length);
-  if (scPat) scPat.textContent = String(pats.length);
+  if (scRq) scRq.textContent = String((APP.data.recent_ac_problems || []).length);
+  if (typeof renderClosingModal === "function" && document.getElementById("closing-modal")?.classList.contains("open")) {
+    renderClosingModal();
+  }
+  const scKnow = document.getElementById("subcnt-know");
+  if (scKnow) scKnow.textContent = String(pats.length + logs.length);
+  const reqBanner = document.getElementById("tab3-pending-req-banner");
+  const pendReqs = (APP.data.pending_requests || []).filter(r => r && r.status !== "done");
+  if (reqBanner) reqBanner.style.display = pendReqs.length > 0 ? "" : "none";
 
   const tagCounts = { ALL: logs.length, 考察漏れ: 0, 実装バグ: 0, コーナーケース: 0, 時間配分: 0, 未分析: 0 };
   logs.forEach(l => {
@@ -2293,7 +2791,7 @@ function renderWeakness() {
           ${statusBadgeHtml(l.status)}
         </div>
         <select class="select server-only" style="padding:4px 8px;font-size:12px;" data-action="update-wl-status" data-id="${escapeHtml(l.id)}">
-          ${["未回収", "Attempted", "Unsolved", "復習中", "AC済"].map(st =>
+          ${["未回収", "Attempted", "Unsolved", "復習中", "解説AC", "AC済"].map(st =>
             `<option value="${st}" ${l.status === st ? "selected" : ""}>${st}</option>`
           ).join("")}
         </select>
@@ -2322,6 +2820,10 @@ window.setWlFilter = function(tag) {
 window.setRqStatusFilter = function(st) {
   APP.rqStatusFilter = st;
   renderReviewQueue();
+  if (st === "recent_ac") {
+    renderRecentAcHistory();
+  }
+  switchTab3Sub("review");
 };
 
 window.setRqCatFilter = function(cat) {
@@ -2346,6 +2848,70 @@ function rqCategoryBadge(cat) {
   return `<span class="status-badge st-unsolved">${escapeHtml(cat || "-")}</span>`;
 }
 
+let RAC_SHOW_ALL = false;
+function renderRecentAcHistory() {
+  const all = APP.data.recent_ac_problems || [];
+  const sc = document.getElementById("subcnt-rac");
+  if (sc) sc.textContent = String(all.length);
+  const el = document.getElementById("rac-cards");
+  if (!el) return;
+  const toggleBtn = document.getElementById("btn-rac-toggle-limit");
+  if (toggleBtn) {
+    toggleBtn.style.display = all.length > 20 ? "" : "none";
+    toggleBtn.textContent = RAC_SHOW_ALL ? "最新20件に戻す" : `全${all.length}件を表示`;
+  }
+  if (!all.length) {
+    el.innerHTML = `<div class="empty-state" style="padding:20px;">直近のAC履歴がありません。「同期」を実行すると反映されます。</div>`;
+    return;
+  }
+  const rqByPid = {};
+  (APP.data.review_queue || []).forEach(r => {
+    const pid = (r.problem_id || "").toLowerCase();
+    if (pid && (!rqByPid[pid] || r.status === "reviewed")) rqByPid[pid] = r;
+  });
+  const list = RAC_SHOW_ALL ? all : all.slice(0, 20);
+  el.innerHTML = list.map((item, idx) => {
+    const rq = rqByPid[(item.problem_id || "").toLowerCase()];
+    const isReviewed = rq && rq.status === "reviewed" && rq.feedback;
+    const badge = isReviewed
+      ? `<span class="status-badge st-ac">✓ AIレビュー済</span>`
+      : `<span class="status-badge st-unsolved">AC</span>`;
+    const lessonHtml = isReviewed && rq.feedback.one_line_lesson
+      ? `<div class="ai-fb-lesson" style="margin-top:6px;">💡 1行教訓: ${escapeHtml(rq.feedback.one_line_lesson)}</div>`
+      : "";
+    const metaParts = [
+      item.language || "",
+      item.wa_count > 0 ? `非AC ${item.wa_count}回` : "1発AC",
+    ].filter(Boolean);
+    return `
+      <div class="wl-card">
+        <div class="wl-card-top">
+          <div class="wl-title">
+            ${badge}
+            <a class="mono" href="${safeHref(item.problem_url)}" target="_blank" rel="noopener">${escapeHtml(item.problem_id)}</a>
+            <span>${escapeHtml(item.title)}</span>
+            ${diffBadgeHtml(item.difficulty)}
+          </div>
+          <span class="meta-inline">${escapeHtml(item.submitted_at || "")}</span>
+        </div>
+        <div class="meta-inline" style="margin-bottom:6px;">${escapeHtml(metaParts.join(" · "))}</div>
+        ${lessonHtml}
+        <div class="wl-foot">
+          <div style="display:flex;gap:4px;flex-wrap:wrap;">
+            <a class="btn btn-sm btn-ghost" href="${safeHref(item.problem_url)}" target="_blank" rel="noopener">問題 ↗</a>
+            ${item.ac_url ? `<a class="btn btn-sm btn-ghost" style="color:#86efac;" href="${safeHref(item.ac_url)}" target="_blank" rel="noopener">AC提出 ↗</a>` : ""}
+            ${item.latest_non_ac_url ? `<a class="btn btn-sm btn-ghost" style="color:#fde047;" href="${safeHref(item.latest_non_ac_url)}" target="_blank" rel="noopener">非AC提出 ↗</a>` : ""}
+          </div>
+          <div style="display:flex;gap:4px;flex-wrap:wrap;">
+            <button class="btn btn-sm btn-primary server-only" type="button" data-action="open-review-recent-ac" data-idx="${idx}">${isReviewed ? "🔍 レビューを見る/編集" : "🔍 AIレビュー"}</button>
+            <button class="btn btn-sm btn-ghost" type="button" data-action="open-similar" data-pid="${escapeHtml(item.problem_id)}">類題</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
 function renderReviewQueue() {
   const all = APP.data.review_queue || [];
   const pendingCnt = all.filter(x => x.status === "pending").length;
@@ -2356,13 +2922,18 @@ function renderReviewQueue() {
     APP.rqStatusFilter = "reviewed";
   }
 
-  document.getElementById("rq-status-chips").innerHTML = [
-    ["pending", `要レビュー（自動検知） (${pendingCnt})`],
+  const racCnt = (APP.data.recent_ac_problems || []).length;
+  const chipsHtml = [
+    ["pending", `要レビュー (${pendingCnt})`],
+    ["recent_ac", `✅ 直近AC履歴 (${racCnt})`],
     ["reviewed", `AIフィードバック済み (${reviewedCnt})`],
     ["ALL", `すべて (${all.length})`],
   ].map(([val, label]) => `
     <button type="button" class="chip ${APP.rqStatusFilter === val ? "active" : ""}" data-action="set-rq-status" data-status="${escapeHtml(val)}">${escapeHtml(label)}</button>
   `).join("");
+  document.getElementById("rq-status-chips").innerHTML = chipsHtml;
+  const racChipsEl = document.getElementById("rac-status-chips");
+  if (racChipsEl) racChipsEl.innerHTML = chipsHtml;
 
   const statusFiltered = APP.rqStatusFilter === "ALL"
     ? all
@@ -2376,12 +2947,14 @@ function renderReviewQueue() {
     </button>
   `).join("");
 
-  const items = APP.rqCatFilter === "ALL"
+  const allItems = APP.rqCatFilter === "ALL"
     ? statusFiltered
     : statusFiltered.filter(x => x.category === APP.rqCatFilter);
+  const rqLimitActive = APP.rqStatusFilter === "pending" && !APP.rqShowAllPending && allItems.length > 5;
+  const items = rqLimitActive ? allItems.slice(0, 5) : allItems;
 
   const el = document.getElementById("rq-cards");
-  if (!items.length) {
+  if (!allItems.length) {
     const msg = APP.rqStatusFilter === "reviewed"
       ? "AIフィードバック済みのカードはまだありません。Antigravityチャットで <code>/auto-review</code> を実行するとここに結果が表示されます。"
       : "条件に一致する要レビュー問題はありません。";
@@ -2434,8 +3007,14 @@ function renderReviewQueue() {
       </div>
     ` : "";
 
+    const statusLabelMap = {
+      reviewed: "AIレビュー済",
+      skipped: "スキップ済",
+      archived: "アーカイブ済",
+      pending: "要レビュー",
+    };
     const metaParts = [
-      item.status === "reviewed" ? "AIレビュー済" : "要レビュー",
+      statusLabelMap[item.status] || "要レビュー",
       `非AC ${item.wa_count || 0}回`,
       `所要 ${elapsedMin}分`,
     ];
@@ -2465,13 +3044,21 @@ function renderReviewQueue() {
           </div>
           <div style="display:flex;gap:4px;flex-wrap:wrap;">
             <button class="btn btn-sm btn-primary server-only" type="button" data-action="open-review-by-id" data-id="${escapeHtml(item.id)}">🔍 レビュー</button>
-            <button class="btn btn-sm btn-ghost server-only" type="button" data-action="quick-add-weekly" data-pid="${escapeHtml(item.problem_id)}">＋今週</button>
+            ${item.status === "pending" ? `<button class="btn btn-sm btn-ghost server-only" type="button" data-action="skip-review-item" data-id="${escapeHtml(item.id)}" title="不要なレビューをスキップ">✕ スキップ</button>` : ""}
             <button class="btn btn-sm btn-ghost" type="button" data-action="open-similar" data-pid="${escapeHtml(item.problem_id)}">類題</button>
           </div>
         </div>
       </div>
     `;
-  }).join("");
+  }).join("") + (rqLimitActive ? `
+    <div style="text-align:center;padding:8px 0;">
+      <button class="btn btn-sm btn-ghost" type="button" data-action="toggle-rq-show-all">残り ${allItems.length - 5} 件をすべて表示（14日超は自動アーカイブ）</button>
+    </div>
+  ` : (APP.rqStatusFilter === "pending" && APP.rqShowAllPending && allItems.length > 5 ? `
+    <div style="text-align:center;padding:8px 0;">
+      <button class="btn btn-sm btn-ghost" type="button" data-action="toggle-rq-show-all">優先上位5件に戻す</button>
+    </div>
+  ` : ""));
 }
 
 window.updateWlStatus = function(id, status) {
@@ -2483,6 +3070,7 @@ window.updateWlStatus = function(id, status) {
 };
 
 window.deleteWlEntry = function(id) {
+  if (!confirm("このカルテ項目を削除しますか？")) return;
   APP.data.state.weakness_logs = (APP.data.state.weakness_logs || []).filter(x => x.id !== id);
   renderWeakness();
   persistState("カルテ項目を削除しました");
@@ -2542,6 +3130,28 @@ function runSimilarClientSide() {
   const tagMap = APP.data.problem_tags || {};
   const limit = Number(document.getElementById("sim-limit").value || 12);
   const attFirst = document.getElementById("sim-att-first").checked;
+  const includeAc = Boolean(document.getElementById("sim-include-ac")?.checked);
+
+  let pool = unsolved;
+  if (includeAc) {
+    const unsolvedMap = Object.create(null);
+    for (const u of unsolved) unsolvedMap[u.id] = u;
+    pool = Object.entries(pIndex).map(([id, info]) => {
+      if (unsolvedMap[id]) return unsolvedMap[id];
+      return {
+        id,
+        t: info.t,
+        d: info.d,
+        col: info.col,
+        b: info.b,
+        s: info.s,
+        i: info.i,
+        n: info.n || 0,
+        u: info.u,
+        st: "AC済",
+      };
+    });
+  }
 
   if (APP.simMode === "id") {
     const pid = document.getElementById("sim-pid").value.trim().toLowerCase();
@@ -2558,7 +3168,7 @@ function runSimilarClientSide() {
     const tRank = indexRankJs(target.i);
 
     let cands = [];
-    for (const p of unsolved) {
+    for (const p of pool) {
       if (p.id === pid || p.d === null || p.d < lo || p.d > hi) continue;
       const sameSeries = p.s === target.s;
       const sameBand = p.b === target.b;
@@ -2572,7 +3182,7 @@ function runSimilarClientSide() {
     }
     if (sameBandOnly && cands.length < limit) {
       const seen = new Set(cands.map(c => c.id));
-      for (const p of unsolved) {
+      for (const p of pool) {
         if (p.id === pid || seen.has(p.id) || p.d === null || p.d < lo || p.d > hi) continue;
         const pTags = tagMap[p.id] || [];
         const shared = pTags.filter(t => targetTagSet.has(t));
@@ -2600,7 +3210,7 @@ function runSimilarClientSide() {
     const range = Number(document.getElementById("sim-diff-range").value || 150);
     const band = document.getElementById("sim-band").value;
     const lo = refDiff - range, hi = refDiff + range;
-    let cands = unsolved.filter(p => {
+    let cands = pool.filter(p => {
       if (p.d === null || p.d < lo || p.d > hi) return false;
       if (band === "ALL") return true;
       if (band === "ABC" || band === "ARC") return p.s === band.toLowerCase();
@@ -2631,6 +3241,7 @@ async function runSimilarSearch() {
       const params = new URLSearchParams();
       params.set("limit", document.getElementById("sim-limit").value || "12");
       params.set("attempted_first", document.getElementById("sim-att-first").checked ? "1" : "0");
+      params.set("include_ac", document.getElementById("sim-include-ac")?.checked ? "1" : "0");
       if (APP.simMode === "id") {
         params.set("problem", document.getElementById("sim-pid").value.trim());
         params.set("range", document.getElementById("sim-range").value || "150");
@@ -2640,7 +3251,7 @@ async function runSimilarSearch() {
         params.set("range", document.getElementById("sim-diff-range").value || "150");
         params.set("band", document.getElementById("sim-band").value || "ALL");
       }
-      const res = await fetch(`/api/similar?${params.toString()}`);
+      const res = await fetch(apiUrl(`/api/similar?${params.toString()}`));
       const json = await res.json();
       if (res.ok) payload = normalizeSimilarPayload(json);
       else payload = { error: json.error || "検索エラー" };
@@ -2709,6 +3320,9 @@ async function runSimilarSearch() {
         <td>${statusBadgeHtml(c.st)}</td>
         <td style="white-space:nowrap;">
           <a class="btn btn-sm" href="${safeHref(c.u)}" target="_blank" rel="noopener">開く ↗</a>
+          <button class="btn btn-sm btn-ghost" type="button" data-action="start-solve-timer" data-pid="${escapeHtml(c.id)}" data-title="${escapeHtml(c.t)}" data-url="${safeHref(c.u)}" data-min="20" title="経過時間を計測">▶ 計測</button>
+          <button class="btn btn-sm btn-ghost server-only" type="button" data-action="open-review-modal" data-pid="${escapeHtml(c.id)}" data-url="${safeHref(c.u)}" data-mode="hint" title="解答前ヒント">💡</button>
+          <button class="btn btn-sm btn-ghost server-only" type="button" data-action="open-quick-review" data-pid="${escapeHtml(c.id)}" data-title="${escapeHtml(c.t)}" data-url="${safeHref(c.u)}" title="10秒クイック振り返り">🔍</button>
           <button class="btn btn-sm btn-ghost server-only" type="button" data-action="quick-add-weekly" data-pid="${escapeHtml(c.id)}">＋今週</button>
         </td>
       </tr>
@@ -2732,6 +3346,7 @@ function normalizeSimilarPayload(p) {
 
 /* SYNC & EVENTS */
 function switchTab(tabName) {
+  if (tabName !== "similar") APP.prevTab = tabName;
   document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tabName));
   document.querySelectorAll(".tab-panel").forEach(p => p.classList.toggle("active", p.id === `tab-${tabName}`));
 }
@@ -2900,8 +3515,14 @@ function bindEvents() {
       btn.classList.toggle("active", APP.selectedFormTags.has(tag));
     });
   });
-  document.getElementById("wl-form").addEventListener("submit", async e => {
+  const wlFormEl = document.getElementById("wl-form");
+  wlFormEl.addEventListener("keydown", e => {
+    if (e.key === "Enter" && (e.isComposing || e.keyCode === 229)) e.preventDefault();
+  });
+  wlFormEl.addEventListener("submit", async e => {
     e.preventDefault();
+    const submitBtn = wlFormEl.querySelector("button[type='submit']");
+    if (submitBtn && submitBtn.disabled) return;
     const pid = document.getElementById("wl-pid").value.trim().toLowerCase();
     const memo = document.getElementById("wl-memo").value.trim();
     const prev = document.getElementById("wl-prev").value.trim();
@@ -2919,21 +3540,25 @@ function bindEvents() {
       color: pInfo ? pInfo.col : "未設定",
       url: pInfo ? pInfo.u : `https://atcoder.jp/contests/${pid.split("_")[0]}/tasks/${pid}`,
       status,
-      tags: tags.length ? tags : ["未分類"],
+      tags: tags.length ? tags : (status === "AC済" ? [] : ["未分類"]),
       memo,
       prevention: prev,
     };
 
     if (APP.serverMode) {
+      if (submitBtn) submitBtn.disabled = true;
       try {
         const res = await apiPost("/api/weakness", entry);
         const json = await res.json();
         if (!res.ok) throw new Error(json.error || "Save failed");
         APP.data.state.weakness_logs = json.weakness_logs;
+        if (json.bug_dna) APP.data.bug_dna = json.bug_dna;
         showToast("カルテ（JSON & weakness_log.md）に保存しました");
       } catch (err) {
         showToast("保存に失敗しました: " + err.message);
         return;
+      } finally {
+        if (submitBtn) submitBtn.disabled = false;
       }
     } else {
       APP.data.state.weakness_logs.unshift(entry);
@@ -2977,7 +3602,40 @@ function bindDelegatedActions() {
       const mode = el.dataset.mode || "review";
       openReviewModal(pid ? { problem_id: pid, problem_url: el.dataset.url || "", initialMode: mode } : { initialMode: mode });
     }
-    else if (act === "open-review-by-id") openReviewModalById(el.dataset.id);
+    else if (act === "open-review-by-id") {
+      document.getElementById("closing-modal")?.classList.remove("open");
+      openReviewModalById(el.dataset.id);
+    }
+    else if (act === "skip-review-item") skipReviewQueueItem(el.dataset.id);
+    else if (act === "reveal-pattern-flash") {
+      const pid = el.dataset.id;
+      const ans = document.getElementById("flash-ans-" + pid);
+      const wrap = document.getElementById("flash-reveal-wrap-" + pid);
+      if (ans) ans.style.display = "block";
+      if (wrap) wrap.style.display = "none";
+    }
+    else if (act === "review-pattern-flash") {
+      submitPatternFlashReview(el.dataset.id, el.dataset.ok === "1");
+    }
+    else if (act === "close-similar-view") {
+      switchTab(APP.prevTab || "overview");
+    }
+    else if (act === "toggle-rq-show-all") { APP.rqShowAllPending = !APP.rqShowAllPending; renderReviewQueue(); }
+    else if (act === "open-review-recent-ac") {
+      const idx = Number(el.dataset.idx);
+      const list = RAC_SHOW_ALL ? (APP.data.recent_ac_problems || []) : (APP.data.recent_ac_problems || []).slice(0, 20);
+      const it = list[idx];
+      if (it) {
+        const rq = (APP.data.review_queue || []).find(r => (r.problem_id || "").toLowerCase() === (it.problem_id || "").toLowerCase());
+        openReviewModal(rq ? { ...rq, ac_url: rq.ac_url || it.ac_url, latest_non_ac_url: rq.latest_non_ac_url || it.latest_non_ac_url } : {
+          problem_id: it.problem_id,
+          problem_url: it.problem_url,
+          ac_url: it.ac_url,
+          latest_non_ac_url: it.latest_non_ac_url,
+          initialMode: "review",
+        });
+      }
+    }
     else if (act === "copy-auto-review") copyAutoReviewCmd(el.dataset.pid || "");
     else if (act === "set-wl-filter") setWlFilter(el.dataset.tag);
     else if (act === "delete-wl-entry") deleteWlEntry(el.dataset.id);
@@ -3014,6 +3672,25 @@ function bindDelegatedActions() {
       updateUnsolvedChips();
       renderUnsolved();
     }
+    else if (act === "start-solve-timer") {
+      startSolveTimer({
+        problem_id: el.dataset.pid || "",
+        title: el.dataset.title || el.dataset.pid || "",
+        url: el.dataset.url || "",
+        target_min: Number(el.dataset.min || 20),
+      });
+    }
+    else if (act === "open-quick-review") {
+      openQuickReviewModal({
+        problem_id: el.dataset.pid || "",
+        title: el.dataset.title || el.dataset.pid || "",
+        url: el.dataset.url || "",
+        slot_id: el.dataset.slot || "",
+      });
+    }
+    else if (act === "set-qr-status") setQrStatus(el.dataset.status || "AC済");
+    else if (act === "toggle-qr-tag") toggleQrTag(el.dataset.tag || "");
+    else if (act === "resolve-pending-req") resolvePendingReq(el.dataset.id || "", el.dataset.status || "done");
     else if (act === "toggle-rm-genre") {
       const g = el.dataset.gtag;
       if (g) {
@@ -3262,6 +3939,20 @@ function renderRmCommentsAndSimilar() {
   }
 }
 
+async function skipReviewQueueItem(queueId) {
+  if (!APP.serverMode || !queueId) return;
+  try {
+    const res = await apiPost("/api/review/skip", { queue_id: queueId });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.error || "スキップ失敗");
+    if (json.review_queue) APP.data.review_queue = json.review_queue;
+    renderWeakness();
+    showToast("✓ レビューをスキップしました");
+  } catch (err) {
+    showToast("スキップエラー: " + err.message);
+  }
+}
+
 window.openReviewModalById = function(queueId) {
   const item = (APP.data.review_queue || []).find(x => x.id === queueId);
   if (item) openReviewModal(item);
@@ -3318,7 +4009,7 @@ window.fetchSubmissionIntoModal = async function(subUrl, label = "提出コー�
   const statusEl = document.getElementById("rm-code-status");
   statusEl.textContent = `AtCoder から ${label} を取得中...`;
   try {
-    const res = await fetch(`/api/fetch_submission?url=${encodeURIComponent(subUrl)}`, {
+    const res = await fetch(apiUrl(`/api/fetch_submission?url=${encodeURIComponent(subUrl)}`), {
       headers: { "X-Coach-Request": "1" },
     });
     const json = await res.json();
@@ -3348,7 +4039,7 @@ async function loadLocalCodeForModal(silent = false) {
   }
   if (!APP.serverMode) return;
   try {
-    const res = await fetch(`/api/local_code?problem=${encodeURIComponent(pid)}`, {
+    const res = await fetch(apiUrl(`/api/local_code?problem=${encodeURIComponent(pid)}`), {
       headers: { "X-Coach-Request": "1" },
     });
     const json = await res.json();
@@ -3377,13 +4068,13 @@ async function runInSiteAnalyze() {
   const pid = document.getElementById("rm-pid").value.trim().toLowerCase();
   const code = document.getElementById("rm-code").value;
   const includeSimilar = document.getElementById("rm-include-similar").checked;
-  if (!code.trim()) {
-    showToast("解析するC++コードを入力または読み込んでください");
+  if (!code.trim() && !pid) {
+    showToast("問題IDまたは解析するC++コードを入力してください");
     return;
   }
   const btn = document.getElementById("btn-rm-analyze");
   btn.disabled = true;
-  btn.textContent = "解析中...";
+  btn.textContent = "🤖 AIが詳細レビューを生成中...";
   try {
     const res = await apiPost("/api/review/analyze", { problem_id: pid, code, include_similar: includeSimilar });
     const json = await res.json();
@@ -3393,29 +4084,45 @@ async function runInSiteAnalyze() {
     RM.similarProblems = json.similar_problems || [];
     const df = json.draft_feedback || {};
     RM.tags = new Set(df.cause_tags && df.cause_tags.length ? df.cause_tags : ["考察漏れ"]);
+    if (Array.isArray(df.genre_tags) && df.genre_tags.length) {
+      df.genre_tags.forEach(g => RM.genreTags.add(g));
+    }
     updateRmTagUi();
     document.getElementById("rm-comment-reply").value = df.comment_reply || "";
     document.getElementById("rm-why").value = df.why_wa_tle || "";
     document.getElementById("rm-lib").value = df.library_suggestion || "";
     document.getElementById("rm-lesson").value = df.one_line_lesson || "";
+    const trigEl = document.getElementById("rm-pat-trigger");
+    const solEl = document.getElementById("rm-pat-solution");
+    if (trigEl && !trigEl.value.trim() && df.pattern_trigger) trigEl.value = df.pattern_trigger;
+    if (solEl && !solEl.value.trim() && df.pattern_solution) solEl.value = df.pattern_solution;
     renderRmCommentsAndSimilar();
-    showToast(`解析完了（ユーザーコメント ${RM.userComments.length}件・類題 ${RM.similarProblems.length}問を抽出）`);
+    if (json.ai_used) {
+      showToast(`🤖 AI詳細レビュー完了（${json.ai_model || "Gemini"}・コメント ${RM.userComments.length}件・類題 ${RM.similarProblems.length}問）`);
+    } else if (json.ai_error) {
+      showToast(`静的解析で代替しました（AIエラー: ${json.ai_error.slice(0, 60)}）`);
+    } else {
+      showToast(`解析完了（ユーザーコメント ${RM.userComments.length}件・類題 ${RM.similarProblems.length}問を抽出）`);
+    }
   } catch (err) {
     showToast("解析エラー: " + err.message);
   } finally {
     btn.disabled = false;
-    btn.textContent = "⚡ コメント抽出 & 自動静的レビュー実行";
+    btn.textContent = "🤖 AI詳細レビュー & コメント抽出を実行";
   }
 }
 
 async function submitInSiteReview(e) {
   e.preventDefault();
   if (!APP.serverMode) return;
+  const submitBtn = document.getElementById("btn-rm-save");
+  if (submitBtn && submitBtn.disabled) return;
   const pid = document.getElementById("rm-pid").value.trim().toLowerCase();
   if (!pid) {
     showToast("問題IDを入力してください");
     return;
   }
+  if (submitBtn) submitBtn.disabled = true;
   const feedback = {
     cause_tags: Array.from(RM.tags).length ? Array.from(RM.tags) : ["考察漏れ"],
     comment_reply: document.getElementById("rm-comment-reply").value.trim(),
@@ -3454,6 +4161,8 @@ async function submitInSiteReview(e) {
     showToast(`「${pid}」のレビューを完了・保存しました！`);
   } catch (err) {
     showToast("保存エラー: " + err.message);
+  } finally {
+    if (submitBtn) submitBtn.disabled = false;
   }
 }
 
@@ -3490,6 +4199,10 @@ function bindInSiteEvents() {
   });
   document.getElementById("btn-rm-load-local").addEventListener("click", () => loadLocalCodeForModal(false));
   document.getElementById("btn-rm-analyze").addEventListener("click", runInSiteAnalyze);
+  document.getElementById("btn-rac-toggle-limit")?.addEventListener("click", () => {
+    RAC_SHOW_ALL = !RAC_SHOW_ALL;
+    renderRecentAcHistory();
+  });
   document.getElementById("rm-save-form").addEventListener("submit", submitInSiteReview);
   document.querySelectorAll("#rm-tag-selector .chip").forEach(btn => {
     btn.addEventListener("click", () => {
@@ -3514,6 +4227,13 @@ function bindInSiteEvents() {
     dmFocusSel.addEventListener("change", () => {
       const curMode = APP.data?.daily_plan?.today?.mode || "standard";
       setDailyMode(curMode, true, dmFocusSel.value || "balanced");
+    });
+  }
+  const dmResetFocus = document.getElementById("btn-dm-reset-focus");
+  if (dmResetFocus) {
+    dmResetFocus.addEventListener("click", () => {
+      const curMode = APP.data?.daily_plan?.today?.mode || "standard";
+      setDailyMode(curMode, true, "balanced");
     });
   }
 
@@ -3560,7 +4280,11 @@ function bindInSiteEvents() {
   document.getElementById("btn-hint-check")?.addEventListener("click", runHintQuickBugCheck);
   document.getElementById("btn-hint-copy")?.addEventListener("click", copyHintRequestPrompt);
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && APP.drill.running) syncDrillTimerFromClock();
+    if (!document.hidden) {
+      if (APP.drill.running) syncDrillTimerFromClock();
+      if (typeof syncSolveTimerClock === "function" && SOLVE_TIMER.running) syncSolveTimerClock();
+      if (typeof maybeRunAutoSync === "function") maybeRunAutoSync();
+    }
   });
 
   // Pre-Contest Mode Modal
@@ -3594,6 +4318,13 @@ function renderDailyMission() {
 
   const doneCnt = plan.items.filter(x => x.done).length;
   document.getElementById("dm-progress-pill").textContent = `${doneCnt} / ${plan.items.length} 完了`;
+  const wk = APP.data?.state?.weekly;
+  const wkPill = document.getElementById("dm-weekly-pill");
+  if (wkPill && wk) {
+    const hrs = Number(wk.hours_logged || 0).toFixed(1);
+    const tgt = Number(wk.target_hours_min || 15);
+    wkPill.textContent = `今週 ${hrs} / ${tgt}h`;
+  }
 
   const curFocus = plan.focus || "balanced";
   const focusSel = document.getElementById("dm-focus-select");
@@ -3606,6 +4337,10 @@ function renderDailyMission() {
     } else {
       focusPill.style.display = "none";
     }
+  }
+  const resetFocusBtn = document.getElementById("btn-dm-reset-focus");
+  if (resetFocusBtn) {
+    resetFocusBtn.style.display = curFocus !== "balanced" ? "inline-flex" : "none";
   }
 
   document.querySelectorAll("#dm-mode-controls [data-mode]").forEach(btn => {
@@ -3646,7 +4381,9 @@ function renderDailyMission() {
           </div>
           <div style="display:flex;gap:2px;">
             <a class="btn btn-sm btn-ghost" href="${safeHref(it.url)}" target="_blank" rel="noopener">問題 ↗</a>
+            <button type="button" class="btn btn-sm btn-ghost" data-action="start-solve-timer" data-pid="${escapeHtml(it.problem_id)}" data-title="${escapeHtml(it.title)}" data-url="${safeHref(it.url)}" data-min="${Number(it.target_min || 20)}" title="経過時間を計測">▶ 計測</button>
             <button type="button" class="btn btn-sm btn-ghost server-only" data-action="open-review-modal" data-pid="${escapeHtml(it.problem_id)}" data-url="${safeHref(it.url)}" data-mode="hint" title="解答前ヒント（ネタバレなし）を開く">💡</button>
+            <button type="button" class="btn btn-sm btn-ghost server-only" data-action="open-quick-review" data-pid="${escapeHtml(it.problem_id)}" data-title="${escapeHtml(it.title)}" data-url="${safeHref(it.url)}" data-slot="${escapeHtml(it.slot_id)}" title="10秒クイック振り返り">🔍</button>
             <button type="button" class="btn btn-sm btn-ghost server-only" data-action="reroll-daily-slot" data-slot="${escapeHtml(it.slot_id)}" title="この1枠だけ差し替え">↻</button>
           </div>
         </div>
@@ -3663,22 +4400,37 @@ function renderDailyMission() {
   }).join("");
 }
 
+let DM_UPDATING = false;
 async function setDailyMode(mode, regenerate = false, focusOverride = null) {
   if (!APP.serverMode) {
     showToast("モード切替・再編成はローカルサーバー接続中に利用できます");
     return;
   }
+  if (DM_UPDATING) return;
+  DM_UPDATING = true;
   const focus = focusOverride || document.getElementById("dm-focus-select")?.value || APP.data?.daily_plan?.today?.focus || "balanced";
   try {
     const res = await apiPost("/api/daily/generate", { mode, focus, regenerate });
-    const json = await res.json();
-    if (!res.ok) throw new Error(json.error || "生成失敗");
+    const text = await res.text();
+    let json = {};
+    try { json = JSON.parse(text); } catch (_) {
+      throw new Error(`HTTP ${res.status} (サーバー応答がJSONではありません。server.pyを再起動してください)`);
+    }
+    if (!res.ok) {
+      const msg = json.error || `HTTP ${res.status}`;
+      if (msg.includes("unexpected keyword argument") || msg.includes("focus")) {
+        throw new Error(`${msg}（server.pyを最新化して再起動してください）`);
+      }
+      throw new Error(msg);
+    }
     APP.data.daily_plan = json.daily_plan;
     renderDailyMission();
     const fLbl = json.daily_plan?.today?.focus_label || "バランス";
     showToast(regenerate ? `Today's Mission を再編成しました（${fLbl}）` : `モードを「${json.daily_plan.today.mode_label} / ${fLbl}」に切り替えました`);
   } catch (err) {
     showToast("日次ミッション更新エラー: " + err.message);
+  } finally {
+    DM_UPDATING = false;
   }
 }
 
@@ -3704,7 +4456,9 @@ async function rateDailySr(slotId, rating) {
     const json = await res.json();
     if (!res.ok) throw new Error(json.error || "保存失敗");
     APP.data.daily_plan = json.daily_plan;
+    if (json.weekly && APP.data?.state) APP.data.state.weekly = json.weekly;
     renderDailyMission();
+    if (typeof renderOverview === "function") renderOverview();
     showToast(`Spaced Repetition を記録しました：${labelMap[rating] || rating}`);
   } catch (err) {
     showToast("記録エラー: " + err.message);
@@ -3718,17 +4472,35 @@ async function toggleDailyDone(slotId, done) {
     const json = await res.json();
     if (!res.ok) throw new Error(json.error || "保存失敗");
     APP.data.daily_plan = json.daily_plan;
+    if (json.weekly && APP.data?.state) APP.data.state.weekly = json.weekly;
     renderDailyMission();
-    showToast(done ? "ミッションを完了にしました！" : "未完了に戻しました");
+    if (typeof renderOverview === "function") renderOverview();
+    showToast(done ? "ミッションを完了にしました！（今週の学習時間も自動更新）" : "未完了に戻しました");
   } catch (err) {
     showToast("更新エラー: " + err.message);
   }
 }
 
 function switchTab3Sub(sub) {
-  APP.tab3Sub = sub;
-  document.querySelectorAll(".subtab-btn").forEach(b => b.classList.toggle("active", b.dataset.sub === sub));
-  document.querySelectorAll(".subtab-panel").forEach(p => p.classList.toggle("active", p.id === `tab3-sub-${sub}`));
+  const norm = (sub === "weakness" || sub === "patterns" || sub === "knowledge") ? "knowledge" : "review";
+  APP.tab3Sub = norm;
+  document.querySelectorAll(".subtab-btn").forEach(b => b.classList.toggle("active", b.dataset.sub === norm));
+  const pRev = document.getElementById("tab3-sub-review");
+  const pRac = document.getElementById("tab3-sub-recent_ac");
+  const pWl = document.getElementById("tab3-sub-weakness");
+  const pPat = document.getElementById("tab3-sub-patterns");
+  if (norm === "review") {
+    const showRac = APP.rqStatusFilter === "recent_ac";
+    pRev?.classList.toggle("active", !showRac);
+    pRac?.classList.toggle("active", showRac);
+    pWl?.classList.remove("active");
+    pPat?.classList.remove("active");
+  } else {
+    pRev?.classList.remove("active");
+    pRac?.classList.remove("active");
+    pPat?.classList.add("active");
+    pWl?.classList.add("active");
+  }
 }
 
 function updateTab3AnalyticsSummary() {
@@ -5074,6 +5846,844 @@ function bindVconEvents() {
 }
 
 init();
+
+/* ============================================================
+   UX FRICTION REDUCTION: AUTO-SYNC, SOLVE TIMER,
+   10-SEC QUICK REVIEW & AI COACH PENDING REQUESTS QUEUE
+   ============================================================ */
+const AUTO_SYNC_KEY = "atcoder_coach_auto_sync_v1";
+let LAST_AUTO_SYNC_MS = Date.now();
+let AUTO_SYNC_BUSY = false;
+
+function isAutoSyncEnabled() {
+  const saved = localStorage.getItem(AUTO_SYNC_KEY);
+  return saved === null ? true : saved === "1";
+}
+
+async function maybeRunAutoSync() {
+  if (!APP.serverMode || !isAutoSyncEnabled() || AUTO_SYNC_BUSY) return;
+  const elapsed = Date.now() - LAST_AUTO_SYNC_MS;
+  if (elapsed < 90000) return; // 90s cooldown
+  AUTO_SYNC_BUSY = true;
+  LAST_AUTO_SYNC_MS = Date.now();
+  try {
+    const res = await apiPost("/api/sync/quick", {});
+    if (!res.ok) return;
+    const json = await res.json();
+    if (json.skipped) return;
+    APP.data = json;
+    renderAll();
+    const newlyAc = Array.isArray(json.newly_ac_problems) ? json.newly_ac_problems : [];
+    if (newlyAc.length > 0) {
+      showToast(`🎉 新規AC検知 (${newlyAc.slice(0, 3).join(", ")})！ミッション・チェックリストを自動完了しました`);
+    } else if ((json.added_submissions || 0) > 0) {
+      showToast(`↻ 自動差分同期完了 (+${json.added_submissions}件)`);
+    }
+  } catch (_) {
+    // Silent background sync
+  } finally {
+    AUTO_SYNC_BUSY = false;
+  }
+}
+
+const SOLVE_TIMER_KEY = "atcoder_coach_solve_timer_v1";
+const SOLVE_TIMER = {
+  pid: "",
+  title: "",
+  url: "",
+  targetMin: 20,
+  running: false,
+  startEpochMs: 0,
+  accumSec: 0,
+  intervalId: null,
+};
+
+function saveSolveTimer() {
+  try {
+    if (!SOLVE_TIMER.pid) {
+      localStorage.removeItem(SOLVE_TIMER_KEY);
+      return;
+    }
+    localStorage.setItem(SOLVE_TIMER_KEY, JSON.stringify({
+      pid: SOLVE_TIMER.pid,
+      title: SOLVE_TIMER.title,
+      url: SOLVE_TIMER.url,
+      targetMin: SOLVE_TIMER.targetMin,
+      running: SOLVE_TIMER.running,
+      startEpochMs: SOLVE_TIMER.startEpochMs,
+      accumSec: SOLVE_TIMER.accumSec,
+    }));
+  } catch (_) {}
+}
+
+function restoreSolveTimer() {
+  try {
+    const raw = localStorage.getItem(SOLVE_TIMER_KEY);
+    if (!raw) return;
+    const saved = JSON.parse(raw);
+    if (!saved || !saved.pid) return;
+    SOLVE_TIMER.pid = saved.pid;
+    SOLVE_TIMER.title = saved.title || saved.pid;
+    SOLVE_TIMER.url = saved.url || "";
+    SOLVE_TIMER.targetMin = saved.targetMin || 20;
+    SOLVE_TIMER.running = Boolean(saved.running);
+    SOLVE_TIMER.startEpochMs = Number(saved.startEpochMs || Date.now());
+    SOLVE_TIMER.accumSec = Number(saved.accumSec || 0);
+    document.getElementById("st-prob-title").textContent = `${SOLVE_TIMER.pid} ${SOLVE_TIMER.title}`.slice(0, 36);
+    document.getElementById("st-prob-meta").textContent = `目安 ${SOLVE_TIMER.targetMin}分`;
+    document.getElementById("btn-st-toggle").textContent = SOLVE_TIMER.running ? "⏸" : "▶";
+    document.getElementById("solve-timer-bar").classList.add("open");
+    if (SOLVE_TIMER.intervalId) clearInterval(SOLVE_TIMER.intervalId);
+    SOLVE_TIMER.intervalId = setInterval(syncSolveTimerClock, 500);
+    syncSolveTimerClock();
+  } catch (_) {}
+}
+
+function getSolveElapsedSec() {
+  if (!SOLVE_TIMER.running) return SOLVE_TIMER.accumSec;
+  return SOLVE_TIMER.accumSec + Math.max(0, Math.floor((Date.now() - SOLVE_TIMER.startEpochMs) / 1000));
+}
+
+function syncSolveTimerClock() {
+  const sec = getSolveElapsedSec();
+  const mm = String(Math.floor(sec / 60)).padStart(2, "0");
+  const ss = String(sec % 60).padStart(2, "0");
+  const clockEl = document.getElementById("st-clock");
+  if (clockEl) clockEl.textContent = `${mm}:${ss}`;
+  const bar = document.getElementById("solve-timer-bar");
+  if (bar) {
+    const targetSec = (SOLVE_TIMER.targetMin || 20) * 60;
+    bar.classList.toggle("warn", sec >= targetSec * 0.8 && sec < targetSec);
+    bar.classList.toggle("over", sec >= targetSec);
+  }
+}
+
+function startSolveTimer(info) {
+  if (!info || !info.problem_id) return;
+  SOLVE_TIMER.pid = info.problem_id;
+  SOLVE_TIMER.title = info.title || info.problem_id;
+  SOLVE_TIMER.url = info.url || "";
+  SOLVE_TIMER.targetMin = info.target_min || 20;
+  SOLVE_TIMER.accumSec = 0;
+  SOLVE_TIMER.startEpochMs = Date.now();
+  SOLVE_TIMER.running = true;
+
+  document.getElementById("st-prob-title").textContent = `${SOLVE_TIMER.pid} ${SOLVE_TIMER.title}`.slice(0, 36);
+  document.getElementById("st-prob-meta").textContent = `目安 ${SOLVE_TIMER.targetMin}分`;
+  document.getElementById("btn-st-toggle").textContent = "⏸";
+  document.getElementById("solve-timer-bar").classList.add("open");
+
+  if (SOLVE_TIMER.intervalId) clearInterval(SOLVE_TIMER.intervalId);
+  SOLVE_TIMER.intervalId = setInterval(syncSolveTimerClock, 500);
+  syncSolveTimerClock();
+  saveSolveTimer();
+  showToast(`⏱ ${SOLVE_TIMER.pid} の計測を開始しました`);
+}
+
+function toggleSolveTimer() {
+  if (!SOLVE_TIMER.pid) return;
+  if (SOLVE_TIMER.running) {
+    SOLVE_TIMER.accumSec = getSolveElapsedSec();
+    SOLVE_TIMER.running = false;
+    document.getElementById("btn-st-toggle").textContent = "▶";
+  } else {
+    SOLVE_TIMER.startEpochMs = Date.now();
+    SOLVE_TIMER.running = true;
+    document.getElementById("btn-st-toggle").textContent = "⏸";
+  }
+  syncSolveTimerClock();
+  saveSolveTimer();
+}
+
+function closeSolveTimer(force = false) {
+  if (!force && getSolveElapsedSec() >= 60) {
+    if (!confirm("1分以上計測中です。タイマーを破棄して閉じますか？")) return;
+  }
+  SOLVE_TIMER.pid = "";
+  SOLVE_TIMER.running = false;
+  SOLVE_TIMER.accumSec = 0;
+  if (SOLVE_TIMER.intervalId) clearInterval(SOLVE_TIMER.intervalId);
+  SOLVE_TIMER.intervalId = null;
+  saveSolveTimer();
+  document.getElementById("solve-timer-bar").classList.remove("open", "warn", "over");
+}
+
+const QR_STATE = { status: "AC済", tags: new Set(), slotId: "" };
+
+function openQuickReviewModal(info) {
+  const pid = (info?.problem_id || "").trim().toLowerCase();
+  if (!pid) return;
+  document.getElementById("qr-pid").value = pid;
+  document.getElementById("qr-url").value = info.url || "";
+  const elapsed = SOLVE_TIMER.pid === pid ? getSolveElapsedSec() : 0;
+  document.getElementById("qr-elapsed").value = String(elapsed);
+  QR_STATE.slotId = info.slot_id || "";
+  const minNote = elapsed > 0 ? `（計測 ${Math.floor(elapsed / 60)}分${elapsed % 60}秒）` : "";
+  document.getElementById("qr-prob-label").textContent = `${pid} ${info.title || ""} ${minNote}`;
+  document.getElementById("qr-memo").value = "";
+  document.getElementById("qr-send-ai").checked = false;
+  QR_STATE.tags = new Set();
+  setQrStatus("AC済");
+  document.querySelectorAll("#qr-tag-chips .chip").forEach(b => {
+    b.classList.toggle("active", QR_STATE.tags.has(b.dataset.tag));
+  });
+  document.getElementById("quick-review-modal").classList.add("open");
+}
+
+function setQrStatus(st) {
+  QR_STATE.status = st;
+  document.querySelectorAll("#qr-status-chips .chip").forEach(b => {
+    b.classList.toggle("active", b.dataset.status === st);
+  });
+  const label = document.getElementById("qr-tag-label");
+  if (label) {
+    label.textContent = st === "AC済"
+      ? "主因タグ（自力AC時は空のままでOK）"
+      : "主因タグ（該当する原因を選択してください）";
+  }
+}
+
+function toggleQrTag(tag) {
+  if (!tag) return;
+  if (QR_STATE.tags.has(tag)) QR_STATE.tags.delete(tag);
+  else QR_STATE.tags.add(tag);
+  document.querySelectorAll("#qr-tag-chips .chip").forEach(b => {
+    b.classList.toggle("active", QR_STATE.tags.has(b.dataset.tag));
+  });
+}
+
+async function submitQuickReview(e) {
+  e.preventDefault();
+  if (!APP.serverMode) return;
+  const submitBtn = document.getElementById("btn-qr-submit");
+  if (submitBtn && submitBtn.disabled) return;
+  if (submitBtn) submitBtn.disabled = true;
+
+  const pid = document.getElementById("qr-pid").value.trim().toLowerCase();
+  const url = document.getElementById("qr-url").value.trim();
+  const elapsedSec = Number(document.getElementById("qr-elapsed").value || 0);
+  const rawMemo = document.getElementById("qr-memo").value.trim();
+  const tags = Array.from(QR_STATE.tags);
+  const timeTag = elapsedSec > 0 ? `[所要${Math.round(elapsedSec / 60)}m] ` : "";
+  const memo = `${timeTag}${rawMemo || QR_STATE.status}`;
+  const markDone = document.getElementById("qr-mark-done").checked;
+  const sendAi = document.getElementById("qr-send-ai").checked;
+
+  try {
+    const res = await apiPost("/api/weakness", {
+      problem_id: pid,
+      url,
+      status: QR_STATE.status,
+      tags: tags.length ? tags : (QR_STATE.status === "AC済" ? [] : ["未分類"]),
+      memo,
+      prevention: rawMemo,
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.error || "保存失敗");
+    APP.data.state.weakness_logs = json.weakness_logs;
+    if (json.bug_dna) APP.data.bug_dna = json.bug_dna;
+
+    if (markDone) {
+      const dmItems = APP.data?.daily_plan?.today?.items || [];
+      const matchedSlot = QR_STATE.slotId || (dmItems.find(x => x.problem_id === pid && !x.done)?.slot_id || "");
+      if (matchedSlot) {
+        const dRes = await apiPost("/api/daily/complete", { slot_id: matchedSlot, done: true });
+        if (dRes.ok) {
+          const dJson = await dRes.json();
+          APP.data.daily_plan = dJson.daily_plan;
+        }
+      }
+    }
+
+    if (sendAi) {
+      await enqueueAiRequest({
+        request_type: QR_STATE.status === "解説AC" ? "similar" : "review",
+        problem_id: pid,
+        problem_url: url,
+        user_note: `[${QR_STATE.status} / ${(tags.join(",") || "記録")}] ${memo}`,
+        elapsed_sec: elapsedSec,
+      });
+    }
+
+    document.getElementById("quick-review-modal").classList.remove("open");
+    if (SOLVE_TIMER.pid === pid) closeSolveTimer(true);
+    renderAll();
+    showToast(sendAi ? `✓ ${pid} を記録し、AI相談キューへ送りました` : `✓ ${pid} の10秒振り返りを保存しました`);
+  } catch (err) {
+    showToast("保存エラー: " + err.message);
+  } finally {
+    if (submitBtn) submitBtn.disabled = false;
+  }
+}
+
+async function enqueueAiRequest(payload) {
+  if (!APP.serverMode) return null;
+  const res = await apiPost("/api/requests", payload);
+  const json = await res.json();
+  if (!res.ok) throw new Error(json.error || "キュー送信失敗");
+  APP.data.pending_requests = json.pending_requests || [];
+  renderPendingRequests();
+  renderHeader();
+  return json.entry;
+}
+
+function renderPendingRequests() {
+  const box = document.getElementById("req-cards");
+  if (!box) return;
+  const list = APP.data?.pending_requests || [];
+  const subCnt = document.getElementById("subcnt-req");
+  if (subCnt) subCnt.textContent = list.filter(x => x.status === "pending").length;
+  if (!list.length) {
+    box.innerHTML = `<div class="empty-state">現在、AI相談キューは空です。問題カードやモーダルから「🤖 AI相談キューへ送る」を押すとここに溜まります。</div>`;
+    return;
+  }
+  box.innerHTML = list.map(x => {
+    const isPending = x.status === "pending";
+    const badge = isPending
+      ? `<span class="status-badge badge-new">未処理</span>`
+      : `<span class="status-badge badge-reac">対応済</span>`;
+    const meta = [x.request_type, x.hint_level, x.symptom].filter(Boolean).join(" / ");
+    return `
+      <div class="req-card ${isPending ? "pending" : "done"}">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:8px;">
+            ${badge}
+            <strong class="mono">${escapeHtml(x.problem_id || "-")}</strong>
+            <span class="meta-inline">${escapeHtml(meta)} · ${escapeHtml(x.created_at || "")}</span>
+          </div>
+          <div style="display:flex;gap:6px;">
+            ${isPending ? `<button type="button" class="btn btn-sm btn-ac-on" data-action="resolve-pending-req" data-id="${escapeHtml(x.id)}" data-status="done">✓ 完了</button>` : ""}
+            <button type="button" class="btn btn-sm btn-ghost" data-action="resolve-pending-req" data-id="${escapeHtml(x.id)}" data-status="delete">削除</button>
+          </div>
+        </div>
+        ${x.user_note ? `<div style="font-size:12.5px;">${escapeHtml(x.user_note)}</div>` : ""}
+        ${x.code_snippet ? `<div class="card-sub">添付コード: ${x.code_snippet.length} 文字</div>` : ""}
+      </div>
+    `;
+  }).join("");
+}
+
+async function resolvePendingReq(id, status) {
+  if (!APP.serverMode || !id) return;
+  if (status === "delete" && !confirm("このAI相談リクエストをキューから削除しますか？")) return;
+  try {
+    const res = await apiPost("/api/requests/resolve", { id, status });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.error || "更新失敗");
+    APP.data.pending_requests = json.pending_requests || [];
+    renderPendingRequests();
+    renderHeader();
+    showToast(status === "delete" ? "キューから削除しました" : "相談リクエストを完了にしました");
+  } catch (err) {
+    showToast("更新エラー: " + err.message);
+  }
+}
+
+(function bindFrictionReductionEvents() {
+  const chkAuto = document.getElementById("chk-auto-sync");
+  if (chkAuto) {
+    chkAuto.checked = isAutoSyncEnabled();
+    chkAuto.addEventListener("change", () => {
+      localStorage.setItem(AUTO_SYNC_KEY, chkAuto.checked ? "1" : "0");
+      showToast(chkAuto.checked ? "タブ復帰時の自動差分同期を ON にしました" : "自動差分同期を OFF にしました");
+    });
+  }
+
+  restoreSolveTimer();
+  document.getElementById("btn-st-toggle")?.addEventListener("click", toggleSolveTimer);
+  document.getElementById("btn-st-close")?.addEventListener("click", () => closeSolveTimer(false));
+  document.getElementById("btn-st-quick-review")?.addEventListener("click", () => {
+    openQuickReviewModal({
+      problem_id: SOLVE_TIMER.pid,
+      title: SOLVE_TIMER.title,
+      url: SOLVE_TIMER.url,
+    });
+  });
+  document.getElementById("btn-st-hint")?.addEventListener("click", () => {
+    if (!SOLVE_TIMER.pid) return;
+    openReviewModal({ problem_id: SOLVE_TIMER.pid, problem_url: SOLVE_TIMER.url, initialMode: "hint" });
+  });
+
+  document.getElementById("btn-close-qr")?.addEventListener("click", () => {
+    document.getElementById("quick-review-modal").classList.remove("open");
+  });
+  document.getElementById("quick-review-modal")?.addEventListener("click", e => {
+    if (e.target.id === "quick-review-modal") e.target.classList.remove("open");
+  });
+  document.getElementById("qr-form")?.addEventListener("keydown", e => {
+    if (e.key === "Enter" && (e.isComposing || e.keyCode === 229)) e.preventDefault();
+  });
+  document.getElementById("qr-form")?.addEventListener("submit", submitQuickReview);
+  document.getElementById("btn-qr-open-full")?.addEventListener("click", () => {
+    const pid = document.getElementById("qr-pid").value;
+    const url = document.getElementById("qr-url").value;
+    document.getElementById("quick-review-modal").classList.remove("open");
+    openReviewModal({ problem_id: pid, problem_url: url, initialMode: "review" });
+  });
+
+  async function requestModalHint(targetLv) {
+    const pid = document.getElementById("rm-pid").value.trim().toLowerCase();
+    const code = document.getElementById("rm-code").value;
+    if (!pid) { showToast("問題IDを入力してください"); return; }
+    const lv = targetLv || RM.hintLevel || "lv1";
+    RM.hintLevel = lv;
+    const outEl = document.getElementById("rm-hint-output");
+    outEl.innerHTML = `<div class="card-sub">🤖 ${lv.toUpperCase()} ヒントを取得中...</div>`;
+    try {
+      const res = await apiPost("/api/ai/feedback", {
+        problem_id: pid,
+        hint_level: lv,
+        symptom: RM.hintSituation || "stuck",
+        user_note: `Web UIからのAIフィードバック依頼`,
+        code_snippet: code,
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "取得失敗");
+      if (json.mode === "live" && json.feedback) {
+        const fileNote = json.auto_loaded_file ? ` <span class="meta-inline">（📂 ${escapeHtml(json.auto_loaded_file)} を自動参照）</span>` : "";
+        const nextBtns = lv === "lv1"
+          ? `<div style="display:flex;gap:8px;margin-top:10px;"><button class="btn btn-sm btn-primary" type="button" id="btn-modal-step-lv2">▶ もう少し具体的に（Lv2）</button><button class="btn btn-sm btn-ghost" type="button" id="btn-modal-step-lv3">Lv3 原因・解法</button></div>`
+          : (lv === "lv2" ? `<div style="display:flex;gap:8px;margin-top:10px;"><button class="btn btn-sm btn-primary" type="button" id="btn-modal-step-lv3">▶ 原因・解法を見る（Lv3）</button></div>` : "");
+        outEl.innerHTML = `<div class="wl-card"><div class="meta-inline" style="margin-bottom:6px;">🤖 ${lv.toUpperCase()} ヒント${fileNote}</div><div style="white-space:pre-wrap;font-size:13px;line-height:1.6;">${escapeHtml(json.feedback)}</div>${nextBtns}</div>`;
+        document.getElementById("btn-modal-step-lv2")?.addEventListener("click", () => requestModalHint("lv2"));
+        document.getElementById("btn-modal-step-lv3")?.addEventListener("click", () => requestModalHint("lv3"));
+      } else {
+        if (json.pending_requests) APP.data.pending_requests = json.pending_requests;
+        renderPendingRequests();
+        renderHeader();
+        outEl.innerHTML = `<div class="wl-card" style="font-size:12.5px;">${escapeHtml(json.message || "AI相談メモに保存しました")}</div>`;
+      }
+    } catch (err) {
+      outEl.innerHTML = `<div class="pill" style="color:#fca5a5;">エラー: ${escapeHtml(err.message)}</div>`;
+    }
+  }
+  document.getElementById("btn-hint-ai-live")?.addEventListener("click", () => requestModalHint(RM.hintLevel || "lv1"));
+
+  document.getElementById("btn-hint-vscode")?.addEventListener("click", async () => {
+    const pid = document.getElementById("rm-pid").value.trim().toLowerCase();
+    try {
+      const res = await apiPost("/api/system/open_vscode", { problem_id: pid });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "起動失敗");
+      showToast("💻 VS Code で開きました");
+    } catch (err) {
+      showToast("VS Code 起動エラー: " + err.message);
+    }
+  });
+
+  document.getElementById("btn-hint-send-queue")?.addEventListener("click", async () => {
+    const pid = document.getElementById("rm-pid").value.trim().toLowerCase();
+    const code = document.getElementById("rm-code").value;
+    if (!pid) { showToast("問題IDを入力してください"); return; }
+    try {
+      await enqueueAiRequest({
+        request_type: "hint",
+        problem_id: pid,
+        hint_level: RM.hintLevel || "lv1",
+        symptom: RM.hintSituation || "stuck",
+        user_note: `Web UIからのヒント依頼 (/hint ${pid} ${RM.hintSituation || "stuck"} ${RM.hintLevel || "lv1"})`,
+        code_snippet: code,
+      });
+      showToast(`🤖 ${pid} のヒント依頼をキューへ送信しました（コピペ不要）`);
+    } catch (err) {
+      showToast("送信エラー: " + err.message);
+    }
+  });
+
+  document.getElementById("btn-rm-send-queue")?.addEventListener("click", async () => {
+    const pid = document.getElementById("rm-pid").value.trim().toLowerCase();
+    const code = document.getElementById("rm-code").value;
+    const why = document.getElementById("rm-why").value.trim();
+    if (!pid) { showToast("問題IDを入力してください"); return; }
+    try {
+      await enqueueAiRequest({
+        request_type: "review",
+        problem_id: pid,
+        user_note: why || `Web UIからの詳細コードレビュー依頼 (/review ${pid})`,
+        code_snippet: code,
+      });
+      showToast(`🤖 ${pid} のレビュー依頼をキューへ送信しました（コピペ不要）`);
+    } catch (err) {
+      showToast("送信エラー: " + err.message);
+    }
+  });
+
+  document.getElementById("btn-copy-pending-summary")?.addEventListener("click", async () => {
+    const pending = (APP.data?.pending_requests || []).filter(x => x.status === "pending");
+    if (!pending.length) { showToast("未処理のリクエストはありません"); return; }
+    const text = pending.map(x => `- [${x.request_type}] ${x.problem_id} (${x.hint_level || ""} ${x.symptom || ""}): ${x.user_note || ""}`).join("\n");
+    try {
+      await navigator.clipboard.writeText(`data/pending_requests.json の未処理 ${pending.length} 件を確認して対応してください:\n${text}`);
+      showToast("未処理キューの案内をコピーしました");
+    } catch (_) {
+      showToast("クリップボードへのコピーに失敗しました");
+    }
+  });
+})();
+
+async function restartServerAndReload(statusEl) {
+  if (statusEl) statusEl.textContent = "ローカルサーバーを再起動中...（自動でリロードします）";
+  showToast("↻ サーバーを再起動中...");
+  try {
+    await apiPost("/api/system/restart", {});
+  } catch (_) {}
+  for (let i = 0; i < 20; i++) {
+    await new Promise(r => setTimeout(r, 600));
+    try {
+      const h = await fetch(apiUrl("/api/health"), { cache: "no-store" });
+      if (h.ok) {
+        location.reload();
+        return;
+      }
+    } catch (_) {}
+  }
+  if (statusEl) statusEl.textContent = "再起動後の応答待ちタイムアウト。手動でページをリロードしてください。";
+}
+
+(function bindSysUpdateEvents() {
+  const modal = document.getElementById("sysupdate-modal");
+  const statusEl = document.getElementById("sys-update-status");
+  document.getElementById("btn-open-sysupdate")?.addEventListener("click", () => {
+    if (statusEl) statusEl.textContent = "";
+    modal?.classList.add("open");
+    const vsDirEl = document.getElementById("sys-vscode-dir");
+    if (vsDirEl && APP.serverMode) {
+      fetch(apiUrl("/api/system/vscode_config")).then(r => r.json()).then(d => {
+        if (d && d.workspace_dir) vsDirEl.value = d.workspace_dir;
+      }).catch(() => {});
+    }
+  });
+  document.getElementById("btn-close-sysupdate")?.addEventListener("click", () => modal?.classList.remove("open"));
+  modal?.addEventListener("click", e => { if (e.target.id === "sysupdate-modal") modal.classList.remove("open"); });
+
+  document.getElementById("btn-sys-apply-zip")?.addEventListener("click", async () => {
+    const fileInput = document.getElementById("sys-zip-file");
+    const file = fileInput?.files?.[0];
+    if (!file) { showToast("ZIPファイルを選択してください"); return; }
+    if (statusEl) statusEl.textContent = "ZIPを展開中...";
+    try {
+      const buf = await file.arrayBuffer();
+      let bin = "";
+      const bytes = new Uint8Array(buf);
+      for (let i = 0; i < bytes.length; i += 8192) {
+        bin += String.fromCharCode(...bytes.subarray(i, i + 8192));
+      }
+      const b64 = btoa(bin);
+      const res = await apiPost("/api/system/apply_zip", { zip_base64: b64 });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "ZIP適用失敗");
+      if (statusEl) statusEl.textContent = `✓ ${(json.updated_files || []).length} ファイルを更新しました。再起動します...`;
+      await restartServerAndReload(statusEl);
+    } catch (err) {
+      if (statusEl) statusEl.textContent = "エラー: " + err.message;
+      showToast("ZIP適用エラー: " + err.message);
+    }
+  });
+
+  document.getElementById("btn-sys-git-pull")?.addEventListener("click", async () => {
+    if (statusEl) statusEl.textContent = "git pull を実行中...";
+    try {
+      const res = await apiPost("/api/system/pull", {});
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "git pull 失敗");
+      if (statusEl) statusEl.textContent = `✓ ${json.message} — 再起動します...`;
+      await restartServerAndReload(statusEl);
+    } catch (err) {
+      if (statusEl) statusEl.textContent = "エラー: " + err.message;
+      showToast("Git Pull エラー: " + err.message);
+    }
+  });
+
+  document.getElementById("btn-sys-restart-only")?.addEventListener("click", () => restartServerAndReload(statusEl));
+  const vsDirIn = document.getElementById("sys-vscode-dir");
+  document.getElementById("btn-sys-vscode-save")?.addEventListener("click", async () => {
+    const dir = (vsDirIn?.value || "").trim();
+    if (!dir) { showToast("フォルダパスを入力してください"); return; }
+    try {
+      const res = await apiPost("/api/system/vscode_config", { workspace_dir: dir, install_tasks: true });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "保存失敗");
+      statusEl.textContent = `✓ VS Code フォルダを「${json.workspace_dir}」に設定し、.vscode/tasks.json を導入しました！`;
+      showToast("💻 VS Code 連携設定を保存しました");
+    } catch (err) {
+      statusEl.textContent = "エラー: " + err.message;
+    }
+  });
+})();
+
+/* ============================================================
+   CHROME EXTENSION LOGS INTEGRATION (ac_coach_ext_logs)
+   ============================================================ */
+let EXT_LOGS = [];
+
+function hasChromeStorage() {
+  return typeof chrome !== "undefined" && chrome.storage && chrome.storage.local;
+}
+
+async function loadExtensionLogs(autoSyncIfServer = true) {
+  if (!hasChromeStorage()) return;
+  try {
+    const res = await chrome.storage.local.get(["ac_coach_ext_logs"]);
+    EXT_LOGS = Array.isArray(res.ac_coach_ext_logs) ? res.ac_coach_ext_logs : [];
+    renderExtensionLogs();
+    if (autoSyncIfServer && APP.serverMode) {
+      if (typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.sendMessage) {
+        try { chrome.runtime.sendMessage({ type: "FLUSH_EXT_LOGS" }, () => {}); } catch (_) {}
+      }
+      await syncExtensionLogsToServer(true);
+    }
+  } catch (_) {}
+}
+
+function renderExtensionLogs() {
+  const card = document.getElementById("ext-logs-card");
+  const listEl = document.getElementById("ext-logs-list");
+  const banner = document.getElementById("ext-unsynced-banner");
+  const bannerTitle = document.getElementById("ext-banner-title");
+  const unsynced = EXT_LOGS.filter(x => !x.syncedToServer).length;
+  if (banner) {
+    banner.style.display = (hasChromeStorage() && unsynced > 0) ? "block" : "none";
+    if (bannerTitle) bannerTitle.textContent = `📦 拡張機能で記録した未反映の問題が ${unsynced} 件あります`;
+  }
+  if (!card || !listEl) return;
+  if (!hasChromeStorage() || !EXT_LOGS.length) {
+    card.style.display = "none";
+    return;
+  }
+  card.style.display = "block";
+  const pill = document.getElementById("ext-logs-unsynced-pill");
+  const syncBtn = document.getElementById("btn-sync-ext-logs");
+  if (pill) {
+    pill.style.display = unsynced > 0 ? "inline-flex" : "none";
+    pill.textContent = `未同期 ${unsynced}件`;
+  }
+  if (syncBtn) {
+    syncBtn.style.display = (unsynced > 0 && APP.serverMode) ? "inline-flex" : "none";
+  }
+
+  listEl.innerHTML = EXT_LOGS.slice(0, 30).map(x => {
+    const isHint = x.kind === "hint";
+    const isSolved = x.kind === "solved";
+    const badge = isHint
+      ? `<span class="status-badge badge-new">💡 AI相談</span>`
+      : isSolved
+        ? `<span class="status-badge st-ac">✓ 解いた！</span>`
+        : `<span class="status-badge badge-reac">📝 ${escapeHtml(x.status || "記録")}</span>`;
+    const syncBadge = x.syncedToServer
+      ? `<span class="meta-inline" style="color:#86efac;">✓ 同期済</span>`
+      : `<span class="meta-inline" style="color:#fde047;">● 拡張保存</span>`;
+    const elapsedMin = x.elapsed_sec > 0 ? ` · 計測 ${Math.floor(x.elapsed_sec / 60)}分${x.elapsed_sec % 60}秒` : "";
+    const tags = Array.isArray(x.tags) && x.tags.length
+      ? x.tags.map(t => `<span class="tag-pill">${escapeHtml(t)}</span>`).join("")
+      : "";
+    return `
+      <div class="req-card ${x.syncedToServer ? "done" : "pending"}">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            ${badge}
+            <a class="mono" href="${safeHref(x.problem_url)}" target="_blank" rel="noopener"><strong>${escapeHtml(x.problem_id || "-")}</strong></a>
+            <span class="meta-inline">${escapeHtml(x.title || "")}${elapsedMin} · ${escapeHtml(x.created_at || "")}</span>
+          </div>
+          ${syncBadge}
+        </div>
+        ${tags ? `<div>${tags}</div>` : ""}
+        ${x.memo ? `<div style="font-size:12.5px;">${escapeHtml(x.memo)}</div>` : ""}
+      </div>
+    `;
+  }).join("");
+}
+
+async function syncExtensionLogsToServer(silent = false) {
+  if (!hasChromeStorage() || !APP.serverMode) return;
+  const unsynced = EXT_LOGS.filter(x => !x.syncedToServer);
+  if (!unsynced.length) return;
+
+  let syncedCount = 0;
+  for (const item of unsynced) {
+    try {
+      if (item.kind === "hint") {
+        const res = await apiPost("/api/requests", {
+          id: item.id,
+          request_type: "hint",
+          problem_id: item.problem_id,
+          problem_url: item.problem_url,
+          hint_level: item.hint_level || "lv1",
+          symptom: item.symptom || "stuck",
+          user_note: item.memo || `問題ページからのヒント依頼`,
+          elapsed_sec: item.elapsed_sec || 0,
+        });
+        if (res.ok) {
+          item.syncedToServer = true;
+          syncedCount++;
+        }
+      } else {
+        const res = await apiPost("/api/weakness", {
+          id: item.id,
+          problem_id: item.problem_id,
+          title: item.title || item.problem_id,
+          url: item.problem_url,
+          status: item.status || "AC済",
+          tags: Array.isArray(item.tags) ? item.tags : [],
+          memo: item.memo || item.status || "問題ページ記録",
+          prevention: item.prevention || "",
+          elapsed_sec: item.elapsed_sec || 0,
+        });
+        if (res.ok) {
+          const j = await res.json();
+          if (j.weakness_logs) APP.data.state.weakness_logs = j.weakness_logs;
+          if (j.bug_dna) APP.data.bug_dna = j.bug_dna;
+          if (j.daily_plan) APP.data.daily_plan = j.daily_plan;
+          if (j.weekly && APP.data?.state) APP.data.state.weekly = j.weekly;
+          if (item.send_ai) {
+            await apiPost("/api/requests", {
+              request_type: item.status === "解説AC" ? "similar" : "review",
+              problem_id: item.problem_id,
+              problem_url: item.problem_url,
+              user_note: item.memo || "",
+              elapsed_sec: item.elapsed_sec || 0,
+            }).catch(() => {});
+          }
+          item.syncedToServer = true;
+          syncedCount++;
+        }
+      }
+    } catch (_) {}
+  }
+
+  if (syncedCount > 0) {
+    await chrome.storage.local.set({ ac_coach_ext_logs: EXT_LOGS });
+    renderExtensionLogs();
+    renderAll();
+    if (!silent) showToast(`✓ 記録 ${syncedCount} 件をまとめて反映しました`);
+  }
+}
+
+(function bindExtLogEvents() {
+  async function syncAllWithExtension() {
+    await syncExtensionLogsToServer(false);
+    if (APP.serverMode) {
+      try {
+        const res = await apiPost("/api/sync/quick", {});
+        if (res.ok) {
+          const json = await res.json();
+          if (!json.skipped) {
+            APP.data = json;
+            renderAll();
+            showToast("🔄 拡張機能の記録とAtCoder最新提出をまとめて更新しました！");
+          }
+        }
+      } catch (_) {}
+    }
+  }
+  document.getElementById("btn-sync-ext-logs")?.addEventListener("click", syncAllWithExtension);
+  document.getElementById("btn-banner-sync-all")?.addEventListener("click", syncAllWithExtension);
+  document.getElementById("btn-clear-ext-logs")?.addEventListener("click", async () => {
+    if (!hasChromeStorage()) return;
+    EXT_LOGS = [];
+    await chrome.storage.local.set({ ac_coach_ext_logs: [] });
+    renderExtensionLogs();
+    showToast("拡張機能ログをクリアしました");
+  });
+  if (hasChromeStorage() && chrome.storage.onChanged) {
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === "local" && changes.ac_coach_ext_logs) {
+        EXT_LOGS = Array.isArray(changes.ac_coach_ext_logs.newValue) ? changes.ac_coach_ext_logs.newValue : [];
+        renderExtensionLogs();
+      }
+    });
+  }
+})();
+
+/* ============================================================
+   ACT 3: CLOSING RITUAL (🌙 今日の締め)
+   ============================================================ */
+function getTodayJstIso() {
+  const now = new Date();
+  const jst = new Date(now.getTime() + (9 * 60 + now.getTimezoneOffset()) * 60000);
+  return `${jst.getFullYear()}-${String(jst.getMonth() + 1).padStart(2, "0")}-${String(jst.getDate()).padStart(2, "0")}`;
+}
+
+function renderClosingModal() {
+  renderPatternFlashReview();
+  const listEl = document.getElementById("closing-review-list");
+  if (!listEl) return;
+  const todayIso = getTodayJstIso();
+  const pending = (APP.data?.review_queue || []).filter(x => x && x.status === "pending");
+  const todayFirst = [
+    ...pending.filter(x => String(x.submitted_at || x.detected_at || "").startsWith(todayIso)),
+    ...pending.filter(x => !String(x.submitted_at || x.detected_at || "").startsWith(todayIso)),
+  ].slice(0, 2);
+
+  if (!todayFirst.length) {
+    listEl.innerHTML = `<div class="meta-inline" style="padding:8px 4px;">今日の要レビューはありません。そのまま締められます。</div>`;
+    return;
+  }
+
+  listEl.innerHTML = todayFirst.map(item => `
+    <div class="wl-card" style="padding:11px 14px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+        <div class="wl-title" style="margin:0;">
+          ${rqCategoryBadge(item.category)}
+          <a class="mono" href="${safeHref(item.problem_url)}" target="_blank" rel="noopener">${escapeHtml(item.problem_id)}</a>
+          <span>${escapeHtml(item.title || "")}</span>
+          ${diffBadgeHtml(item.difficulty)}
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn btn-sm btn-primary server-only" type="button" data-action="open-review-by-id" data-id="${escapeHtml(item.id)}">🔍 AIレビュー</button>
+          <button class="btn btn-sm btn-ghost server-only" type="button" data-action="skip-review-item" data-id="${escapeHtml(item.id)}">✕ 今日はスキップ</button>
+        </div>
+      </div>
+    </div>
+  `).join("");
+}
+
+function openClosingModal() {
+  const modal = document.getElementById("closing-modal");
+  const activeView = document.getElementById("closing-active-view");
+  const doneView = document.getElementById("closing-done-view");
+  if (!modal) return;
+  if (activeView) activeView.style.display = "grid";
+  if (doneView) doneView.style.display = "none";
+  renderClosingModal();
+  modal.classList.add("open");
+}
+
+function showClosingDoneView() {
+  const activeView = document.getElementById("closing-active-view");
+  const doneView = document.getElementById("closing-done-view");
+  const sumEl = document.getElementById("closing-done-summary");
+  const todayIso = getTodayJstIso();
+  const todayAcs = (APP.data?.recent_ac_problems || []).filter(x => String(x.ac_at || "").startsWith(todayIso)).length;
+  const dmItems = APP.data?.daily_plan?.today?.items || [];
+  const dmDone = dmItems.filter(x => x && x.done).length;
+  const parts = [];
+  if (todayAcs > 0) parts.push(`今日のAC: ${todayAcs}問`);
+  if (dmDone > 0) parts.push(`ミッション完了: ${dmDone}枠`);
+  if (sumEl) {
+    sumEl.textContent = parts.length
+      ? `${parts.join(" ／ ")}。しっかり積み上げられました。また明日、気持ちよく始めましょう。`
+      : `今日も机に向かっただけで十分です。また明日、気持ちよく始めましょう。`;
+  }
+  if (activeView) activeView.style.display = "none";
+  if (doneView) doneView.style.display = "block";
+}
+
+(function bindClosingEvents() {
+  const modal = document.getElementById("closing-modal");
+  document.getElementById("btn-open-closing")?.addEventListener("click", openClosingModal);
+  document.getElementById("btn-open-closing-mission")?.addEventListener("click", openClosingModal);
+  document.getElementById("btn-close-closing")?.addEventListener("click", () => modal?.classList.remove("open"));
+  document.getElementById("btn-closing-done-close")?.addEventListener("click", () => modal?.classList.remove("open"));
+  document.getElementById("btn-closing-reopen")?.addEventListener("click", () => {
+    const activeView = document.getElementById("closing-active-view");
+    const doneView = document.getElementById("closing-done-view");
+    if (activeView) activeView.style.display = "grid";
+    if (doneView) doneView.style.display = "none";
+    renderClosingModal();
+  });
+  document.getElementById("btn-finish-today")?.addEventListener("click", showClosingDoneView);
+  modal?.addEventListener("click", e => { if (e.target.id === "closing-modal") modal.classList.remove("open"); });
+})();
 </script>
 </body>
 </html>
