@@ -88,6 +88,8 @@ const APP = {
   data: null,
   unsolvedPreset: "blue",
   unsolvedSeries: "all",
+  diffMode: "modern",
+  unsolvedStatus: "unsolved",
   unsolvedFocus: "balanced",
   unsolvedAttemptedOnly: false,
   unsolvedRecentAbc: false,
@@ -674,12 +676,17 @@ function applyPresetBounds(preset) {
   const maxEl = document.getElementById("unsolved-max");
   const bounds = {
     all: ["", ""],
+    grey: [0, 399],
+    brown: [400, 799],
     green: [800, 1199],
     cyan: [1200, 1599],
     blue: [1600, 1999],
     "blue-high": [1750, 1999],
-    yellow: [2000, ""],
+    yellow: [2000, 2399],
+    orange: [2400, 2799],
+    red: [2800, ""],
     "green-cyan": [800, 1599],
+    unrated: ["", ""],
   };
   const [lo, hi] = bounds[preset] || ["", ""];
   minEl.value = lo;
@@ -734,8 +741,61 @@ function updateUnsolvedChips() {
   }
 }
 
+function getEffectiveDiff(p) {
+  if (APP.diffMode === "modern") {
+    return (p.md !== null && p.md !== undefined) ? p.md : p.d;
+  }
+  return p.d;
+}
+
+function renderUnsolvedDiffCell(p, showAiBtn = false) {
+  const hasOff = p.d !== null && p.d !== undefined;
+  const hasMod = p.md !== null && p.md !== undefined;
+  const pid = p.id || "";
+  const aiBtnHtml = (showAiBtn && APP.serverMode && pid && (!hasOff || p.mdk === "est"))
+    ? ` <button type="button" class="btn btn-sm btn-ghost" style="padding:1px 5px;font-size:10px;line-height:1.2;" data-action="ai-estimate-diff" data-pid="${escapeHtml(pid)}" title="問題文からAI3軸査定（知識・発想・実装）を実行">🤖査定</button>`
+    : "";
+  if (APP.diffMode === "modern" && hasMod) {
+    let suffix = "";
+    if (p.mdk === "fb") suffix = " 体感";
+    else if (p.mdk === "ai") suffix = " AI";
+    else if (p.mdk === "est" || !hasOff) suffix = " 推定";
+    const main = diffBadgeHtml(p.md, suffix);
+    let sub = "";
+    if (!hasOff) {
+      sub = `<div class="meta-inline" style="font-size:10.5px;margin-top:2px;">公式未設定${aiBtnHtml}</div>`;
+    } else if (Math.abs(p.md - p.d) >= 60) {
+      sub = `<div class="meta-inline" style="font-size:10.5px;margin-top:2px;">公式 ${p.d}</div>`;
+    }
+    return main + sub;
+  }
+  const main = diffBadgeHtml(p.d);
+  const sub = hasMod && (!hasOff || Math.abs(p.md - p.d) >= 60)
+    ? `<div class="meta-inline" style="font-size:10.5px;margin-top:2px;">現代 ~${p.md}${aiBtnHtml}</div>`
+    : (aiBtnHtml ? `<div class="meta-inline" style="font-size:10.5px;margin-top:2px;">${aiBtnHtml}</div>` : "");
+  return main + sub;
+}
+
+function getAllProblemsList() {
+  const pidx = APP.data?.problem_index;
+  if (!pidx || typeof pidx !== "object") {
+    return APP.data?.unsolved_problems || [];
+  }
+  const attSet = new Set();
+  for (const u of (APP.data?.unsolved_problems || [])) {
+    if (u && u.st === "Attempted" && u.id) attSet.add(u.id);
+  }
+  const out = [];
+  for (const [id, p] of Object.entries(pidx)) {
+    if (!p) continue;
+    const st = p.ac ? "AC済" : (attSet.has(id) ? "Attempted" : "Unsolved");
+    out.push({ id, ...p, st });
+  }
+  return out;
+}
+
 function getFilteredUnsolved() {
-  const list = APP.data.unsolved_problems || [];
+  const list = getAllProblemsList();
   const q = document.getElementById("unsolved-search").value.trim().toLowerCase();
   const minVal = document.getElementById("unsolved-min").value;
   const maxVal = document.getElementById("unsolved-max").value;
@@ -743,20 +803,33 @@ function getFilteredUnsolved() {
   const maxD = maxVal === "" ? null : Number(maxVal);
   const sortMode = document.getElementById("unsolved-sort").value;
 
+  const KNOWN_SERIES = new Set(["abc", "arc", "agc", "dp", "typical90", "tessoku-book", "tdpc", "practice2", "joi"]);
+  const matchesSeries = p => {
+    if (APP.unsolvedSeries === "all") return true;
+    if (APP.unsolvedSeries === "other") return !KNOWN_SERIES.has(p.s);
+    return p.s === APP.unsolvedSeries;
+  };
   const filtered = list.filter(p => {
+    const ed = getEffectiveDiff(p);
     if (APP.unsolvedRecentAbc) {
       if (!(p.s === "abc" && p.n >= 467 && p.n <= 487 && ["D", "E", "F"].includes(p.i))) return false;
+    } else if (APP.unsolvedPreset === "unrated") {
+      if (p.d !== null) return false;
+      if (!matchesSeries(p)) return false;
+      if (APP.unsolvedFocus !== "balanced" && !problemMatchesFocusJs(p.id, APP.unsolvedFocus)) return false;
     } else if (APP.unsolvedFocus !== "balanced") {
       if (!problemMatchesFocusJs(p.id, APP.unsolvedFocus)) return false;
-      if (APP.unsolvedSeries !== "all" && p.s !== APP.unsolvedSeries) return false;
-      if (minD !== null && p.d !== null && p.d < minD) return false;
-      if (maxD !== null && p.d !== null && p.d > maxD) return false;
+      if (!matchesSeries(p)) return false;
+      if (minD !== null && ed !== null && ed < minD) return false;
+      if (maxD !== null && ed !== null && ed > maxD) return false;
     } else {
-      if (APP.unsolvedSeries !== "all" && p.s !== APP.unsolvedSeries) return false;
-      if (minD !== null && (p.d === null || p.d < minD)) return false;
-      if (maxD !== null && (p.d === null || p.d > maxD)) return false;
+      if (!matchesSeries(p)) return false;
+      if (minD !== null && (ed === null || ed < minD)) return false;
+      if (maxD !== null && (ed === null || ed > maxD)) return false;
     }
-    if (APP.unsolvedAttemptedOnly && p.st !== "Attempted") return false;
+    if (APP.unsolvedStatus === "unsolved" && p.st === "AC済") return false;
+    if (APP.unsolvedStatus === "ac" && p.st !== "AC済") return false;
+    if ((APP.unsolvedStatus === "attempted" || APP.unsolvedAttemptedOnly) && p.st !== "Attempted") return false;
     if (q) {
       const ptags = ((APP.data?.problem_tags || {})[p.id] || []).join(" ");
       const hay = `${p.id} ${p.c} ${p.t} ${p.b} ${ptags}`.toLowerCase();
@@ -768,8 +841,8 @@ function getFilteredUnsolved() {
   filtered.sort((a, b) => {
     const aAtt = a.st === "Attempted" ? 0 : 1;
     const bAtt = b.st === "Attempted" ? 0 : 1;
-    const aD = a.d ?? -1;
-    const bD = b.d ?? -1;
+    const aD = getEffectiveDiff(a) ?? -1;
+    const bD = getEffectiveDiff(b) ?? -1;
     if (sortMode === "attempted-newest") {
       if (aAtt !== bAtt) return aAtt - bAtt;
       if (a.n !== b.n) return b.n - a.n;
@@ -797,7 +870,7 @@ function renderUnsolved() {
 
   const tbody = document.getElementById("unsolved-tbody");
   if (!shown.length) {
-    tbody.innerHTML = `<tr><td colspan="6" class="empty-state">条件に一致する未AC問題はありません。</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="6" class="empty-state">条件に一致する問題はありません。</td></tr>`;
   } else {
     const tagMap = APP.data?.problem_tags || {};
     tbody.innerHTML = shown.map(p => {
@@ -810,7 +883,7 @@ function renderUnsolved() {
         <td class="mono"><a href="${safeHref(p.u)}" target="_blank" rel="noopener">${escapeHtml(p.id)}</a></td>
         <td class="col-band"><span class="meta-inline">${escapeHtml(p.b)}</span></td>
         <td><a href="${safeHref(p.u)}" target="_blank" rel="noopener">${escapeHtml(p.t)}</a>${tagsHtml}</td>
-        <td>${diffBadgeHtml(p.d)}</td>
+        <td>${renderUnsolvedDiffCell(p, true)}</td>
         <td>${statusBadgeHtml(p.st)}</td>
         <td style="white-space:nowrap;">
           <a class="btn btn-sm" href="${safeHref(p.u)}" target="_blank" rel="noopener">開く ↗</a>
@@ -1521,7 +1594,9 @@ function bindEvents() {
     const inp = document.getElementById("new-task-input");
     const txt = inp.value.trim();
     if (!txt) return;
-    const m = txt.match(/\b((?:abc|arc|agc)\d+_[a-z0-9]+)\b/i);
+    const mUrl = txt.match(/atcoder\.jp\/contests\/[^/\s]+\/tasks\/([a-z0-9_]+)/i);
+    const mId = txt.match(/\b([a-z0-9]+(?:_[a-z0-9]+)+)\b/i);
+    const m = mUrl || mId;
     const pid = m ? m[1].toLowerCase() : null;
     const pInfo = pid && APP.data.problem_index ? APP.data.problem_index[pid] : null;
     APP.data.state.weekly_tasks.push({
@@ -1550,14 +1625,43 @@ function bindEvents() {
       renderUnsolved();
     });
   });
+  const UNRATED_SERIES = new Set(["dp", "typical90", "tessoku-book", "tdpc", "practice2", "math-and-algorithm"]);
   document.querySelectorAll("[data-series]").forEach(btn => {
     btn.addEventListener("click", () => {
       APP.unsolvedSeries = btn.dataset.series;
       APP.unsolvedRecentAbc = false;
       APP.unsolvedShowLimit = 60;
+      if (APP.diffMode === "official" && UNRATED_SERIES.has(APP.unsolvedSeries) && APP.unsolvedPreset !== "all" && APP.unsolvedPreset !== "unrated") {
+        APP.unsolvedPreset = "all";
+        applyPresetBounds("all");
+      }
       updateUnsolvedChips();
       renderUnsolved();
     });
+  });
+  document.getElementById("unsolved-status-chips")?.addEventListener("click", e => {
+    const btn = e.target.closest("[data-pstatus]");
+    if (!btn) return;
+    APP.unsolvedStatus = btn.dataset.pstatus || "unsolved";
+    APP.unsolvedAttemptedOnly = APP.unsolvedStatus === "attempted";
+    document.querySelectorAll("#unsolved-status-chips [data-pstatus]").forEach(b => {
+      b.classList.toggle("active", b.dataset.pstatus === APP.unsolvedStatus);
+    });
+    const attBtn = document.getElementById("toggle-attempted");
+    if (attBtn) attBtn.classList.toggle("active", APP.unsolvedAttemptedOnly);
+    APP.unsolvedShowLimit = 80;
+    renderUnsolved();
+  });
+
+  document.getElementById("toggle-diff-mode")?.addEventListener("click", () => {
+    APP.diffMode = APP.diffMode === "modern" ? "official" : "modern";
+    const btn = document.getElementById("toggle-diff-mode");
+    if (btn) {
+      btn.classList.toggle("active", APP.diffMode === "modern");
+      btn.textContent = APP.diffMode === "modern" ? "🧭 現代・単体換算 (推定込)" : "📊 公式Diff基準";
+    }
+    APP.unsolvedShowLimit = 60;
+    renderUnsolved();
   });
   document.getElementById("toggle-attempted").addEventListener("click", () => {
     APP.unsolvedAttemptedOnly = !APP.unsolvedAttemptedOnly;
@@ -1785,6 +1889,8 @@ function bindDelegatedActions() {
     }
     else if (act === "set-qr-status") setQrStatus(el.dataset.status || "AC済");
     else if (act === "toggle-qr-tag") toggleQrTag(el.dataset.tag || "");
+    else if (act === "set-qr-diff-delta") setQrDiffDelta(Number(el.dataset.delta || 0), el);
+    else if (act === "ai-estimate-diff") runAiEstimateDiff(el.dataset.pid || "", el);
     else if (act === "resolve-pending-req") resolvePendingReq(el.dataset.id || "", el.dataset.status || "done");
     else if (act === "toggle-rm-genre") {
       const g = el.dataset.gtag;
@@ -2485,7 +2591,7 @@ function renderDailyMission() {
         <div class="wl-title" style="font-size:13.5px;">
           <a class="mono" href="${safeHref(it.url)}" target="_blank" rel="noopener">${escapeHtml(it.problem_id)}</a>
           <span>${escapeHtml(it.title)}</span>
-          ${diffBadgeHtml(it.difficulty)}
+          ${(() => { const pi = (APP.data?.problem_index || {})[it.problem_id]; return pi ? renderUnsolvedDiffCell({ d: it.difficulty ?? pi.d, md: pi.md, mdk: pi.mdk }) : diffBadgeHtml(it.difficulty); })()}
         </div>
         ${itemTagsHtml}
         <div class="mission-reason"><strong>なぜ今日有益か:</strong> ${escapeHtml(it.reason || it.role || "")}</div>
@@ -4116,6 +4222,16 @@ function openQuickReviewModal(info) {
   const minNote = elapsed > 0 ? `（計測 ${Math.floor(elapsed / 60)}分${elapsed % 60}秒）` : "";
   document.getElementById("qr-prob-label").textContent = `${pid} ${info.title || ""} ${minNote}`;
   document.getElementById("qr-memo").value = "";
+  const fdInp = document.getElementById("qr-felt-diff");
+  if (fdInp) {
+    fdInp.value = "";
+    const pi = (APP.data?.problem_index || {})[pid];
+    const curD = (pi && pi.md !== null && pi.md !== undefined) ? pi.md : (pi ? pi.d : null);
+    fdInp.placeholder = curD !== null && curD !== undefined
+      ? `現行 ${curD}（空欄なら変更なし）`
+      : "空欄なら変更なし（例: 1300）";
+  }
+  document.querySelectorAll("#qr-diff-chips .chip").forEach(b => b.classList.remove("active"));
   document.getElementById("qr-send-ai").checked = false;
   QR_STATE.tags = new Set();
   setQrStatus("AC済");
@@ -4145,6 +4261,61 @@ function toggleQrTag(tag) {
   document.querySelectorAll("#qr-tag-chips .chip").forEach(b => {
     b.classList.toggle("active", QR_STATE.tags.has(b.dataset.tag));
   });
+}
+
+function setQrDiffDelta(delta, btnEl) {
+  const pid = (document.getElementById("qr-pid")?.value || "").trim().toLowerCase();
+  const inp = document.getElementById("qr-felt-diff");
+  if (!inp) return;
+  const wasActive = btnEl && btnEl.classList.contains("active");
+  document.querySelectorAll("#qr-diff-chips .chip").forEach(b => b.classList.remove("active"));
+  if (wasActive) {
+    inp.value = "";
+    return;
+  }
+  if (btnEl) btnEl.classList.add("active");
+  const pi = (APP.data?.problem_index || {})[pid];
+  const base = (pi && pi.md !== null && pi.md !== undefined) ? pi.md : (pi && pi.d !== null && pi.d !== undefined ? pi.d : 1000);
+  inp.value = String(Math.max(0, Math.min(3800, Math.round(base + delta))));
+}
+
+async function runAiEstimateDiff(pid, btnEl) {
+  if (!APP.serverMode || !pid) return;
+  if (btnEl && btnEl.disabled) return;
+  const origText = btnEl ? btnEl.textContent : "";
+  if (btnEl) {
+    btnEl.disabled = true;
+    btnEl.textContent = "査定中...";
+  }
+  try {
+    const res = await apiPost("/api/ai/estimate_diff", { problem_id: pid });
+    const json = await res.json();
+    if (!res.ok || !json.ok) throw new Error(json.error || "AI査定に失敗しました");
+    const est = json.estimate || {};
+    const newMd = est.modern_abc_diff;
+    if (typeof newMd === "number") {
+      if (APP.data?.problem_index?.[pid]) {
+        APP.data.problem_index[pid].md = newMd;
+        APP.data.problem_index[pid].mdk = "ai";
+      }
+      for (const row of (APP.data?.unsolved_problems || [])) {
+        if (row.id === pid) {
+          row.md = newMd;
+          row.mdk = "ai";
+        }
+      }
+    }
+    renderUnsolved();
+    renderDailyMission();
+    showToast(`🤖 ${pid} 現代ABC査定: ${newMd}（知識${est.knowledge}/発想${est.insight}/実装${est.impl}）${est.reason ? " " + est.reason : ""}`);
+  } catch (err) {
+    showToast("AI査定エラー: " + err.message);
+  } finally {
+    if (btnEl) {
+      btnEl.disabled = false;
+      btnEl.textContent = origText || "🤖査定";
+    }
+  }
 }
 
 async function submitQuickReview(e) {
@@ -4186,6 +4357,28 @@ async function submitQuickReview(e) {
         if (dRes.ok) {
           const dJson = await dRes.json();
           APP.data.daily_plan = dJson.daily_plan;
+        }
+      }
+    }
+
+    const feltRaw = (document.getElementById("qr-felt-diff")?.value || "").trim();
+    if (feltRaw !== "" && !Number.isNaN(Number(feltRaw))) {
+      const feltNum = Math.max(0, Math.min(3800, Math.round(Number(feltRaw))));
+      const fbRes = await apiPost("/api/diff_feedback", {
+        problem_id: pid,
+        felt_diff: feltNum,
+        note: rawMemo,
+      });
+      if (fbRes.ok) {
+        if (APP.data?.problem_index?.[pid]) {
+          APP.data.problem_index[pid].md = feltNum;
+          APP.data.problem_index[pid].mdk = "fb";
+        }
+        for (const row of (APP.data?.unsolved_problems || [])) {
+          if (row.id === pid) {
+            row.md = feltNum;
+            row.mdk = "fb";
+          }
         }
       }
     }

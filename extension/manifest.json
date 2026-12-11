@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "AtCoder Coach Dashboard",
-  "version": "2.7.0",
+  "version": "2.12.1",
   "description": "AtCoder専属コーチ（ワンクリック「解いた！」蓄え・まとめ反映・Shadow DOMバー・即時AIフィードバック）",
   "action": {
     "default_title": "AtCoder Coach を開く"

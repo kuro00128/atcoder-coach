@@ -5,10 +5,6 @@ data/cache/*.tmp
 # Machine-local paths & session file pointers (never commit to public repo)
 config.local.json
 .atcoder_session
-data/ai_config.json
-data/vscode_config.json
-.vscode/
-workspace/
 
 # Local standalone copy (GitHub Pages uses docs/index.html + docs/data.json)
 /dashboard.html
@@ -23,3 +19,7 @@ __pycache__/
 *.tmp
 .DS_Store
 Thumbs.db
+data/ai_config.json
+data/vscode_config.json
+.vscode/
+workspace/

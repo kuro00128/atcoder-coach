@@ -951,14 +951,42 @@
 
       <div class="filter-bar" style="gap:8px; margin-bottom:12px;">
         <div class="chip-row" id="diff-preset-chips">
-          <input class="input" id="unsolved-search" style="min-width:190px; flex:1; max-width:260px;" placeholder="ID・タイトル検索 (例: abc487)" />
+          <input class="input" id="unsolved-search" style="min-width:190px; flex:1; max-width:260px;" placeholder="ID・タイトル検索 (例: dp_a, typical90, abc487)" />
           <button class="chip" data-preset="all">すべて</button>
+          <button class="chip" data-preset="grey">灰</button>
+          <button class="chip" data-preset="brown">茶</button>
           <button class="chip" data-preset="green">緑</button>
           <button class="chip" data-preset="cyan">水</button>
-          <button class="chip active" data-preset="blue">青 (1600–1999)</button>
-          <button class="chip" data-preset="blue-high">青上位 (1750+)</button>
-          <button class="chip" data-preset="yellow">黄 (2000+)</button>
-          <button class="chip" data-preset="green-cyan">緑〜水</button>
+          <button class="chip active" data-preset="blue">青</button>
+          <button class="chip" data-preset="yellow">黄</button>
+          <button class="chip" data-preset="orange">橙</button>
+          <button class="chip" data-preset="red">赤</button>
+          <button class="chip" data-preset="unrated">未設定 (EDPC等)</button>
+        </div>
+
+        <div class="chip-row" id="unsolved-series-chips">
+          <button class="chip active" type="button" id="toggle-diff-mode" title="前問の時間泥棒・時代インフレを補正し、EDPC等の未設定問題も推定した現代単体換算Diffと公式Diffを切り替えます">🧭 現代・単体換算 (推定込)</button>
+          <span style="width:4px;"></span>
+          <span class="meta-inline" style="margin-right:2px;">コンテスト:</span>
+          <button class="chip active" data-series="all">すべて</button>
+          <button class="chip" data-series="abc">ABC</button>
+          <button class="chip" data-series="arc">ARC</button>
+          <button class="chip" data-series="agc">AGC</button>
+          <button class="chip" data-series="dp">EDPC</button>
+          <button class="chip" data-series="typical90">典型90</button>
+          <button class="chip" data-series="tessoku-book">鉄則本</button>
+          <button class="chip" data-series="tdpc">TDPC</button>
+          <button class="chip" data-series="practice2">ACL</button>
+          <button class="chip" data-series="joi">JOI</button>
+          <button class="chip" data-series="other">その他</button>
+        </div>
+
+        <div class="chip-row" id="unsolved-status-chips">
+          <span class="meta-inline" style="margin-right:2px;">状態:</span>
+          <button class="chip active" type="button" data-pstatus="unsolved">未ACのみ</button>
+          <button class="chip" type="button" data-pstatus="all">すべて (AC済含む)</button>
+          <button class="chip" type="button" data-pstatus="ac">AC済のみ</button>
+          <button class="chip" type="button" data-pstatus="attempted">Attemptedのみ</button>
         </div>
 
         <div class="chip-row" id="unsolved-focus-chips">
@@ -979,12 +1007,6 @@
           </summary>
           <div class="inline-details-body">
             <div class="chip-row">
-              <span class="meta-inline">コンテスト:</span>
-              <button class="chip active" data-series="all">すべて</button>
-              <button class="chip" data-series="abc">ABC</button>
-              <button class="chip" data-series="arc">ARC</button>
-              <button class="chip" data-series="agc">AGC</button>
-              <span style="width:6px;"></span>
               <button class="chip" id="toggle-attempted">Attemptedのみ</button>
               <button class="chip" id="toggle-recent-abc">直近ABC優先 (467〜487 D〜F)</button>
             </div>
@@ -1776,6 +1798,17 @@
       <div class="field">
         <label for="qr-memo">1行教訓・メモ（なぜ詰まったか／次どう防ぐか）</label>
         <input class="input" id="qr-memo" placeholder="例: 後ろからDPに気づかず20分溶かした / N=1の境界抜け" />
+      </div>
+
+      <div class="field">
+        <label for="qr-felt-diff">体感Diffフィードバック（任意・現代ABC換算でモデルを校正）</label>
+        <div class="chip-row" id="qr-diff-chips" style="margin-bottom:6px;">
+          <button type="button" class="chip" data-action="set-qr-diff-delta" data-delta="0">妥当</button>
+          <button type="button" class="chip" data-action="set-qr-diff-delta" data-delta="-150">やや易 -150</button>
+          <button type="button" class="chip" data-action="set-qr-diff-delta" data-delta="150">やや難 +150</button>
+          <button type="button" class="chip" data-action="set-qr-diff-delta" data-delta="300">かなり難 +300</button>
+        </div>
+        <input class="input mono" id="qr-felt-diff" type="number" min="0" max="3800" step="50" placeholder="空欄なら変更なし（例: 1300）" />
       </div>
 
       <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:14px;">

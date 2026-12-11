@@ -15,6 +15,7 @@ import gzip
 import html
 import json
 import math
+import statistics
 import os
 from pathlib import Path
 import random
@@ -44,6 +45,7 @@ DEFAULT_USER = "kurooo"
 PROBLEMS_URL = "https://kenkoooo.com/atcoder/resources/problems.json"
 MODELS_URL = "https://kenkoooo.com/atcoder/resources/problem-models.json"
 CONTESTS_URL = "https://kenkoooo.com/atcoder/resources/contests.json"
+MERGED_PROBLEMS_URL = "https://kenkoooo.com/atcoder/resources/merged-problems.json"
 SUBMISSIONS_URL = "https://kenkoooo.com/atcoder/atcoder-api/v3/user/submissions"
 
 REQUEST_INTERVAL_SEC = 1.15
@@ -845,15 +847,29 @@ def submission_url(contest_id: str, submission_id: int) -> str:
 
 def parse_contest_series(contest_id: str) -> tuple[str, int]:
     """Extract contest prefix and numeric index if present (e.g. abc487 -> ('abc', 487))."""
-    m = re.match(r"^([a-zA-Z]+)(\d+)$", contest_id)
+    cid = contest_id.strip().lower()
+    special_exact = {
+        "dp": ("dp", 0),
+        "tdpc": ("tdpc", 0),
+        "typical90": ("typical90", 0),
+        "tessoku-book": ("tessoku-book", 0),
+        "math-and-algorithm": ("math-and-algorithm", 0),
+        "practice2": ("practice2", 0),
+    }
+    if cid in special_exact:
+        return special_exact[cid]
+    if cid.startswith("joi"):
+        m_joi = re.search(r"(\d{4})", cid)
+        return "joi", int(m_joi.group(1)) if m_joi else 0
+    m = re.match(r"^([a-zA-Z]+)(\d+)$", cid)
     if m:
         return m.group(1).lower(), int(m.group(2))
-    m2 = re.match(r"^([a-zA-Z-]+?)(\d+)?$", contest_id)
+    m2 = re.match(r"^([a-zA-Z-]+?)(\d+)?$", cid)
     if m2:
         prefix = m2.group(1).lower().rstrip("-")
         num = int(m2.group(2)) if m2.group(2) else 0
         return prefix, num
-    return contest_id.lower(), 0
+    return cid, 0
 
 
 def normalize_problem_index(problem: dict[str, Any]) -> str:
@@ -896,6 +912,16 @@ def contest_band(contest_id: str, prob_index: str) -> str:
         if u in {"A", "B"}:
             return "AGC-A/B"
         return "AGC-C+"
+    special_band = {
+        "dp": "EDPC",
+        "tdpc": "TDPC",
+        "typical90": "典型90",
+        "tessoku-book": "鉄則",
+        "practice2": "ACL",
+        "math-and-algorithm": "数学本",
+    }
+    if series in special_band:
+        return f"{special_band[series]}-{u or '?'}"
     return f"{series.upper()}-{u or '?'}"
 
 
@@ -1042,6 +1068,358 @@ def build_problem_catalog(
             "url": problem_url(cid, pid),
         }
     return catalog
+
+
+def fetch_or_load_merged_problems(
+    cache_dir: Path, force_refresh: bool = False, offline: bool = False
+) -> dict[str, dict[str, Any]]:
+    """Fetch or load AtCoder Problems merged-problems.json keyed by problem_id (provides solver_count & point)."""
+    merged_path = cache_dir / "merged-problems.json"
+    items: list[dict[str, Any]] = []
+    need_fetch = force_refresh or not merged_path.exists()
+    if not need_fetch and not offline:
+        age_sec = time.time() - merged_path.stat().st_mtime
+        if age_sec > META_TTL_SEC:
+            need_fetch = True
+    if need_fetch and not offline:
+        try:
+            print("[sync] Fetching merged-problems.json (solver counts) ...", file=sys.stderr)
+            fetched = rate_limited_get_json(MERGED_PROBLEMS_URL)
+            if isinstance(fetched, list) and fetched:
+                save_json(merged_path, fetched)
+                items = fetched
+        except Exception as exc:
+            print(f"[warn] Failed to fetch merged-problems.json: {exc}", file=sys.stderr)
+    if not items and merged_path.exists():
+        try:
+            loaded = load_json(merged_path)
+            if isinstance(loaded, list):
+                items = loaded
+        except Exception:
+            items = []
+    return {str(p.get("id") or ""): p for p in items if p.get("id")}
+
+
+def load_diff_feedback(data_dir: Path | None) -> dict[str, dict[str, Any]]:
+    if not data_dir:
+        return {}
+    fp = data_dir / "diff_feedback.json"
+    if not fp.exists():
+        return {}
+    try:
+        raw = json.loads(fp.read_text(encoding="utf-8"))
+        return raw if isinstance(raw, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_diff_feedback(data_dir: Path, feedback: dict[str, dict[str, Any]]) -> None:
+    save_json(data_dir / "diff_feedback.json", feedback)
+
+
+def load_ai_diff_cache(data_dir: Path | None) -> dict[str, dict[str, Any]]:
+    if not data_dir:
+        return {}
+    fp = data_dir / "ai_diff_cache.json"
+    if not fp.exists():
+        return {}
+    try:
+        raw = json.loads(fp.read_text(encoding="utf-8"))
+        return raw if isinstance(raw, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_ai_diff_cache(data_dir: Path, cache: dict[str, dict[str, Any]]) -> None:
+    save_json(data_dir / "ai_diff_cache.json", cache)
+
+
+def compute_feedback_calibration(feedback: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    """Train/Test (80/20 deterministic holdout) calibration from user felt-diff feedback.
+    Only activates per-series bias when >= 10 labeled samples exist and holdout MAE improves."""
+    rows: list[tuple[str, str, int, int]] = []
+    for pid, rec in sorted(feedback.items()):
+        if not isinstance(rec, dict):
+            continue
+        felt = rec.get("felt_diff")
+        base = rec.get("base_diff")
+        series = str(rec.get("series") or "other")
+        if isinstance(felt, (int, float)) and isinstance(base, (int, float)):
+            rows.append((pid, series, int(round(felt)), int(round(base))))
+
+    summary: dict[str, Any] = {
+        "count": len(feedback),
+        "usable_pairs": len(rows),
+        "series_bias": {},
+        "holdout_active": False,
+        "holdout_mae_before": None,
+        "holdout_mae_after": None,
+    }
+    if len(rows) < 10:
+        return summary
+
+    # Deterministic 80/20 split by stable hash of problem_id
+    train_rows = []
+    test_rows = []
+    for row in rows:
+        h = sum(ord(ch) * (idx + 1) for idx, ch in enumerate(row[0])) % 5
+        if h == 0:
+            test_rows.append(row)
+        else:
+            train_rows.append(row)
+    if not test_rows or not train_rows:
+        return summary
+
+    by_ser: dict[str, list[int]] = defaultdict(list)
+    for _, ser, felt, base in train_rows:
+        by_ser[ser].append(felt - base)
+
+    cand_bias: dict[str, int] = {}
+    for ser, errs in by_ser.items():
+        if len(errs) >= 3:
+            # Damped median bias to prevent overfitting
+            cand_bias[ser] = max(-250, min(250, int(round(statistics.median(errs) * 0.6))))
+
+    mae_before = sum(abs(felt - base) for _, _, felt, base in test_rows) / len(test_rows)
+    mae_after = sum(
+        abs(felt - (base + cand_bias.get(ser, 0))) for _, ser, felt, base in test_rows
+    ) / len(test_rows)
+    summary["holdout_mae_before"] = round(mae_before, 1)
+    summary["holdout_mae_after"] = round(mae_after, 1)
+    if cand_bias and mae_after <= mae_before:
+        summary["series_bias"] = cand_bias
+        summary["holdout_active"] = True
+    return summary
+
+
+def annotate_modern_difficulties(
+    catalog: dict[str, dict[str, Any]],
+    contests: list[dict[str, Any]] | None = None,
+    merged_by_id: dict[str, dict[str, Any]] | None = None,
+    data_dir: Path | None = None,
+) -> dict[str, Any]:
+    """Compute modern standalone-practice difficulty (`modern_diff`) for all rated & unrated problems."""
+    contests_map = {str(c.get("id") or "").lower(): c for c in (contests or []) if c.get("id")}
+    merged_map = merged_by_id or {}
+    feedback_map = load_diff_feedback(data_dir)
+    ai_cache_map = load_ai_diff_cache(data_dir)
+    cal_info = compute_feedback_calibration(feedback_map)
+    learned_series_bias: dict[str, int] = cal_info.get("series_bias") or {}
+
+    by_contest: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for pid, p in catalog.items():
+        mp = merged_map.get(pid) or {}
+        solvers = int(mp.get("solver_count") or 0)
+        p["solver_count"] = solvers
+        by_contest[p["contest_id"]].append(p)
+
+    # 1. Build data-driven ABC300+ modern solver_ratio -> diff curve
+    pairs: list[tuple[float, int]] = []
+    for cid, plist in by_contest.items():
+        if not (cid.startswith("abc") and cid[3:].isdigit() and int(cid[3:]) >= 300):
+            continue
+        max_s = max((x["solver_count"] for x in plist), default=0)
+        if max_s < 2000:
+            continue
+        for x in plist:
+            if x["difficulty"] is not None and x["solver_count"] >= 10:
+                pairs.append((x["solver_count"] / max_s, int(x["difficulty"])))
+
+    bins = [
+        (0.8, 1.01), (0.6, 0.8), (0.4, 0.6), (0.25, 0.4), (0.15, 0.25),
+        (0.08, 0.15), (0.04, 0.08), (0.02, 0.04), (0.01, 0.02), (0.003, 0.01),
+    ]
+    knots: list[tuple[float, int]] = []
+    for lo, hi in bins:
+        sub = [(r, d) for r, d in pairs if lo <= r < hi]
+        if sub:
+            knots.append((math.log10(statistics.median(r for r, _ in sub)), int(statistics.median(d for _, d in sub))))
+    if len(knots) < 2:
+        knots = [(-2.3, 3300), (-1.8, 2990), (-1.5, 2590), (-1.2, 2250), (-0.95, 1980), (-0.7, 1600), (-0.5, 1230), (-0.3, 790), (-0.15, 300), (-0.02, 30)]
+    knots.sort(key=lambda t: t[0])
+
+    def base_curve(ratio: float) -> int:
+        lr = math.log10(max(1e-4, min(1.0, ratio)))
+        if lr <= knots[0][0]:
+            x0, y0 = knots[0]
+            x1, y1 = knots[1]
+            return int(round(y0 + (y1 - y0) / (x1 - x0) * (lr - x0)))
+        if lr >= knots[-1][0]:
+            return knots[-1][1]
+        for i in range(len(knots) - 1):
+            x0, y0 = knots[i]
+            x1, y1 = knots[i + 1]
+            if x0 <= lr <= x1:
+                t = (lr - x0) / (x1 - x0) if x1 != x0 else 0.0
+                return int(round(y0 + t * (y1 - y0)))
+        return knots[-1][1]
+
+    # Modern ABC (ABC350-450+) anchor maps for canonical textbook/educational sets
+    # (calibrated by "if this exact problem appeared in a modern ABC today", factoring in
+    # knowledge/typicality saturation, insight, and implementation rather than beginner attrition)
+    star_map = {2: 250, 3: 550, 4: 850, 5: 1250, 6: 1650, 7: 2050}
+    edpc_modern_abc = {
+        "dp_a": 150,  "dp_b": 200,  "dp_c": 300,  "dp_d": 400,  "dp_e": 650,
+        "dp_f": 600,  "dp_g": 650,  "dp_h": 350,  "dp_i": 650,  "dp_j": 1150,
+        "dp_k": 700,  "dp_l": 900,  "dp_m": 950,  "dp_n": 900,  "dp_o": 1050,
+        "dp_p": 850,  "dp_q": 1150, "dp_r": 1100, "dp_s": 950,  "dp_t": 1350,
+        "dp_u": 1200, "dp_v": 1450, "dp_w": 1650, "dp_x": 1350, "dp_y": 1350,
+        "dp_z": 1600,
+    }
+    acl_modern_abc = {
+        "practice2_a": 350,  "practice2_b": 500,  "practice2_c": 1150, "practice2_d": 1200,
+        "practice2_e": 1450, "practice2_f": 1100, "practice2_g": 850,  "practice2_h": 1200,
+        "practice2_i": 1200, "practice2_j": 800,  "practice2_k": 1050, "practice2_l": 1250,
+    }
+
+    # Precompute within-star median log10(solver_count) for typical90 so book attrition doesn't inflate ★ tiers
+    t90_star_logs: dict[int, list[float]] = defaultdict(list)
+    for x in by_contest.get("typical90", []):
+        m_st = re.search(r"★(\d)", x.get("title") or "")
+        if m_st and x["solver_count"] > 0:
+            t90_star_logs[int(m_st.group(1))].append(math.log10(x["solver_count"]))
+    t90_star_med_log = {k: statistics.median(v) for k, v in t90_star_logs.items() if v}
+
+    # 2. Compute per-contest cohort offset, standalone time-pressure adjustment, and era adjustment
+    for cid, plist in by_contest.items():
+        cinfo = contests_map.get(cid.lower()) or {}
+        ts = int(cinfo.get("start_epoch_second") or 0)
+        yr = datetime.fromtimestamp(ts, timezone.utc).year if ts > 0 else 2024
+        rate_change = str(cinfo.get("rate_change") or "").strip()
+        max_s = max((x["solver_count"] for x in plist), default=0)
+
+        anchor_gaps = []
+        if max_s >= 50:
+            for x in plist:
+                if x["difficulty"] is not None and x["solver_count"] >= 5:
+                    anchor_gaps.append(int(x["difficulty"]) - base_curve(x["solver_count"] / max_s))
+        contest_anchor_offset = int(round(statistics.median(anchor_gaps))) if anchor_gaps else None
+
+        for p in plist:
+            od = p["difficulty"]
+            series = p["series"]
+            solvers = p["solver_count"]
+
+            is_hard_adhoc_series = series in {"agc", "ahc"}
+            if yr <= 2017:
+                era_shift = -100 if is_hard_adhoc_series else -220
+            elif yr <= 2019:
+                era_shift = -70 if is_hard_adhoc_series else -150
+            elif yr <= 2021:
+                era_shift = -35 if is_hard_adhoc_series else -80
+            elif yr == 2022:
+                era_shift = -15 if is_hard_adhoc_series else -30
+            else:
+                era_shift = 0
+
+            if od is not None:
+                time_adj = 0
+                if max_s >= 200 and solvers >= 10:
+                    cohort_off = 0 if series == "abc" else (contest_anchor_offset or 0)
+                    standalone_est = base_curve(solvers / max_s) + cohort_off
+                    gap = standalone_est - od
+                    if gap < -40:
+                        time_adj = max(-320, int(round(gap * 0.45)))
+                    elif gap > 120:
+                        # Recent ABC430+ F/G have shorter upsolve accumulation, so gently cap upward shift
+                        up_cap = 90 if (series == "abc" and yr >= 2025) else 140
+                        time_adj = min(up_cap, int(round(gap * 0.25)))
+                md = max(0, int(round(od + time_adj + era_shift)))
+                mdk = "adj"
+            else:
+                md = None
+                mdk = "none"
+                pid_l = str(p.get("id") or "").lower()
+                if pid_l in edpc_modern_abc:
+                    md = edpc_modern_abc[pid_l]
+                    mdk = "est"
+                elif pid_l in acl_modern_abc:
+                    md = acl_modern_abc[pid_l]
+                    mdk = "est"
+                elif series == "typical90":
+                    m_star = re.search(r"★(\d)", p.get("title") or "")
+                    st_num = int(m_star.group(1)) if m_star else None
+                    star_d = star_map.get(st_num) if st_num is not None else None
+                    if star_d is not None:
+                        delta = 0
+                        if solvers > 0 and st_num in t90_star_med_log:
+                            # Within-star relative adjustment only (removes 90-problem book attrition)
+                            diff_log = t90_star_med_log[st_num] - math.log10(solvers)
+                            delta = max(-150, min(150, int(round(diff_log * 350))))
+                        md = max(50, star_d + delta)
+                        mdk = "est"
+                    elif max_s >= 50 and solvers > 0:
+                        md = max(50, base_curve(solvers / max_s) - 350)
+                        mdk = "est"
+                elif series in {"tessoku-book", "math-and-algorithm"} and max_s >= 20 and solvers > 0:
+                    # Textbook attrition compression: later chapters have fewer solvers due to drop-off, not just difficulty
+                    raw_d = base_curve(solvers / max_s)
+                    md = max(50, min(1600, int(round(raw_d * 0.58))))
+                    mdk = "est"
+                elif max_s >= 20 and solvers > 0:
+                    ratio_d = base_curve(solvers / max_s)
+                    if contest_anchor_offset is not None:
+                        cohort_off = contest_anchor_offset
+                    elif series == "dp":
+                        cohort_off = -350
+                    elif series == "tdpc":
+                        cohort_off = 100
+                    elif series == "practice2":
+                        cohort_off = 150
+                    elif series == "joi":
+                        cid_l = cid.lower()
+                        if "sp" in cid_l or "sc" in cid_l:
+                            cohort_off = 1500
+                        elif "ho" in cid_l:
+                            cohort_off = 850
+                        elif "joig" in cid_l or "yo1" in cid_l:
+                            cohort_off = 100
+                        else:
+                            cohort_off = 350
+                    else:
+                        if "all" in rate_change.lower():
+                            cohort_off = 1100
+                        elif "2799" in rate_change:
+                            cohort_off = 750
+                        elif "1999" in rate_change:
+                            cohort_off = 100
+                        elif max_s < 300:
+                            cohort_off = 700
+                        elif max_s < 1000:
+                            cohort_off = 400
+                        elif max_s < 3000:
+                            cohort_off = 200
+                        else:
+                            cohort_off = 0
+                    md = max(0, min(3800, int(round(ratio_d + cohort_off))))
+                    mdk = "est"
+
+            base_md = md
+            if md is not None and mdk == "est" and series in learned_series_bias:
+                md = max(0, min(3800, md + learned_series_bias[series]))
+
+            pid_key = str(p.get("id") or "").lower()
+            ai_rec = ai_cache_map.get(pid_key)
+            if isinstance(ai_rec, dict) and isinstance(ai_rec.get("modern_abc_diff"), (int, float)):
+                md = max(0, min(3800, int(round(ai_rec["modern_abc_diff"]))))
+                mdk = "ai"
+                p["ai_diff_info"] = {
+                    "k": ai_rec.get("knowledge"),
+                    "i": ai_rec.get("insight"),
+                    "m": ai_rec.get("impl"),
+                    "r": str(ai_rec.get("reason") or "")[:80],
+                }
+
+            fb_rec = feedback_map.get(pid_key)
+            if isinstance(fb_rec, dict) and isinstance(fb_rec.get("felt_diff"), (int, float)):
+                md = max(0, min(3800, int(round(fb_rec["felt_diff"]))))
+                mdk = "fb"
+
+            p["modern_diff_base"] = base_md
+            p["modern_diff"] = md
+            p["modern_diff_kind"] = mdk
+            p["modern_color"] = diff_color_label(md) if md is not None else "未設定"
+    return cal_info
 
 
 def analyze_submissions(
@@ -2178,7 +2556,7 @@ def _pick_daily_unsolved(
         for pid, p in catalog.items():
             if pid in ac_set or pid in exclude_ids:
                 continue
-            d = p["difficulty"]
+            d = p.get("modern_diff") if p.get("modern_diff") is not None else p["difficulty"]
             if d is None or d < d_lo or d > d_hi:
                 continue
             if sc == "abc" and p["series"] != "abc":
@@ -2946,8 +3324,10 @@ def load_cached_full_state(
 ) -> tuple[dict[str, dict[str, Any]], dict[str, Any], list[dict[str, Any]], list[dict[str, Any]]]:
     problems, models = fetch_or_load_metadata(cache_dir, offline=True)
     contests = fetch_or_load_contests(cache_dir, offline=True)
+    merged_by_id = fetch_or_load_merged_problems(cache_dir, offline=True)
     submissions, _ = sync_submissions(user, cache_dir, offline=True)
     catalog = build_problem_catalog(problems, models)
+    annotate_modern_difficulties(catalog, contests=contests, merged_by_id=merged_by_id, data_dir=cache_dir.parent)
     stats = analyze_submissions(submissions)
     return catalog, stats, submissions, contests
 
@@ -3692,8 +4072,6 @@ def build_dashboard_bundle(
         if pid in ac_set:
             continue
         is_att = pid in attempted_set
-        if p["difficulty"] is None and not is_att and not (p["series"] == "abc" and p["contest_num"] >= 400):
-            continue
         unsolved_problems.append(
             {
                 "id": pid,
@@ -3705,6 +4083,9 @@ def build_dashboard_bundle(
                 "t": p["title"],
                 "d": p["difficulty"],
                 "col": p["color"],
+                "md": p.get("modern_diff"),
+                "mdk": p.get("modern_diff_kind") or "none",
+                "mcol": p.get("modern_color") or p["color"],
                 "st": "Attempted" if is_att else "Unsolved",
                 "u": p["url"],
             }
@@ -3716,8 +4097,6 @@ def build_dashboard_bundle(
 
     problem_index: dict[str, dict[str, Any]] = {}
     for pid, p in catalog.items():
-        if p["difficulty"] is None and p["series"] not in {"abc", "arc", "agc"}:
-            continue
         problem_index[pid] = {
             "c": p["contest_id"],
             "i": p["problem_index"],
@@ -3727,6 +4106,9 @@ def build_dashboard_bundle(
             "t": p["title"],
             "d": p["difficulty"],
             "col": p["color"],
+            "md": p.get("modern_diff"),
+            "mdk": p.get("modern_diff_kind") or "none",
+            "mcol": p.get("modern_color") or p["color"],
             "u": p["url"],
             "ac": pid in ac_set,
         }
@@ -3839,7 +4221,7 @@ def build_extension_files(
     manifest = {
         "manifest_version": 3,
         "name": "AtCoder Coach Dashboard",
-        "version": "2.7.0",
+        "version": "2.12.2",
         "description": "AtCoder専属コーチ（ワンクリック「解いた！」蓄え・まとめ反映・Shadow DOMバー・即時AIフィードバック）",
         "action": {
             "default_title": "AtCoder Coach を開く",
@@ -5023,30 +5405,28 @@ def git_publish_dashboard(
         run_git(["fetch", "origin"])
         ahead_res = run_git(["rev-list", "--count", "HEAD..@{u}"])
         if ahead_res.returncode == 0 and int(ahead_res.stdout.strip() or "0") > 0:
-            generated_outputs = ("docs/index.html", "docs/data.json", "data/latest_sync.md")
-            gen_snapshots: dict[str, bytes] = {}
-            for gen in generated_outputs:
-                gen_path = repo_root / gen
-                if gen_path.exists() and gen_path.is_file():
-                    gen_snapshots[gen] = gen_path.read_bytes()
-
-            # Stash all tracked modifications (no -u, so untracked files such as data/ai_config.json are never touched)
+            # Snapshot freshly generated artifacts so local build always wins on generated-file conflicts
+            regen_files = ("docs/index.html", "docs/data.json", "data/latest_sync.md")
+            regen_snap = {
+                rel: (repo_root / rel).read_bytes()
+                for rel in regen_files
+                if (repo_root / rel).exists()
+            }
+            # Stash ALL tracked dirty files (never -u, so untracked/secret files like ai_config.json stay untouched)
             stash_res = run_git(["stash", "push", "-m", "atcoder-coach-auto-publish"])
             if stash_res.returncode != 0:
-                detail = (stash_res.stderr or stash_res.stdout or "").strip()
+                err_detail = (stash_res.stderr or stash_res.stdout or "").strip()
                 return {
                     "ok": False,
                     "committed": False,
                     "pushed": False,
-                    "message": f"ローカル変更の退避 (git stash) に失敗しました: {detail}",
+                    "stderr": err_detail,
+                    "message": f"一時退避（git stash）に失敗しました: {err_detail[:180]}",
                 }
             did_stash = "No local changes to save" not in (stash_res.stdout or "")
-
             rb = run_git(["pull", "--rebase"])
             if rb.returncode != 0:
-                rb_detail = "\n".join(
-                    part for part in ((rb.stderr or "").strip(), (rb.stdout or "").strip()) if part
-                )
+                err_detail = (rb.stderr or rb.stdout or "").strip()
                 run_git(["rebase", "--abort"])
                 if did_stash:
                     run_git(["stash", "pop"])
@@ -5054,21 +5434,15 @@ def git_publish_dashboard(
                     "ok": False,
                     "committed": False,
                     "pushed": False,
-                    "message": f"リモート変更との rebase でエラーが発生しました: {rb_detail}" if rb_detail else "リモート変更との rebase で競合が発生しました。手動で `git pull --rebase` を解消してください。",
-                    "stderr": (rb.stderr or "").strip(),
-                    "stdout": (rb.stdout or "").strip(),
+                    "stderr": err_detail,
+                    "message": f"リモート変更との同期（git pull --rebase）に失敗しました: {err_detail[:180]}",
                 }
-
             if did_stash:
                 pop = run_git(["stash", "pop"])
                 if pop.returncode != 0:
-                    # Auto-resolve ONLY regenerated output files using pre-stash snapshots; never drop stash on data/*.json conflicts
-                    for gen in generated_outputs:
-                        if gen in gen_snapshots:
-                            gen_path = repo_root / gen
-                            gen_path.parent.mkdir(parents=True, exist_ok=True)
-                            gen_path.write_bytes(gen_snapshots[gen])
-                            run_git(["add", "--", gen])
+                    for gen, raw_bytes in regen_snap.items():
+                        (repo_root / gen).write_bytes(raw_bytes)
+                        run_git(["add", "--", gen])
                     unmerged_res = run_git(["diff", "--name-only", "--diff-filter=U"])
                     unresolved = [f.strip() for f in (unmerged_res.stdout or "").splitlines() if f.strip()]
                     if unresolved:
@@ -5077,7 +5451,7 @@ def git_publish_dashboard(
                             "committed": False,
                             "pushed": False,
                             "conflicts": unresolved,
-                            "message": f"データファイルに未解決の競合があるため安全に中断しました（stashは保持済み）: {', '.join(unresolved)}",
+                            "message": f"未解決の競合があるため安全に中断しました（stashは保持済み）: {', '.join(unresolved)}",
                         }
                     run_git(["stash", "drop"])
 
@@ -5184,10 +5558,14 @@ def run_sync_pipeline(
     contests = fetch_or_load_contests(
         cache_dir, force_refresh=force_meta, offline=offline
     )
+    merged_by_id = fetch_or_load_merged_problems(
+        cache_dir, force_refresh=force_meta, offline=offline
+    )
     submissions, added = sync_submissions(
         user, cache_dir, full=full, offline=offline
     )
     catalog = build_problem_catalog(problems, models)
+    annotate_modern_difficulties(catalog, contests=contests, merged_by_id=merged_by_id, data_dir=data_dir)
     stats = analyze_submissions(submissions)
     auto_complete_weekly_tasks(data_dir, stats)
     review_queue, added_reviews = update_review_queue(
