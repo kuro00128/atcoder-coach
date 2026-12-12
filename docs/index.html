@@ -2191,8 +2191,9 @@
       <div class="field">
         <label for="qr-felt-diff">体感Diffフィードバック（任意・現代ABC換算でモデルを校正）</label>
         <div class="chip-row" id="qr-diff-chips" style="margin-bottom:6px;">
-          <button type="button" class="chip" data-action="set-qr-diff-delta" data-delta="0">妥当</button>
+          <button type="button" class="chip" data-action="set-qr-diff-delta" data-delta="-300">かなり易 -300</button>
           <button type="button" class="chip" data-action="set-qr-diff-delta" data-delta="-150">やや易 -150</button>
+          <button type="button" class="chip" data-action="set-qr-diff-delta" data-delta="0">妥当</button>
           <button type="button" class="chip" data-action="set-qr-diff-delta" data-delta="150">やや難 +150</button>
           <button type="button" class="chip" data-action="set-qr-diff-delta" data-delta="300">かなり難 +300</button>
         </div>
@@ -3190,9 +3191,8 @@ function renderUnsolvedDiffCell(p, showAiBtn = false) {
   const hasOff = p.d !== null && p.d !== undefined;
   const hasMod = p.md !== null && p.md !== undefined;
   const pid = p.id || "";
-  const aiBtnHtml = (showAiBtn && APP.serverMode && pid && (!hasOff || p.mdk === "est"))
-    ? ` <button type="button" class="btn btn-sm btn-ghost" style="padding:1px 5px;font-size:10px;line-height:1.2;" data-action="ai-estimate-diff" data-pid="${escapeHtml(pid)}" title="問題文からAI3軸査定（知識・発想・実装）を実行">🤖査定</button>`
-    : "";
+  // v2.25.1: AI Diff査定ボタンを廃止（連続推定モデル＋体感Diff投票による自動学習へ一本化）
+  const aiBtnHtml = "";
   if (APP.diffMode === "modern" && hasMod) {
     let suffix = "";
     if (p.mdk === "fb") suffix = " 体感";
