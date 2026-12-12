@@ -1101,6 +1101,7 @@
       <button class="subtab-btn active" type="button" data-action="switch-tab3-sub" data-sub="review">🔍 提出・レビュー履歴 <span class="tab-count" id="subcnt-rq">0</span></button>
       <button class="subtab-btn" type="button" data-action="switch-tab3-sub" data-sub="contest">🏆 コンテスト振り返り <span class="tab-count" id="subcnt-contest">0</span></button>
       <button class="subtab-btn" type="button" data-action="switch-tab3-sub" data-sub="knowledge">📖 弱点・典型図鑑 <span class="tab-count" id="subcnt-know">0</span></button>
+      <button class="subtab-btn" type="button" data-action="switch-tab3-sub" data-sub="diff_dojo">⚡ 難易度査定道場 <span class="tab-count" id="subcnt-dojo">0</span></button>
       <button class="btn btn-sm btn-ghost server-only" type="button" id="btn-reset-review-patterns" style="margin-left:auto;color:#fca5a5;" title="振り返り（弱点ログ・レビューキュー）と典型図鑑を初期化します（自動バックアップ付）">🗑 振り返り・図鑑を初期化</button>
     </div>
 
@@ -1216,6 +1217,34 @@
       </div>
     </div>
 
+    <!-- Sub 1.9: Diff Assessment Dojo (Quick Tap Rating) -->
+    <div class="subtab-panel" id="tab3-sub-diff_dojo">
+      <div class="card section-gap">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">⚡ 難易度査定道場（ポチポチ連続体感査定）</h2>
+            <div class="card-sub">暇なときに1問数秒で体感Diffを連続記録できます。入力した値はベイズ更新・モデル評価に即時反映されます。</div>
+          </div>
+          <div class="chip-row">
+            <select class="select" id="dojo-filter" style="min-width:210px;">
+              <option value="ac_unrated">AC済み・未査定（新しい順）</option>
+              <option value="ai_deflated">AI暴落検知問題（未査定優先）</option>
+              <option value="recent_abc_arc">最近のABC350+/ARC175+（未査定優先）</option>
+              <option value="all_unrated">未AC含むすべて（未査定）</option>
+            </select>
+            <label class="card-sub" style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;">
+              <input type="checkbox" id="dojo-blind" checked /> 公式/ML Diffを隠して査定
+            </label>
+            <label class="card-sub" style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;">
+              <input type="checkbox" id="dojo-exact" /> ベイズ補間せず完全上書き
+            </label>
+          </div>
+        </div>
+        <div id="dojo-stage"></div>
+        <div id="dojo-history" style="margin-top:14px;"></div>
+      </div>
+    </div>
+
     <!-- Sub 2: Weakness Log -->
     <div class="subtab-panel" id="tab3-sub-weakness">
       <div class="card" id="ext-logs-card" style="display:none;margin-bottom:14px;">
@@ -1261,6 +1290,7 @@
             <div class="field">
               <label>詰まった原因タグ（複数選択可）</label>
               <div class="chip-row" id="wl-tag-selector">
+                <button type="button" class="chip" data-tag="特に無し">特に無し</button>
                 <button type="button" class="chip" data-tag="考察漏れ">考察漏れ</button>
                 <button type="button" class="chip" data-tag="実装バグ">実装バグ</button>
                 <button type="button" class="chip" data-tag="コーナーケース">コーナーケース</button>
@@ -1775,6 +1805,7 @@
       <div class="field">
         <label>原因タグ</label>
         <div class="chip-row" id="rm-tag-selector">
+          <button type="button" class="chip" data-rtag="特に無し">特に無し</button>
           <button type="button" class="chip" data-rtag="考察漏れ">考察漏れ</button>
           <button type="button" class="chip" data-rtag="実装バグ">実装バグ</button>
           <button type="button" class="chip" data-rtag="コーナーケース">コーナーケース</button>
@@ -4001,6 +4032,8 @@ function bindDelegatedActions() {
     else if (act === "cr-save") saveContestRetrospective();
     else if (act === "cr-ai-summary") generateContestAiSummary();
     else if (act === "cr-queue-prob") queueContestProblemForReview(el.dataset.pid, el.dataset.cid, el.dataset.title, el.dataset.diff, el.dataset.wa);
+    else if (act === "dojo-rate") submitDojoRating(Number(el.dataset.diff));
+    else if (act === "dojo-skip") skipDojoProblem();
     else if (act === "set-pat-tag") { APP.patFilterTag = el.dataset.tag; renderPatternBook(); }
     else if (act === "delete-pattern") deletePatternEntry(el.dataset.id);
     else if (act === "set-drill-dur") setDrillDuration(Number(el.dataset.sec || 180));
@@ -4331,7 +4364,7 @@ window.openReviewModal = function(item = null) {
   const fb = (item && item.feedback) || {};
   RM.userComments = Array.isArray(item && item.user_comments) ? [...item.user_comments] : [];
   RM.similarProblems = Array.isArray(fb.similar_problems) ? [...fb.similar_problems] : [];
-  RM.tags = new Set(Array.isArray(fb.cause_tags) && fb.cause_tags.length ? fb.cause_tags : ["考察漏れ"]);
+  RM.tags = new Set(Array.isArray(fb.cause_tags) && fb.cause_tags.length ? fb.cause_tags : ["特に無し"]);
   const existingGenre = pid ? ((APP.data?.problem_tags || {})[pid.toLowerCase()] || []) : [];
   RM.genreTags = new Set(existingGenre);
   updateRmTagUi();
@@ -4432,7 +4465,7 @@ async function runInSiteAnalyze() {
     RM.userComments = json.user_comments_formatted || [];
     RM.similarProblems = json.similar_problems || [];
     const df = json.draft_feedback || {};
-    RM.tags = new Set(df.cause_tags && df.cause_tags.length ? df.cause_tags : ["考察漏れ"]);
+    RM.tags = new Set(df.cause_tags && df.cause_tags.length ? df.cause_tags : ["特に無し"]);
     if (Array.isArray(df.genre_tags) && df.genre_tags.length) {
       df.genre_tags.forEach(g => RM.genreTags.add(g));
     }
@@ -4473,7 +4506,7 @@ async function submitInSiteReview(e) {
   }
   if (submitBtn) submitBtn.disabled = true;
   const feedback = {
-    cause_tags: Array.from(RM.tags).length ? Array.from(RM.tags) : ["考察漏れ"],
+    cause_tags: Array.from(RM.tags).length ? Array.from(RM.tags) : ["特に無し"],
     comment_reply: document.getElementById("rm-comment-reply").value.trim(),
     why_wa_tle: document.getElementById("rm-why").value.trim(),
     library_suggestion: document.getElementById("rm-lib").value.trim(),
@@ -4556,8 +4589,14 @@ function bindInSiteEvents() {
   document.querySelectorAll("#rm-tag-selector .chip").forEach(btn => {
     btn.addEventListener("click", () => {
       const t = btn.dataset.rtag;
-      if (RM.tags.has(t)) RM.tags.delete(t);
-      else RM.tags.add(t);
+      if (t === "特に無し") {
+        if (RM.tags.has(t)) RM.tags.delete(t);
+        else { RM.tags.clear(); RM.tags.add(t); }
+      } else {
+        RM.tags.delete("特に無し");
+        if (RM.tags.has(t)) RM.tags.delete(t);
+        else RM.tags.add(t);
+      }
       updateRmTagUi();
     });
   });
@@ -4858,17 +4897,19 @@ async function toggleDailyDone(slotId, done) {
 function switchTab3Sub(sub) {
   const norm = (sub === "weakness" || sub === "patterns" || sub === "knowledge")
     ? "knowledge"
-    : (sub === "contest" ? "contest" : "review");
+    : (sub === "contest" ? "contest" : (sub === "diff_dojo" ? "diff_dojo" : "review"));
   APP.tab3Sub = norm;
   document.querySelectorAll(".subtab-btn").forEach(b => b.classList.toggle("active", b.dataset.sub === norm));
   const pRev = document.getElementById("tab3-sub-review");
   const pRac = document.getElementById("tab3-sub-recent_ac");
   const pCon = document.getElementById("tab3-sub-contest");
+  const pDojo = document.getElementById("tab3-sub-diff_dojo");
   const pWl = document.getElementById("tab3-sub-weakness");
   const pPat = document.getElementById("tab3-sub-patterns");
   pRev?.classList.remove("active");
   pRac?.classList.remove("active");
   pCon?.classList.remove("active");
+  pDojo?.classList.remove("active");
   pWl?.classList.remove("active");
   pPat?.classList.remove("active");
   if (norm === "review") {
@@ -4878,6 +4919,9 @@ function switchTab3Sub(sub) {
   } else if (norm === "contest") {
     pCon?.classList.add("active");
     renderContestRetrospectives();
+  } else if (norm === "diff_dojo") {
+    pDojo?.classList.add("active");
+    renderDiffDojo();
   } else {
     pPat?.classList.add("active");
     pWl?.classList.add("active");
@@ -5068,6 +5112,201 @@ async function generateContestAiSummary() {
     showToast("AI総評エラー: " + err.message);
   } finally {
     if (btn) { btn.disabled = false; btn.textContent = origTxt || "🤖 AIコンテスト総評を生成"; }
+  }
+}
+
+// --- Diff Assessment Dojo (Quick Tap Rating) ---
+APP.dojoQueue = [];
+APP.dojoIdx = 0;
+APP.dojoSessionLogs = [];
+APP.dojoInitBound = false;
+
+function _buildDojoQueue() {
+  const filterMode = document.getElementById("dojo-filter")?.value || "ac_unrated";
+  const idxMap = APP.data?.problem_index || {};
+  const allProbs = Object.entries(idxMap).map(([pid, p]) => ({
+    id: pid,
+    contest_id: p.c || "",
+    title: p.t || pid,
+    difficulty: p.d ?? null,
+    modern_diff: p.md ?? null,
+    modern_diff_kind: p.mdk || "none",
+    url: p.u || "",
+    ac: Boolean(p.ac),
+    ai_deflated: Boolean(p.aid),
+  }));
+  const isRated = (p) => p.modern_diff_kind === "fb";
+
+  let list = [];
+  if (filterMode === "ac_unrated") {
+    list = allProbs.filter(p => p.ac && !isRated(p));
+  } else if (filterMode === "ai_deflated") {
+    list = allProbs.filter(p => p.ai_deflated && !isRated(p));
+  } else if (filterMode === "recent_abc_arc") {
+    list = allProbs.filter(p => {
+      const m = String(p.contest_id || "").match(/^(abc|arc)(\d+)$/i);
+      if (!m) return false;
+      const num = Number(m[2]);
+      return ((m[1].toLowerCase() === "abc" && num >= 350) || (m[1].toLowerCase() === "arc" && num >= 175)) && !isRated(p);
+    });
+  } else {
+    list = allProbs.filter(p => !isRated(p));
+  }
+
+  list.sort((a, b) => {
+    const ca = String(a.contest_id || "");
+    const cb = String(b.contest_id || "");
+    if (ca !== cb) return cb.localeCompare(ca);
+    return String(a.id || "").localeCompare(String(b.id || ""));
+  });
+  return list.slice(0, 200);
+}
+
+function renderDiffDojo() {
+  if (!APP.dojoInitBound) {
+    APP.dojoInitBound = true;
+    document.getElementById("dojo-filter")?.addEventListener("change", () => {
+      APP.dojoQueue = _buildDojoQueue();
+      APP.dojoIdx = 0;
+      renderDiffDojo();
+    });
+    document.getElementById("dojo-blind")?.addEventListener("change", () => renderDiffDojo());
+  }
+  if (!APP.dojoQueue.length) {
+    APP.dojoQueue = _buildDojoQueue();
+    APP.dojoIdx = 0;
+  }
+  const cntEl = document.getElementById("subcnt-dojo");
+  if (cntEl) cntEl.textContent = String(APP.dojoQueue.length);
+
+  const stage = document.getElementById("dojo-stage");
+  const histEl = document.getElementById("dojo-history");
+  if (!stage) return;
+
+  if (APP.dojoIdx >= APP.dojoQueue.length) {
+    stage.innerHTML = `<div class="empty-state">対象の未査定問題をすべて確認しました！（今回査定: ${APP.dojoSessionLogs.length}問）</div>`;
+  } else {
+    const cur = APP.dojoQueue[APP.dojoIdx];
+    const blind = Boolean(document.getElementById("dojo-blind")?.checked);
+    const solvedBadge = cur.ac
+      ? `<span class="pill pill-live">AC済み</span>`
+      : `<span class="pill" style="opacity:0.7;">未AC</span>`;
+    const curDiff = cur.modern_diff ?? cur.difficulty;
+    const diffBadge = blind
+      ? `<span class="pill" style="background:rgba(148,163,184,0.16);color:#cbd5e1;">🙈 Diff非表示中</span>`
+      : `<span class="pill pill-cyan">現在Diff: ${curDiff !== null && curDiff !== undefined ? curDiff : "不明"}</span>`;
+
+    const presets = [
+      { label: "灰 200", val: 200, col: "#94a3b8" },
+      { label: "茶 600", val: 600, col: "#b45309" },
+      { label: "緑 1000", val: 1000, col: "#22c55e" },
+      { label: "水 1400", val: 1400, col: "#06b6d4" },
+      { label: "青 1800", val: 1800, col: "#3b82f6" },
+      { label: "黄 2200", val: 2200, col: "#eab308" },
+      { label: "橙 2600", val: 2600, col: "#f97316" },
+      { label: "赤 3000", val: 3000, col: "#ef4444" },
+    ];
+    const initVal = curDiff !== null && curDiff !== undefined ? Math.max(0, Math.min(3800, Math.round(curDiff))) : 1400;
+
+    stage.innerHTML = `
+      <div style="padding:16px;border-radius:12px;background:rgba(15,23,42,0.65);border:1px solid var(--border);">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span class="mono" style="font-size:12.5px;color:var(--muted);">${APP.dojoIdx + 1} / ${APP.dojoQueue.length}</span>
+            <strong style="font-size:16px;">${escapeHtml(cur.title || cur.id)}</strong>
+            ${solvedBadge}
+            ${diffBadge}
+          </div>
+          <a class="btn btn-sm" href="${escapeHtml(cur.url || ("https://atcoder.jp/contests/" + cur.contest_id + "/tasks/" + cur.id))}" target="_blank" rel="noopener">問題を開く ↗</a>
+        </div>
+
+        <div class="card-sub" style="margin-bottom:10px;">色ボタンを1クリックするだけで即保存して次へ進みます（微調整は下のスライダーから）</div>
+        <div class="chip-row" style="gap:8px;margin-bottom:14px;">
+          ${presets.map(b => `<button type="button" class="btn server-only" data-action="dojo-rate" data-diff="${b.val}" style="border-color:${b.col};color:#f8fafc;font-weight:700;">${b.label}</button>`).join("")}
+        </div>
+
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-top:10px;border-top:1px solid var(--border);">
+          <input id="dojo-slider" type="range" min="0" max="3800" step="25" value="${initVal}" style="flex:1;min-width:180px;" />
+          <input id="dojo-num" class="input mono" type="number" min="0" max="3800" value="${initVal}" style="width:92px;" />
+          <button type="button" class="btn btn-primary server-only" id="btn-dojo-submit">💾 この値で決定して次へ</button>
+          <button type="button" class="btn btn-ghost" data-action="dojo-skip">⏭ スキップ</button>
+        </div>
+      </div>
+    `;
+
+    const sl = document.getElementById("dojo-slider");
+    const nm = document.getElementById("dojo-num");
+    if (sl && nm) {
+      sl.addEventListener("input", () => { nm.value = sl.value; });
+      nm.addEventListener("input", () => {
+        const v = Number(nm.value);
+        if (!Number.isNaN(v)) sl.value = String(Math.max(0, Math.min(3800, v)));
+      });
+    }
+    document.getElementById("btn-dojo-submit")?.addEventListener("click", () => {
+      const v = Number(document.getElementById("dojo-num")?.value);
+      if (!Number.isNaN(v)) submitDojoRating(v);
+    });
+  }
+
+  if (histEl) {
+    if (!APP.dojoSessionLogs.length) {
+      histEl.innerHTML = `<div class="card-sub">今回査定した履歴はまだありません。上の色ボタンをポチッと押すと自動で記録されます。</div>`;
+    } else {
+      histEl.innerHTML = `
+        <div class="card-sub" style="margin-bottom:6px;">直近の査定履歴（今回 ${APP.dojoSessionLogs.length}問）</div>
+        <div style="display:flex;flex-direction:column;gap:6px;">
+          ${APP.dojoSessionLogs.slice(0, 8).map(l => `
+            <div style="display:flex;justify-content:space-between;align-items:center;padding:7px 10px;border-radius:8px;background:rgba(30,41,59,0.55);font-size:12.5px;">
+              <span><strong>${escapeHtml(l.title)}</strong> <span class="mono" style="color:var(--muted);">(${escapeHtml(l.id)})</span></span>
+              <span class="mono">体感: <strong>${l.felt}</strong>${l.post && l.post !== l.felt ? ` → 更新: <strong>${l.post}</strong>` : ""} / 従来: ${l.prev ?? "-"}</span>
+            </div>
+          `).join("")}
+        </div>
+      `;
+    }
+  }
+}
+
+async function submitDojoRating(feltVal) {
+  if (!APP.serverMode) {
+    showToast("査定の保存はローカルサーバー起動中に利用できます");
+    return;
+  }
+  const cur = APP.dojoQueue[APP.dojoIdx];
+  if (!cur) return;
+  const val = Math.max(0, Math.min(3800, Math.round(Number(feltVal))));
+  try {
+    const exactMode = Boolean(document.getElementById("dojo-exact")?.checked);
+    const res = await apiPostJson("/api/diff_feedback", {
+      problem_id: cur.id,
+      felt_diff: val,
+      mode: exactMode ? "exact" : "bayes",
+      note: "難易度査定道場からクイック査定",
+      fast: true,
+    });
+    const prevD = cur.modern_diff ?? cur.difficulty;
+    const finalDiff = res.posterior_diff ?? res.felt_diff;
+    cur.modern_diff = finalDiff;
+    cur.modern_diff_kind = "fb";
+    if (APP.data?.problem_index?.[cur.id]) {
+      APP.data.problem_index[cur.id].md = finalDiff;
+      APP.data.problem_index[cur.id].mdk = "fb";
+    }
+    APP.dojoSessionLogs.unshift({ id: cur.id, title: cur.title || cur.id, felt: res.felt_diff, post: finalDiff, prev: prevD });
+    APP.dojoIdx += 1;
+    renderDiffDojo();
+    const bayesMsg = res.bayes ? ` → ベイズ更新 ${finalDiff}` : "";
+    showToast(`${cur.id}: 体感 ${res.felt_diff}${bayesMsg} を保存しました`);
+  } catch (err) {
+    showToast("保存エラー: " + err.message);
+  }
+}
+
+function skipDojoProblem() {
+  if (APP.dojoIdx < APP.dojoQueue.length) {
+    APP.dojoIdx += 1;
+    renderDiffDojo();
   }
 }
 

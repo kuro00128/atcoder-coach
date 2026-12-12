@@ -499,7 +499,19 @@
             "focus": "balanced"
           }
         }
-      ]
+      ],
+      "practice_profile": {
+        "weak_tags": [
+          "DP",
+          "コーナーケース",
+          "グラフ",
+          "二分探索",
+          "考察漏れ"
+        ],
+        "diff_bias": 0,
+        "feedback_count": 0,
+        "summary_note": "弱点補強: DP・コーナーケース・グラフ"
+      }
     }
   },
   "sr_schedule": {
