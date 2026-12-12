@@ -977,7 +977,12 @@
           <button class="chip" data-series="tessoku-book">鉄則本</button>
           <button class="chip" data-series="tdpc">TDPC</button>
           <button class="chip" data-series="practice2">ACL</button>
+          <button class="chip" data-series="aalc">セグ木コン</button>
+          <button class="chip" data-series="game">組合せゲーム24題</button>
+          <button class="chip" data-series="ndpc">NDPC</button>
+          <button class="chip" data-series="math-and-algorithm">アル数</button>
           <button class="chip" data-series="joi">JOI</button>
+          <button class="chip" data-series="awc">AWC</button>
           <button class="chip" data-series="other">その他</button>
         </div>
 
@@ -2741,7 +2746,7 @@ function getFilteredUnsolved() {
   const maxD = maxVal === "" ? null : Number(maxVal);
   const sortMode = document.getElementById("unsolved-sort").value;
 
-  const KNOWN_SERIES = new Set(["abc", "arc", "agc", "dp", "typical90", "tessoku-book", "tdpc", "practice2", "joi"]);
+  const KNOWN_SERIES = new Set(["abc", "arc", "agc", "dp", "typical90", "tessoku-book", "tdpc", "practice2", "aalc", "game", "ndpc", "math-and-algorithm", "joi", "awc"]);
   const matchesSeries = p => {
     if (APP.unsolvedSeries === "all") return true;
     if (APP.unsolvedSeries === "other") return !KNOWN_SERIES.has(p.s);
@@ -6550,16 +6555,23 @@ async function resolvePendingReq(id, status) {
 async function restartServerAndReload(statusEl) {
   if (statusEl) statusEl.textContent = "ローカルサーバーを再起動中...（自動でリロードします）";
   showToast("↻ サーバーを再起動中...");
+  let prevBootId = "";
   try {
-    await apiPost("/api/system/restart", {});
+    const r = await apiPost("/api/system/restart", {});
+    const j = await r.json().catch(() => ({}));
+    if (j && j.boot_id) prevBootId = String(j.boot_id);
   } catch (_) {}
-  for (let i = 0; i < 20; i++) {
-    await new Promise(r => setTimeout(r, 600));
+  for (let i = 0; i < 25; i++) {
+    await new Promise(r => setTimeout(r, 500));
     try {
       const h = await fetch(apiUrl("/api/health"), { cache: "no-store" });
       if (h.ok) {
-        location.reload();
-        return;
+        const hj = await h.json().catch(() => ({}));
+        const curBootId = hj && hj.boot_id ? String(hj.boot_id) : "";
+        if (!prevBootId || (curBootId && curBootId !== prevBootId)) {
+          location.reload();
+          return;
+        }
       }
     } catch (_) {}
   }

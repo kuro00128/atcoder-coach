@@ -257,6 +257,115 @@
           }
         }
       ]
+    },
+    "2026-12-12": {
+      "date": "2026-12-12",
+      "weekday": 5,
+      "weekday_ja": "土",
+      "theme_title": "ABC本番 ＆ 即日1問復習デー",
+      "theme_desc": "本番前の5分脳慣らし＋本番終了後の熱が冷めないうちにD〜F未ACを1問回収",
+      "mode": "standard",
+      "mode_label": "標準 (2h)",
+      "focus": "balanced",
+      "focus_label": "バランス（通常）",
+      "total_target_min": 85,
+      "generated_at_jst": "2026-12-12 13:35 JST",
+      "items": [
+        {
+          "slot_id": "dm-0",
+          "kind": "reac",
+          "role": "有益な既AC復習（SR対象）",
+          "problem_id": "abc457_e",
+          "title": "E. Crossing Table Cloth",
+          "difficulty": 1428,
+          "color": "水",
+          "band": "ABC-E/F",
+          "url": "https://atcoder.jp/contests/abc457/tasks/abc457_e",
+          "reason": "初回ACまで5WA / 初回AC所要34分 / 最終ACから41日経過",
+          "tags": [],
+          "target_min": 20,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "reac",
+            "focus": "balanced"
+          }
+        },
+        {
+          "slot_id": "dm-1",
+          "kind": "reac",
+          "role": "有益な既AC復習（SR対象）",
+          "problem_id": "abc403_f",
+          "title": "F. Shortest One Formula",
+          "difficulty": 1733,
+          "color": "青",
+          "band": "ABC-E/F",
+          "url": "https://atcoder.jp/contests/abc403/tasks/abc403_f",
+          "reason": "初回ACまで2WA / 初回AC所要26分 / 最終ACから43日経過",
+          "tags": [],
+          "target_min": 25,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "reac",
+            "focus": "balanced"
+          }
+        },
+        {
+          "slot_id": "dm-2",
+          "kind": "unsolved",
+          "role": "本番前ウォームアップ（茶〜緑）",
+          "problem_id": "abc274_d",
+          "title": "D. Robot Arms 2",
+          "difficulty": 916,
+          "color": "緑",
+          "band": "ABC-C/D",
+          "url": "https://atcoder.jp/contests/abc274/tasks/abc274_d",
+          "reason": "Attempted未回収の優先消化（本番前ウォームアップ（茶〜緑））",
+          "tags": [],
+          "target_min": 10,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "unsolved",
+            "focus": "balanced",
+            "role": "本番前ウォームアップ（茶〜緑）",
+            "min_diff": 600,
+            "max_diff": 1050,
+            "series": "abc",
+            "target_min": 10
+          }
+        },
+        {
+          "slot_id": "dm-3",
+          "kind": "unsolved",
+          "role": "直近ABC D〜F 回収",
+          "problem_id": "abc128_d",
+          "title": "D. equeue",
+          "difficulty": 1354,
+          "color": "水",
+          "band": "ABC-C/D",
+          "url": "https://atcoder.jp/contests/abc128/tasks/abc128_d",
+          "reason": "直近の未AC（未AC優先回収）",
+          "tags": [],
+          "target_min": 30,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "unsolved",
+            "focus": "balanced",
+            "role": "直近ABC D〜F 回収",
+            "min_diff": 1200,
+            "max_diff": 1850,
+            "prefer_recent": true,
+            "target_min": 30
+          }
+        }
+      ]
     }
   },
   "sr_schedule": {
