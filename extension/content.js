@@ -261,23 +261,30 @@
   btnTimer.textContent = "▶";
   btnTimer.title = "計測開始 / 一時停止";
 
-  const btnSolved = document.createElement("button");
-  btnSolved.type = "button";
-  btnSolved.className = "btn btn-solved";
-  btnSolved.textContent = detectedAcOnSub ? "✓ 解いたとして記録" : "✓ 解いた！";
-  btnSolved.title = "ワンクリックで拡張機能に蓄える（更新時にまとめて反映）";
+  const btnReset = document.createElement("button");
+  btnReset.type = "button";
+  btnReset.className = "btn btn-ghost";
+  btnReset.textContent = "↺";
+  btnReset.title = "計測時間をリセット";
 
-  const btnQr = document.createElement("button");
-  btnQr.type = "button";
-  btnQr.className = "btn";
-  btnQr.textContent = "📝 振り返り";
-  btnQr.title = "詰まった原因・解説ACメモを残す";
+  const btnAcReview = document.createElement("button");
+  btnAcReview.type = "button";
+  btnAcReview.className = "btn btn-solved";
+  btnAcReview.textContent = "✓ AC・講評";
+  btnAcReview.title = "ACを記録してローカルコードをAI講評してもらう";
 
   const btnHint = document.createElement("button");
   btnHint.type = "button";
   btnHint.className = "btn btn-hint";
-  btnHint.textContent = "💡 AI相談";
+  btnHint.textContent = "💡 ヒント";
+  btnHint.title = "詰まったときにAIヒントをもらう";
   if (isLiveContest) btnHint.style.display = "none";
+
+  const btnLater = document.createElement("button");
+  btnLater.type = "button";
+  btnLater.className = "btn";
+  btnLater.textContent = "⏭ また今度";
+  btnLater.title = "今は解けない／解説ACとして復習リストへマーク";
 
   const btnGear = document.createElement("button");
   btnGear.type = "button";
@@ -285,27 +292,31 @@
   btnGear.textContent = "⚙";
   btnGear.title = "設定・ダッシュボード";
 
-  function formatQuietElapsed(sec) {
-    const m = Math.floor(sec / 60);
-    if (m < 5) return "";
-    return "~" + (Math.floor(m / 5) * 5) + "m";
+  function formatElapsedMmSs(sec) {
+    const s = Math.max(0, Math.floor(sec));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const r = s % 60;
+    const mm = String(m).padStart(2, "0");
+    const ss = String(r).padStart(2, "0");
+    return h > 0 ? (h + ":" + mm + ":" + ss) : (mm + ":" + ss);
   }
 
   function renderClock() {
     const sec = getElapsedSec();
-    const quiet = formatQuietElapsed(sec);
-    clockSpan.textContent = quiet || (timerState.running ? "計測中" : "");
-    clockSpan.title = "経過目安（5分刻み・秒数は非表示でバックグラウンド計測）";
+    const mmss = formatElapsedMmSs(sec);
+    clockSpan.textContent = (timerState.running || sec > 0) ? mmss : "00:00";
+    clockSpan.title = timerState.running ? ("計測中: " + mmss) : "計測タイマー（▶で開始）";
     btnTimer.textContent = timerState.running ? "⏸" : "▶";
     if (pillBtn.classList.contains("show")) {
       pillBtn.textContent = "Coach";
-      pillBtn.title = "AtCoder Coach を開く" + (quiet ? ("（目安 " + quiet + "）") : "");
+      pillBtn.title = "AtCoder Coach を開く" + ((timerState.running || sec > 0) ? ("（" + mmss + "）") : "");
     }
   }
 
   function startTick() {
     if (tickId) clearInterval(tickId);
-    tickId = setInterval(renderClock, 5000);
+    tickId = setInterval(renderClock, 1000);
     renderClock();
   }
 
@@ -322,36 +333,12 @@
     await saveTimerState();
   });
 
-  btnSolved.addEventListener("click", async () => {
-    if (btnSolved.disabled) return;
-    btnSolved.disabled = true;
-    const sec = getElapsedSec();
+  btnReset.addEventListener("click", async () => {
+    if (tickId) { clearInterval(tickId); tickId = null; }
     timerState = { running: false, accumSec: 0, startEpochMs: 0 };
     renderClock();
     await saveTimerState();
-    safeSendMessage(
-      {
-        type: "SAVE_SOLVED_QUICK",
-        payload: {
-          problem_id: problemId,
-          title: rawTitle,
-          problem_url: problemUrl,
-          elapsed_sec: sec,
-        },
-      },
-      res => {
-        btnSolved.disabled = false;
-        if (!res) return;
-        bar.classList.add("flash-ok");
-        setTimeout(() => bar.classList.remove("flash-ok"), 1800);
-        if (res && res.syncedToServer) {
-          showExtToast("✓ 記録しました！（ダッシュボードへ即時反映済）");
-        } else {
-          const n = (res && res.unsyncedCount) || 1;
-          showExtToast("✓ 蓄えました！（未反映 " + n + "件・あとでまとめて更新）");
-        }
-      }
-    );
+    showExtToast("↺ 計測時間をリセットしました");
   });
 
   // Settings Popover
@@ -434,7 +421,223 @@
     else renderClock();
   }
 
-  // AI Feedback / Hint Panel
+  // 1. AC & Code Review Panel (1-click AC record + instant AI code review)
+  const acPanel = document.createElement("div");
+  acPanel.className = "panel";
+  let acReviewLoaded = false;
+  let acReviewBusy = false;
+  let lastAcElapsedSec = 0;
+
+  const acHead = document.createElement("div");
+  acHead.className = "panel-head";
+  const acTitle = document.createElement("div");
+  acTitle.className = "panel-title";
+  acTitle.textContent = "🎉 AC記録 & AIコード講評";
+  const acX = document.createElement("button");
+  acX.type = "button";
+  acX.className = "btn btn-ghost";
+  acX.textContent = "✕";
+  acX.addEventListener("click", () => acPanel.classList.remove("open"));
+  acHead.append(acTitle, acX);
+
+  const acConfirmBox = document.createElement("div");
+  acConfirmBox.style.cssText = "margin-bottom:8px;";
+  const acConfirmMsg = document.createElement("div");
+  acConfirmMsg.className = "sub";
+  acConfirmMsg.style.marginBottom = "8px";
+  acConfirmMsg.textContent = "ACとして記録し、ローカルの main.cpp をAIに講評してもらいます（誤押下なら右上の ✕ で閉じられます）。";
+  const acConfirmBtnRow = document.createElement("div");
+  acConfirmBtnRow.style.cssText = "display:flex;gap:6px;";
+  const acConfirmBtn = document.createElement("button");
+  acConfirmBtn.type = "button";
+  acConfirmBtn.className = "btn btn-solved";
+  acConfirmBtn.style.flex = "1";
+  acConfirmBtn.textContent = isLiveContest ? "✓ ACを確定する" : "✓ ACを確定してAI講評をもらう";
+  const acCancelBtn = document.createElement("button");
+  acCancelBtn.type = "button";
+  acCancelBtn.className = "btn btn-ghost";
+  acCancelBtn.textContent = "キャンセル";
+  acCancelBtn.addEventListener("click", () => acPanel.classList.remove("open"));
+  acConfirmBtnRow.append(acConfirmBtn, acCancelBtn);
+  acConfirmBox.append(acConfirmMsg, acConfirmBtnRow);
+
+  const acStatusEl = document.createElement("div");
+  acStatusEl.style.cssText = "font-size:11.5px;color:#86efac;margin-bottom:6px;display:none;";
+
+  const acMetaEl = document.createElement("div");
+  acMetaEl.style.cssText = "font-size:11px;color:#94a3b8;margin-bottom:4px;display:none;";
+
+  const acOutEl = document.createElement("div");
+  acOutEl.className = "ai-box";
+
+  const acCodeDetails = document.createElement("details");
+  acCodeDetails.style.cssText = "margin-top:8px;font-size:11.5px;color:#94a3b8;";
+  const acCodeSum = document.createElement("summary");
+  acCodeSum.style.cssText = "cursor:pointer;user-select:none;margin-bottom:6px;";
+  acCodeSum.textContent = "⚙ コードを手動貼付して講評（通常はローカル.cppを自動参照）";
+  const acCodeIn = document.createElement("textarea");
+  acCodeIn.className = "textarea";
+  acCodeIn.placeholder = "講評してほしいコードを貼り付け（空欄ならローカルの main.cpp 等を自動読込）";
+  if (prefilledCode) acCodeIn.value = prefilledCode;
+  const acReRunBtn = document.createElement("button");
+  acReRunBtn.type = "button";
+  acReRunBtn.className = "btn";
+  acReRunBtn.style.cssText = "width:100%;margin-bottom:6px;";
+  acReRunBtn.textContent = "🔍 このコードで再講評する";
+  acCodeDetails.append(acCodeSum, acCodeIn, acReRunBtn);
+
+  const acMemoRow = document.createElement("div");
+  acMemoRow.style.cssText = "display:none;gap:6px;margin-top:8px;";
+  const acMemoIn = document.createElement("input");
+  acMemoIn.className = "input";
+  acMemoIn.style.marginBottom = "0";
+  acMemoIn.style.flex = "1";
+  acMemoIn.placeholder = "残したい1行メモ（任意・空欄のまま閉じてOK）";
+  acMemoIn.addEventListener("keydown", e => {
+    if (e.key === "Enter" && (e.isComposing || e.keyCode === 229)) e.preventDefault();
+  });
+  const acMemoSaveBtn = document.createElement("button");
+  acMemoSaveBtn.type = "button";
+  acMemoSaveBtn.className = "btn";
+  acMemoSaveBtn.textContent = "💾 保存";
+  acMemoSaveBtn.addEventListener("click", () => {
+    const rawMemo = acMemoIn.value.trim();
+    if (!rawMemo) {
+      showExtToast("メモが空です（未入力ならそのまま閉じてOK）");
+      return;
+    }
+    acMemoSaveBtn.disabled = true;
+    const timeTag = lastAcElapsedSec > 0 ? "[所要" + Math.max(1, Math.round(lastAcElapsedSec / 60)) + "分] " : "";
+    safeSendMessage(
+      {
+        type: "SAVE_QUICK_REVIEW",
+        payload: {
+          problem_id: problemId,
+          title: rawTitle,
+          problem_url: problemUrl,
+          status: "AC済",
+          tags: [],
+          memo: timeTag + rawMemo,
+          prevention: rawMemo,
+          elapsed_sec: lastAcElapsedSec,
+          code_snippet: acCodeIn.value.trim() || prefilledCode,
+          send_ai: false,
+        },
+      },
+      res => {
+        acMemoSaveBtn.disabled = false;
+        if (!res) return;
+        acMemoIn.value = "";
+        showExtToast(res.syncedToServer ? "✓ 1行メモを保存しました" : "✓ メモを蓄えました（更新時に反映）");
+      }
+    );
+  });
+  acMemoRow.append(acMemoIn, acMemoSaveBtn);
+
+  function runAcCodeReview(elapsedSec) {
+    if (acReviewBusy) return;
+    acReviewBusy = true;
+    acReRunBtn.disabled = true;
+    acMetaEl.textContent = "🤖 ACコードを講評中（ローカル.cppを自動参照）...";
+    acMetaEl.style.display = "block";
+    acOutEl.textContent = "⏳ 良かった点・反省点・別解を分析しています...";
+    acOutEl.classList.add("show");
+    safeSendMessage(
+      {
+        type: "AI_FEEDBACK_REQUEST",
+        payload: {
+          problem_id: problemId,
+          title: rawTitle,
+          problem_url: problemUrl,
+          hint_level: "review",
+          symptom: "review",
+          user_note: "AC済みコードの良かった点・反省点・潜在バグ・より良い別解を講評してください",
+          code_snippet: acCodeIn.value.trim() || prefilledCode,
+          elapsed_sec: elapsedSec,
+        },
+      },
+      res => {
+        acReviewBusy = false;
+        acReRunBtn.disabled = false;
+        if (res && res.mode === "live" && res.feedback) {
+          acReviewLoaded = true;
+          const fileTag = res.auto_loaded_file ? (" · 📂 " + res.auto_loaded_file + " を自動参照") : "";
+          acMetaEl.textContent = "🤖 ACコード講評" + fileTag;
+          acOutEl.textContent = res.feedback;
+          acOutEl.classList.add("show");
+          showExtToast("🤖 ACコード講評を表示しました");
+        } else if (res && res.mode === "server_error") {
+          acMetaEl.textContent = "⚠ 講評エラー";
+          acOutEl.textContent = "⚠ サーバーエラー: " + (res.error || "応答に失敗しました");
+        } else if (res && res.mode === "queued") {
+          acMetaEl.textContent = "⚠ APIキー未設定";
+          acOutEl.textContent = res.message || "GEMINI_API_KEY を設定するとその場で講評できます";
+        } else {
+          acMetaEl.textContent = "⚠ 講評エラー";
+          acOutEl.textContent = "⚠ 講評を取得できませんでした（ローカルサーバーが起動しているか確認してください）";
+        }
+      }
+    );
+  }
+
+  acConfirmBtn.addEventListener("click", async () => {
+    if (acConfirmBtn.disabled) return;
+    acConfirmBtn.disabled = true;
+    acConfirmBox.style.display = "none";
+    acMemoRow.style.display = "flex";
+
+    const sec = getElapsedSec();
+    lastAcElapsedSec = sec;
+    if (tickId) { clearInterval(tickId); tickId = null; }
+    timerState = { running: false, accumSec: 0, startEpochMs: 0 };
+    renderClock();
+    await saveTimerState();
+
+    const mmss = sec > 0 ? ("（所要 " + formatElapsedMmSs(sec) + "）") : "";
+    acStatusEl.textContent = "✓ ACを記録しました" + mmss;
+    acStatusEl.style.display = "block";
+
+    safeSendMessage(
+      {
+        type: "SAVE_SOLVED_QUICK",
+        payload: {
+          problem_id: problemId,
+          title: rawTitle,
+          problem_url: problemUrl,
+          elapsed_sec: sec,
+        },
+      },
+      res => {
+        if (!res) return;
+        bar.classList.add("flash-ok");
+        setTimeout(() => bar.classList.remove("flash-ok"), 1800);
+        if (res.syncedToServer) {
+          acStatusEl.textContent = "✓ ACを記録しました" + mmss + "（ダッシュボード反映済）";
+        } else {
+          const n = res.unsyncedCount || 1;
+          acStatusEl.textContent = "✓ ACを蓄えました" + mmss + "（未反映 " + n + "件）";
+        }
+      }
+    );
+
+    if (!isLiveContest) {
+      runAcCodeReview(sec);
+    } else {
+      acMetaEl.textContent = "🏁 本番コンテスト中はAI講評を無効化しています";
+      acMetaEl.style.display = "block";
+    }
+  });
+
+  acReRunBtn.addEventListener("click", () => runAcCodeReview(lastAcElapsedSec));
+  acPanel.append(acHead, acConfirmBox, acStatusEl, acMetaEl, acOutEl, acCodeDetails, acMemoRow);
+
+  btnAcReview.addEventListener("click", () => {
+    const open = !acPanel.classList.contains("open");
+    closeAllPanels();
+    if (open) acPanel.classList.add("open");
+  });
+
+  // 2. Hint Panel (for when stuck: stuck / wa / tle)
   const hintPanel = document.createElement("div");
   hintPanel.className = "panel";
   if (!isLiveContest) {
@@ -442,7 +645,7 @@
     head.className = "panel-head";
     const t = document.createElement("div");
     t.className = "panel-title";
-    t.textContent = "💡 AIフィードバック・相談";
+    t.textContent = "💡 AIヒント（詰まったとき）";
     const xBtn = document.createElement("button");
     xBtn.type = "button";
     xBtn.className = "btn btn-ghost";
@@ -453,20 +656,10 @@
     let sit = prefilledCode ? "wa" : "stuck";
     let currentLv = "lv1";
 
-    const noteIn = document.createElement("input");
-    noteIn.className = "input";
-    noteIn.placeholder = "聞きたいこと（空欄のままでもOK・ローカル.cpp自動読込）";
-
-    const optDetails = document.createElement("details");
-    optDetails.style.cssText = "margin-bottom:8px;font-size:11.5px;color:#94a3b8;";
-    const optSummary = document.createElement("summary");
-    optSummary.style.cssText = "cursor:pointer;user-select:none;margin-bottom:6px;";
-    optSummary.textContent = "⚙ 状況・コードを手動指定（省略時はローカル.cppを自動参照）";
-    optDetails.appendChild(optSummary);
-
     const sitRow = document.createElement("div");
     sitRow.className = "chip-row";
-    [["stuck", "方針が立たない"], ["wa", "WAが取れない"], ["tle", "TLEする"], ["review", "ACコード講評"]].forEach(([val, lbl]) => {
+    sitRow.style.marginBottom = "8px";
+    [["stuck", "方針が立たない"], ["wa", "WAが取れない"], ["tle", "TLEする"]].forEach(([val, lbl]) => {
       const c = document.createElement("button");
       c.type = "button";
       c.className = "chip" + (val === sit ? " active" : "");
@@ -479,11 +672,22 @@
       sitRow.appendChild(c);
     });
 
+    const noteIn = document.createElement("input");
+    noteIn.className = "input";
+    noteIn.placeholder = "聞きたいこと（空欄OK・ローカル.cpp自動読込）";
+
+    const optDetails = document.createElement("details");
+    optDetails.style.cssText = "margin-bottom:8px;font-size:11.5px;color:#94a3b8;";
+    const optSummary = document.createElement("summary");
+    optSummary.style.cssText = "cursor:pointer;user-select:none;margin-bottom:6px;";
+    optSummary.textContent = "⚙ コードを手動貼付（省略時はローカル.cppを自動参照）";
+    optDetails.appendChild(optSummary);
+
     const codeIn = document.createElement("textarea");
     codeIn.className = "textarea";
     codeIn.placeholder = "書いたコード（空欄ならローカルの " + problemId + ".cpp を自動読込）";
     if (prefilledCode) codeIn.value = prefilledCode;
-    optDetails.append(sitRow, codeIn);
+    optDetails.append(codeIn);
 
     const aiMeta = document.createElement("div");
     aiMeta.style.cssText = "font-size:11px;color:#94a3b8;margin-top:6px;display:none;";
@@ -533,7 +737,7 @@
             problem_url: problemUrl,
             hint_level: targetLv,
             symptom: sit,
-            user_note: noteIn.value.trim() || ("[" + sit + "/" + targetLv + "] AIフィードバック依頼"),
+            user_note: noteIn.value.trim() || ("[" + sit + "/" + targetLv + "] AIヒント依頼"),
             code_snippet: codeIn.value.trim(),
             elapsed_sec: sec,
           },
@@ -541,7 +745,7 @@
         res => {
           aiBusy = false;
           sendBtn.disabled = false;
-          sendBtn.textContent = "💡 最小ヒントをもらう（Lv1）";
+          sendBtn.textContent = "💡 まず最小ヒントをもらう（Lv1）";
           stepRow.querySelectorAll("button").forEach(b => { b.disabled = false; });
           if (res && res.mode === "live" && res.feedback) {
             if (lv1GuardTimer) { clearInterval(lv1GuardTimer); lv1GuardTimer = null; }
@@ -591,15 +795,12 @@
             }
             showExtToast("🤖 " + lvTag + " を表示しました");
           } else if (res && res.mode === "queued") {
-            aiOut.textContent = res.message || "AI相談メモに保存しました（GEMINI_API_KEYを設定するとその場で即時返答できます）";
+            aiOut.textContent = res.message || "GEMINI_API_KEY を設定するとその場で即時返答できます";
             aiOut.classList.add("show");
-            showExtToast("🤖 AI相談メモに保存しました");
           } else if (res && res.mode === "server_error") {
             aiOut.textContent = "⚠ サーバーエラー: " + (res.error || "応答に失敗しました");
             aiOut.classList.add("show");
             showExtToast("⚠ AI応答エラー（詳細はパネル参照）");
-          } else if (res && res.mode === "offline_queued") {
-            showExtToast("✓ 相談メモに蓄えました（更新時にまとめて反映）");
           } else {
             aiOut.textContent = "⚠ エラー: " + ((res && res.error) || "応答を取得できませんでした");
             aiOut.classList.add("show");
@@ -612,46 +813,46 @@
     sendBtn.addEventListener("click", () => requestHint("lv1"));
 
     btnRow.append(sendBtn, copyBtn);
-    hintPanel.append(head, noteIn, optDetails, btnRow, aiMeta, aiOut, stepRow);
+    hintPanel.append(head, sitRow, noteIn, optDetails, btnRow, aiMeta, aiOut, stepRow);
   }
 
-  // Quick Review Panel (for struggles / editorial AC)
-  const qrPanel = document.createElement("div");
-  qrPanel.className = "panel";
-  (function buildQr() {
+  // 3. Later / Give-Up Panel (mark as unsolved-for-now or editorial AC)
+  const laterPanel = document.createElement("div");
+  laterPanel.className = "panel";
+  (function buildLater() {
     const head = document.createElement("div");
     head.className = "panel-head";
     const t = document.createElement("div");
     t.className = "panel-title";
-    t.textContent = "📝 振り返りメモ（詰まり・解説AC）";
+    t.textContent = "⏭ また今度解く（復習リストへ）";
     const xBtn = document.createElement("button");
     xBtn.type = "button";
     xBtn.className = "btn btn-ghost";
     xBtn.textContent = "✕";
-    xBtn.addEventListener("click", () => qrPanel.classList.remove("open"));
+    xBtn.addEventListener("click", () => laterPanel.classList.remove("open"));
     head.append(t, xBtn);
 
-    let qrStatus = "解説AC";
-    const qrTags = new Set();
-
-    const tagHint = document.createElement("div");
-    tagHint.className = "sub";
-    tagHint.textContent = "主因タグ（複数選択可）";
+    let laterStatus = "復習中";
+    const laterTags = new Set();
 
     const stRow = document.createElement("div");
     stRow.className = "chip-row";
-    [["AC済", "✓ 苦戦してAC"], ["解説AC", "📖 解説AC"], ["復習中", "⏳ 未AC・撤退"]].forEach(([val, lbl]) => {
+    [["復習中", "⏳ 解けない・また今度"], ["解説AC", "📖 解説ACした"]].forEach(([val, lbl]) => {
       const c = document.createElement("button");
       c.type = "button";
-      c.className = "chip" + (val === qrStatus ? " active" : "");
+      c.className = "chip" + (val === laterStatus ? " active" : "");
       c.textContent = lbl;
       c.addEventListener("click", () => {
-        qrStatus = val;
+        laterStatus = val;
         stRow.querySelectorAll(".chip").forEach(b => b.classList.remove("active"));
         c.classList.add("active");
       });
       stRow.appendChild(c);
     });
+
+    const tagHint = document.createElement("div");
+    tagHint.className = "sub";
+    tagHint.textContent = "詰まり理由タグ（任意）";
 
     const tagRow = document.createElement("div");
     tagRow.className = "chip-row";
@@ -661,43 +862,36 @@
       c.className = "chip";
       c.textContent = tg;
       c.addEventListener("click", () => {
-        if (qrTags.has(tg)) qrTags.delete(tg);
-        else qrTags.add(tg);
-        c.classList.toggle("active", qrTags.has(tg));
+        if (laterTags.has(tg)) laterTags.delete(tg);
+        else laterTags.add(tg);
+        c.classList.toggle("active", laterTags.has(tg));
       });
       tagRow.appendChild(c);
     });
 
     const memoIn = document.createElement("input");
     memoIn.className = "input";
-    memoIn.placeholder = "1行教訓（例: 後ろからDPに気づけず20分溶かした）";
+    memoIn.placeholder = "1行メモ（任意・空欄のままマークしてもOK）";
     memoIn.addEventListener("keydown", e => {
       if (e.key === "Enter" && (e.isComposing || e.keyCode === 229)) e.preventDefault();
     });
-
-    const aiLabel = document.createElement("label");
-    aiLabel.style.cssText = "display:flex;align-items:center;gap:6px;font-size:11.5px;color:#cbd5e1;margin-bottom:9px;cursor:pointer;";
-    const aiChk = document.createElement("input");
-    aiChk.type = "checkbox";
-    aiLabel.append(aiChk, document.createTextNode("🤖 AI相談メモにも送る"));
 
     const saveBtn = document.createElement("button");
     saveBtn.type = "button";
     saveBtn.className = "btn btn-solved";
     saveBtn.style.width = "100%";
-    saveBtn.textContent = "✓ 振り返りを保存";
+    saveBtn.textContent = "⏭ マークして保存";
     saveBtn.addEventListener("click", async () => {
       if (saveBtn.disabled) return;
       saveBtn.disabled = true;
       const sec = getElapsedSec();
       const timeTag = sec > 0 ? "[所要" + Math.max(1, Math.round(sec / 60)) + "分] " : "";
       const rawMemo = memoIn.value.trim();
-      const fullMemo = timeTag + (rawMemo || qrStatus);
-      if (timerState.running) {
-        timerState = { running: false, accumSec: 0, startEpochMs: 0 };
-        renderClock();
-        await saveTimerState();
-      }
+      const fullMemo = timeTag + (rawMemo || (laterStatus === "解説AC" ? "解説AC" : "また今度解く"));
+      if (tickId) { clearInterval(tickId); tickId = null; }
+      timerState = { running: false, accumSec: 0, startEpochMs: 0 };
+      renderClock();
+      await saveTimerState();
       safeSendMessage(
         {
           type: "SAVE_QUICK_REVIEW",
@@ -705,34 +899,34 @@
             problem_id: problemId,
             title: rawTitle,
             problem_url: problemUrl,
-            status: qrStatus,
-            tags: Array.from(qrTags),
+            status: laterStatus,
+            tags: Array.from(laterTags),
             memo: fullMemo,
             prevention: rawMemo,
             elapsed_sec: sec,
             code_snippet: prefilledCode,
-            send_ai: aiChk.checked,
+            send_ai: false,
           },
         },
         res => {
           saveBtn.disabled = false;
           if (!res) return;
-          qrPanel.classList.remove("open");
+          laterPanel.classList.remove("open");
           memoIn.value = "";
-          aiChk.checked = false;
-          showExtToast(res && res.syncedToServer
-            ? "✓ 弱点カルテへ即時保存しました！"
-            : "✓ 拡張機能に蓄えました（更新時にまとめて反映）");
+          showExtToast(laterStatus === "解説AC"
+            ? "📖 解説ACとして復習リストへ記録しました"
+            : "⏭ 「また今度」にマークしました（復習リストへ追加）");
         }
       );
     });
 
-    qrPanel.append(head, stRow, tagHint, tagRow, memoIn, aiLabel, saveBtn);
+    laterPanel.append(head, stRow, tagHint, tagRow, memoIn, saveBtn);
   })();
 
   function closeAllPanels() {
+    acPanel.classList.remove("open");
     hintPanel.classList.remove("open");
-    qrPanel.classList.remove("open");
+    laterPanel.classList.remove("open");
     gearPanel.classList.remove("open");
   }
 
@@ -743,10 +937,10 @@
       if (open) hintPanel.classList.add("open");
     });
   }
-  btnQr.addEventListener("click", () => {
-    const open = !qrPanel.classList.contains("open");
+  btnLater.addEventListener("click", () => {
+    const open = !laterPanel.classList.contains("open");
     closeAllPanels();
-    if (open) qrPanel.classList.add("open");
+    if (open) laterPanel.classList.add("open");
   });
   btnGear.addEventListener("click", () => {
     const open = !gearPanel.classList.contains("open");
@@ -754,8 +948,8 @@
     if (open) gearPanel.classList.add("open");
   });
 
-  bar.append(pidSpan, clockSpan, btnTimer, btnSolved, btnQr, btnHint, btnGear);
-  wrap.append(hintPanel, qrPanel, gearPanel, bar, pillBtn, toastEl);
+  bar.append(pidSpan, clockSpan, btnTimer, btnReset, btnAcReview, btnHint, btnLater, btnGear);
+  wrap.append(acPanel, hintPanel, laterPanel, gearPanel, bar, pillBtn, toastEl);
   shadow.append(styleEl, wrap);
   document.body.appendChild(host);
   initBarState();

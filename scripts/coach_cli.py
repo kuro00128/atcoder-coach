@@ -649,6 +649,17 @@ def _get_local_code_roots() -> list[Path]:
     for d in cfg.get("local_code_dirs") or []:
         if str(d).strip():
             roots.append(Path(str(d).strip()))
+    if os.name == "nt":
+        for wsl_base in (Path(r"\\wsl.localhost\Ubuntu\home"), Path(r"\\wsl$\Ubuntu\home")):
+            try:
+                if wsl_base.exists():
+                    for home_dir in wsl_base.iterdir():
+                        cand_atcoder = home_dir / "atcoder"
+                        if cand_atcoder.exists() and cand_atcoder not in roots:
+                            roots.append(cand_atcoder)
+                    break
+            except OSError:
+                continue
     roots.append(REPO_ROOT / "submissions")
     return roots
 
@@ -1100,6 +1111,41 @@ def fetch_or_load_merged_problems(
     return {str(p.get("id") or ""): p for p in items if p.get("id")}
 
 
+def load_ml_diff_priors(data_dir: Path | None) -> dict[str, dict[str, Any]]:
+    if data_dir is None:
+        return {}
+    p = data_dir / "ml_diff_prior.json"
+    if not p.exists():
+        return {}
+    try:
+        raw = json.loads(p.read_text(encoding="utf-8"))
+        return raw if isinstance(raw, dict) else {}
+    except Exception:
+        return {}
+
+
+def bayesian_update_diff(
+    prior_mean: float,
+    prior_std: float,
+    user_diff: float,
+    user_std: float = 220.0,
+) -> dict[str, Any]:
+    """Conjugate Normal-Normal Bayesian update combining model prior with user felt Diff."""
+    p_var = max(100.0, float(prior_std) ** 2)
+    u_var = max(100.0, float(user_std) ** 2)
+    w = p_var / (p_var + u_var)
+    post_mean = (1.0 - w) * float(prior_mean) + w * float(user_diff)
+    post_std = math.sqrt((p_var * u_var) / (p_var + u_var))
+    return {
+        "prior": int(round(float(prior_mean))),
+        "prior_std": round(float(prior_std), 1),
+        "user": int(round(float(user_diff))),
+        "weight": round(w, 3),
+        "posterior": max(0, min(3800, int(round(post_mean)))),
+        "posterior_std": round(post_std, 1),
+    }
+
+
 def load_diff_feedback(data_dir: Path | None) -> dict[str, dict[str, Any]]:
     if not data_dir:
         return {}
@@ -1202,6 +1248,7 @@ def annotate_modern_difficulties(
     contests_map = {str(c.get("id") or "").lower(): c for c in (contests or []) if c.get("id")}
     merged_map = merged_by_id or {}
     feedback_map = load_diff_feedback(data_dir)
+    ml_prior_map = load_ml_diff_priors(data_dir)
     ai_cache_map = load_ai_diff_cache(data_dir)
     cal_info = compute_feedback_calibration(feedback_map)
     learned_series_bias: dict[str, int] = cal_info.get("series_bias") or {}
@@ -1271,6 +1318,14 @@ def annotate_modern_difficulties(
         "practice2_e": 1450, "practice2_f": 1100, "practice2_g": 850,  "practice2_h": 1200,
         "practice2_i": 1200, "practice2_j": 800,  "practice2_k": 1050, "practice2_l": 1250,
     }
+    aalc_modern_abc = {
+        "aalc001_a": 850,  "aalc001_b": 1250, "aalc001_c": 1200, "aalc001_d": 950,
+        "aalc001_e": 1150, "aalc001_f": 1250, "aalc001_g": 1400, "aalc001_h": 1350,
+        "aalc001_i": 1650, "aalc001_j": 1500, "aalc001_k": 1550, "aalc001_l": 1750,
+        "aalc001_m": 1750, "aalc001_n": 1900, "aalc001_o": 2150, "aalc001_p": 2250,
+        "aalc001_q": 2600, "aalc001_r": 2450, "aalc001_s": 2700, "aalc001_t": 2650,
+        "aalc001_u": 3150, "aalc001_v": 3050, "aalc001_w": 3100, "aalc001_x": 3250,
+    }
 
     # Precompute within-star median log10(solver_count) for typical90 so book attrition doesn't inflate ★ tiers
     t90_star_logs: dict[int, list[float]] = defaultdict(list)
@@ -1335,6 +1390,9 @@ def annotate_modern_difficulties(
                     mdk = "est"
                 elif pid_l in acl_modern_abc:
                     md = acl_modern_abc[pid_l]
+                    mdk = "est"
+                elif pid_l in aalc_modern_abc:
+                    md = aalc_modern_abc[pid_l]
                     mdk = "est"
                 elif series == "typical90":
                     m_star = re.search(r"★(\d)", p.get("title") or "")
@@ -1401,7 +1459,11 @@ def annotate_modern_difficulties(
             pid_key = str(p.get("id") or "").lower()
             ai_rec = ai_cache_map.get(pid_key)
             if isinstance(ai_rec, dict) and isinstance(ai_rec.get("modern_abc_diff"), (int, float)):
-                md = max(0, min(3800, int(round(ai_rec["modern_abc_diff"]))))
+                ai_val = max(0, min(3800, int(round(ai_rec["modern_abc_diff"]))))
+                known_floor = aalc_modern_abc.get(pid_key) or acl_modern_abc.get(pid_key)
+                if known_floor is not None and ai_val < known_floor - 150:
+                    ai_val = known_floor
+                md = ai_val
                 mdk = "ai"
                 p["ai_diff_info"] = {
                     "k": ai_rec.get("knowledge"),
@@ -1410,10 +1472,31 @@ def annotate_modern_difficulties(
                     "r": str(ai_rec.get("reason") or "")[:80],
                 }
 
+            ml_prior = ml_prior_map.get(pid_key)
+            prior_std_est = 180.0 if mdk == "official" else (260.0 if mdk == "ai" else 350.0)
+            if isinstance(ml_prior, dict) and isinstance(ml_prior.get("prior_mean"), (int, float)):
+                if ml_prior.get("is_deflated") and mdk != "ai":
+                    md = max(0, min(3800, int(round(ml_prior["prior_mean"]))))
+                    mdk = "ai"
+                    prior_std_est = float(ml_prior.get("prior_std") or 360.0)
+                    p["ai_diff_info"] = {
+                        "k": None, "i": None, "m": None,
+                        "r": f"MLモデルがAI暴落を検知 (公式 {ml_prior.get('official_diff')} → 内容予測 {md})",
+                    }
+                elif ml_prior.get("prior_std"):
+                    prior_std_est = float(ml_prior["prior_std"])
+
             fb_rec = feedback_map.get(pid_key)
             if isinstance(fb_rec, dict) and isinstance(fb_rec.get("felt_diff"), (int, float)):
-                md = max(0, min(3800, int(round(fb_rec["felt_diff"]))))
-                mdk = "fb"
+                user_d = max(0, min(3800, int(round(fb_rec["felt_diff"]))))
+                if str(fb_rec.get("mode") or "") == "exact" or md is None:
+                    md = user_d
+                    mdk = "fb"
+                else:
+                    b_res = bayesian_update_diff(float(md), prior_std_est, float(user_d), user_std=220.0)
+                    md = b_res["posterior"]
+                    mdk = "fb"
+                    p["bayes_diff_info"] = b_res
 
             p["modern_diff_base"] = base_md
             p["modern_diff"] = md
@@ -2171,6 +2254,22 @@ def load_daily_plan_store(data_dir: Path) -> dict[str, Any]:
             data.setdefault("plans", {})
             data.setdefault("sr_schedule", {})
             data.setdefault("flash_drill_logs", [])
+            # Auto-upgrade any legacy non-blind anti_overfit slots in cached daily plans
+            for _d, _plan in (data.get("plans") or {}).items():
+                if not isinstance(_plan, dict) or not isinstance(_plan.get("items"), list):
+                    continue
+                for _it in _plan["items"]:
+                    if isinstance(_it, dict) and _it.get("kind") == "anti_overfit":
+                        _diff = int(_it.get("difficulty") or 1600)
+                        _it["site"] = "自作初見"
+                        _it["role"] = "過学習防止・自作初見枠"
+                        _it["title"] = f"初見オリジナル演習（Diff {_diff}相当）"
+                        _it["url"] = ""
+                        _it["color"] = "自作初見"
+                        _it["band"] = "自作初見"
+                        _it["tags"] = ["自作初見", "過学習防止"]
+                        _it["reason"] = "元ネタ・サイト名完全非公開のブラインド自作初見枠（AC後に着想元を公開・ローカルC++ジャッジでAC判定）"
+                        _it["ai_reason"] = sanitize_blind_reason(str(_it.get("ai_reason") or ""), _diff)
             return data
     store = {"plans": {}, "sr_schedule": {}, "flash_drill_logs": []}
     save_json(path, store)
@@ -2336,7 +2435,7 @@ WEEKDAY_THEMES: dict[int, dict[str, Any]] = {
 
 DAILY_MODES: dict[str, dict[str, Any]] = {
     "light": {"label": "ライト (1h)", "target_min": 60, "reac_count": 1, "unsolved_count": 1},
-    "standard": {"label": "標準 (2h)", "target_min": 120, "reac_count": 2, "unsolved_count": 2},
+    "standard": {"label": "標準 (2h)", "target_min": 120, "reac_count": 1, "unsolved_count": 2},
     "heavy": {"label": "ガッツリ (3.5h)", "target_min": 210, "reac_count": 2, "unsolved_count": 4},
 }
 
@@ -2491,7 +2590,7 @@ def _pick_daily_unsolved(
                 matched = problem_matches_focus(pid, fk, tmap)
                 if not matched:
                     continue
-                d = p["difficulty"]
+                d = p.get("modern_diff") if p.get("modern_diff") is not None else p["difficulty"]
                 if d is None:
                     if not allow_unrated:
                         continue
@@ -2512,10 +2611,12 @@ def _pick_daily_unsolved(
                 tag_s = "/".join(matched[:3])
                 reason = f"【{focus_label}】({tag_s}) Attempted未回収を優先消化"
             else:
-                fpool.sort(key=lambda x: (0 if x[0]["difficulty"] is not None else 1, -x[0]["contest_num"]))
+                fpool.sort(key=lambda x: (0 if (x[0].get("modern_diff") is not None or x[0]["difficulty"] is not None) else 1, -x[0]["contest_num"]))
                 chosen, matched = random.choice(fpool[: min(24, len(fpool))])
                 tag_s = "/".join(matched[:3])
-                d_label = f"Diff {chosen['difficulty']} {chosen['color']}" if chosen["difficulty"] is not None else "典型/演習枠"
+                eff_d = chosen.get("modern_diff") if chosen.get("modern_diff") is not None else chosen["difficulty"]
+                eff_col = chosen.get("modern_color") if chosen.get("modern_diff") is not None else chosen["color"]
+                d_label = f"Diff {eff_d} {eff_col}" if eff_d is not None else "典型/演習枠"
                 reason = f"【{focus_label}】({tag_s}) {spec.get('role', '未AC演習')}（{d_label}）"
             return {
                 "problem_id": chosen["id"],
@@ -2535,8 +2636,15 @@ def _pick_daily_unsolved(
             pid = str(r.get("problem_id") or "")
             if pid and pid not in ac_set and pid not in exclude_ids and pid in catalog:
                 p = catalog[pid]
+                is_actually_recent = (
+                    (p["series"] == "abc" and p["contest_num"] >= 460)
+                    or (p["series"] == "arc" and p["contest_num"] >= 170)
+                )
+                if not is_actually_recent:
+                    continue
                 if p["difficulty"] is None or lo - 150 <= p["difficulty"] <= hi + 200:
                     rq_cands.append((p, r.get("category") or "未回収"))
+        rq_cands.sort(key=lambda x: -x[0]["contest_num"])
         if rq_cands:
             p, cat = rq_cands[0]
             return {
@@ -2752,6 +2860,36 @@ def generate_daily_plan(
         )
         slot_idx += 1
 
+    # Anti-overfitting unseen slot: draw from full 65+ external seed pool (CSES / CF / USACO / Library Checker)
+    manual_done = set(str(x) for x in (state.get("curriculum_done") or []))
+    ext_pick = pick_random_external_seed(done_ids=manual_done, exclude_ids=used_ids, data_dir=data_dir)
+    if ext_pick:
+        used_ids.add(ext_pick["id"])
+        items.append(
+            {
+                "slot_id": f"dm-{slot_idx}",
+                "kind": "anti_overfit",
+                "site": "自作初見",
+                "role": "過学習防止・自作初見枠",
+                "problem_id": ext_pick["id"],
+                "title": f"初見オリジナル演習（Diff {int(ext_pick.get('diff') or 1600)}相当）",
+                "difficulty": int(ext_pick.get("diff") or 1600),
+                "diff_label": f"AI査定 {int(ext_pick.get('diff') or 1600)}",
+                "ai_reason": sanitize_blind_reason(str(ext_pick.get("reason") or ""), int(ext_pick.get("diff") or 1600)),
+                "color": "自作初見",
+                "band": "自作初見",
+                "url": "",
+                "reason": "元ネタ・サイト名完全非公開のブラインド自作初見枠（AC後に着想元を公開・ローカルC++ジャッジでAC判定）",
+                "tags": ["自作初見", "過学習防止"],
+                "target_min": 25,
+                "done": False,
+                "sr_rating": None,
+                "next_due_date": None,
+                "slot_spec": {"kind": "anti_overfit", "focus": fk},
+            }
+        )
+        slot_idx += 1
+
     plan = {
         "date": today_iso,
         "weekday": weekday,
@@ -2813,7 +2951,28 @@ def reroll_daily_slot(
     focus_label = FOCUS_MODES[fk]["label"]
     tag_map = load_merged_problem_tags(data_dir)
 
-    if cur.get("kind") == "reac":
+    if cur.get("kind") == "anti_overfit":
+        manual_done = set(str(x) for x in (state.get("curriculum_done") or []))
+        ext_pick = pick_random_external_seed(done_ids=manual_done, exclude_ids=used_ids, data_dir=data_dir)
+        if not ext_pick:
+            raise ValueError("差し替え可能な外部良問候補が見つかりませんでした。")
+        items[idx] = {
+            **cur,
+            "site": "自作初見",
+            "role": "過学習防止・自作初見枠",
+            "problem_id": ext_pick["id"],
+            "title": f"初見オリジナル演習（Diff {int(ext_pick.get('diff') or 1600)}相当）",
+            "difficulty": int(ext_pick.get("diff") or 1600),
+            "diff_label": f"AI査定 {int(ext_pick.get('diff') or 1600)}",
+            "ai_reason": sanitize_blind_reason(str(ext_pick.get("reason") or ""), int(ext_pick.get("diff") or 1600)),
+            "color": "自作初見",
+            "band": "自作初見",
+            "url": "",
+            "reason": "元ネタ・サイト名完全非公開のブラインド自作初見枠（AC後に着想元を公開・ローカルC++ジャッジでAC判定）",
+            "tags": ["自作初見", "過学習防止"],
+            "done": False,
+        }
+    elif cur.get("kind") == "reac":
         cands = collect_beneficial_reac_candidates(
             catalog=catalog,
             submissions=submissions,
@@ -4048,6 +4207,1343 @@ def build_recent_ac_problems(
     items = sorted(by_pid.values(), key=lambda x: int(x.get("submitted_epoch") or 0), reverse=True)
     return items[:limit]
 
+
+
+# =============================================================================
+# Structured Curriculum (AtCoder + External High-Signal Sites) & Local C++ Judge
+# =============================================================================
+
+CURRICULUM_MODULES: list[dict[str, Any]] = [
+    {
+        "id": "dp_advanced",
+        "title": "1. DP高速化・高度なDP",
+        "target": "青〜黄の要（状態設計・遷移高速化）",
+        "items": [
+            {
+                "id": "dp_q",
+                "site": "AtCoder",
+                "title": "EDPC Q - Flowers",
+                "diff": 1150,
+                "url": "https://atcoder.jp/contests/dp/tasks/dp_q"
+            },
+            {
+                "id": "abc207_e",
+                "site": "AtCoder",
+                "title": "ABC207 E - Mod i",
+                "diff": 1650,
+                "url": "https://atcoder.jp/contests/abc207/tasks/abc207_e"
+            },
+            {
+                "id": "dp_w",
+                "site": "AtCoder",
+                "title": "EDPC W - Intervals",
+                "diff": 1650,
+                "url": "https://atcoder.jp/contests/dp/tasks/dp_w"
+            },
+            {
+                "id": "dp_z",
+                "site": "AtCoder",
+                "title": "EDPC Z - Frog 3",
+                "diff": 1600,
+                "url": "https://atcoder.jp/contests/dp/tasks/dp_z"
+            },
+            {
+                "id": "ext_cses_1140",
+                "site": "CSES",
+                "title": "CSES 1140 - Projects",
+                "diff": 1500,
+                "url": "https://cses.fi/problemset/task/1140"
+            },
+            {
+                "id": "ext_cses_1748",
+                "site": "CSES",
+                "title": "CSES 1748 - Increasing Subsequence II",
+                "diff": 1550,
+                "url": "https://cses.fi/problemset/task/1748"
+            },
+            {
+                "id": "ext_cf_1083e",
+                "site": "Codeforces",
+                "title": "CF 1083E - The Fair Nut and Rectangles",
+                "diff": 1950,
+                "url": "https://codeforces.com/problemset/problem/1083/E"
+            },
+            {
+                "id": "ext_cses_1653",
+                "site": "CSES",
+                "title": "CSES 1653 - Elevator Rides",
+                "diff": 1550,
+                "url": "https://cses.fi/problemset/task/1653"
+            },
+            {
+                "id": "ext_cses_2181",
+                "site": "CSES",
+                "title": "CSES 2181 - Counting Tilings",
+                "diff": 1700,
+                "url": "https://cses.fi/problemset/task/2181"
+            },
+            {
+                "id": "ext_usaco_2018_teamwork",
+                "site": "USACO",
+                "title": "USACO Gold - Teamwork",
+                "diff": 1350,
+                "url": "https://usaco.org/index.php?page=viewproblem2&cpid=863"
+            }
+        ]
+    },
+    {
+        "id": "graph_tree_flow",
+        "title": "2. 木・グラフ・フロー",
+        "target": "青安定の土台（木クエリ・連結性・ネットワーク）",
+        "items": [
+            {
+                "id": "abc202_e",
+                "site": "AtCoder",
+                "title": "ABC202 E - Count Descendants",
+                "diff": 1480,
+                "url": "https://atcoder.jp/contests/abc202/tasks/abc202_e"
+            },
+            {
+                "id": "abc214_d",
+                "site": "AtCoder",
+                "title": "ABC214 D - Sum of Maximum Weights",
+                "diff": 1160,
+                "url": "https://atcoder.jp/contests/abc214/tasks/abc214_d"
+            },
+            {
+                "id": "abc235_e",
+                "site": "AtCoder",
+                "title": "ABC235 E - MST + 1",
+                "diff": 1270,
+                "url": "https://atcoder.jp/contests/abc235/tasks/abc235_e"
+            },
+            {
+                "id": "practice2_d",
+                "site": "AtCoder",
+                "title": "ACL Practice D - Maxflow",
+                "diff": 1200,
+                "url": "https://atcoder.jp/contests/practice2/tasks/practice2_d"
+            },
+            {
+                "id": "ext_cses_1133",
+                "site": "CSES",
+                "title": "CSES 1133 - Tree Distances II",
+                "diff": 1500,
+                "url": "https://cses.fi/problemset/task/1133"
+            },
+            {
+                "id": "ext_cses_1139",
+                "site": "CSES",
+                "title": "CSES 1139 - Distinct Colors",
+                "diff": 1650,
+                "url": "https://cses.fi/problemset/task/1139"
+            },
+            {
+                "id": "ext_yosupo_lca",
+                "site": "Library Checker",
+                "title": "Lowest Common Ancestor",
+                "diff": 1550,
+                "url": "https://judge.yosupo.jp/problem/lca"
+            },
+            {
+                "id": "ext_cses_1195",
+                "site": "CSES",
+                "title": "CSES 1195 - Flight Discount",
+                "diff": 1400,
+                "url": "https://cses.fi/problemset/task/1195"
+            },
+            {
+                "id": "ext_cses_1686",
+                "site": "CSES",
+                "title": "CSES 1686 - Coin Collector",
+                "diff": 1650,
+                "url": "https://cses.fi/problemset/task/1686"
+            },
+            {
+                "id": "ext_cses_1695",
+                "site": "CSES",
+                "title": "CSES 1695 - Police Chase",
+                "diff": 1700,
+                "url": "https://cses.fi/problemset/task/1695"
+            }
+        ]
+    },
+    {
+        "id": "data_structures",
+        "title": "3. データ構造・クエリ処理",
+        "target": "区間更新・オフライン処理の即実装力",
+        "items": [
+            {
+                "id": "practice2_l",
+                "site": "AtCoder",
+                "title": "ACL Practice L - Lazy Segment Tree",
+                "diff": 1450,
+                "url": "https://atcoder.jp/contests/practice2/tasks/practice2_l"
+            },
+            {
+                "id": "abc242_g",
+                "site": "AtCoder",
+                "title": "ABC242 G - Range Pairing Query",
+                "diff": 1730,
+                "url": "https://atcoder.jp/contests/abc242/tasks/abc242_g"
+            },
+            {
+                "id": "abc332_f",
+                "site": "AtCoder",
+                "title": "ABC332 F - Random Update Query",
+                "diff": 1680,
+                "url": "https://atcoder.jp/contests/abc332/tasks/abc332_f"
+            },
+            {
+                "id": "ext_cses_1735",
+                "site": "CSES",
+                "title": "CSES 1735 - Range Updates and Sums",
+                "diff": 1700,
+                "url": "https://cses.fi/problemset/task/1735"
+            },
+            {
+                "id": "ext_yosupo_affine",
+                "site": "Library Checker",
+                "title": "Range Affine Range Sum",
+                "diff": 1650,
+                "url": "https://judge.yosupo.jp/problem/range_affine_range_sum"
+            },
+            {
+                "id": "ext_cf_617e",
+                "site": "Codeforces",
+                "title": "CF 617E - XOR and Favorite Number",
+                "diff": 1900,
+                "url": "https://codeforces.com/problemset/problem/617/E"
+            },
+            {
+                "id": "ext_cses_1143",
+                "site": "CSES",
+                "title": "CSES 1143 - Hotel Queries",
+                "diff": 1400,
+                "url": "https://cses.fi/problemset/task/1143"
+            },
+            {
+                "id": "ext_cses_1734",
+                "site": "CSES",
+                "title": "CSES 1734 - Distinct Values Queries",
+                "diff": 1500,
+                "url": "https://cses.fi/problemset/task/1734"
+            },
+            {
+                "id": "ext_cses_1190",
+                "site": "CSES",
+                "title": "CSES 1190 - Subarray Sum Queries",
+                "diff": 1550,
+                "url": "https://cses.fi/problemset/task/1190"
+            }
+        ]
+    },
+    {
+        "id": "math_counting",
+        "title": "4. 数え上げ・数学・期待値",
+        "target": "ABC-F / ARC の数え上げ・整数論突破",
+        "items": [
+            {
+                "id": "abc172_e",
+                "site": "AtCoder",
+                "title": "ABC172 E - NEQ",
+                "diff": 1670,
+                "url": "https://atcoder.jp/contests/abc172/tasks/abc172_e"
+            },
+            {
+                "id": "abc231_f",
+                "site": "AtCoder",
+                "title": "ABC231 F - Jealous Two",
+                "diff": 1590,
+                "url": "https://atcoder.jp/contests/abc231/tasks/abc231_f"
+            },
+            {
+                "id": "abc248_f",
+                "site": "AtCoder",
+                "title": "ABC248 F - Keep Connect",
+                "diff": 1790,
+                "url": "https://atcoder.jp/contests/abc248/tasks/abc248_f"
+            },
+            {
+                "id": "ext_cses_2187",
+                "site": "CSES",
+                "title": "CSES 2187 - Bracket Sequences II",
+                "diff": 1700,
+                "url": "https://cses.fi/problemset/task/2187"
+            },
+            {
+                "id": "ext_cses_2417",
+                "site": "CSES",
+                "title": "CSES 2417 - Counting Coprime Pairs",
+                "diff": 1700,
+                "url": "https://cses.fi/problemset/task/2417"
+            },
+            {
+                "id": "ext_cf_1349a",
+                "site": "Codeforces",
+                "title": "CF 1349A - Orac and LCM",
+                "diff": 1500,
+                "url": "https://codeforces.com/problemset/problem/1349/A"
+            },
+            {
+                "id": "ext_cses_1717",
+                "site": "CSES",
+                "title": "CSES 1717 - Christmas Party",
+                "diff": 1350,
+                "url": "https://cses.fi/problemset/task/1717"
+            },
+            {
+                "id": "ext_cses_1725",
+                "site": "CSES",
+                "title": "CSES 1725 - Dice Probability (mod期待値版)",
+                "diff": 1450,
+                "url": "https://cses.fi/problemset/task/1725"
+            },
+            {
+                "id": "ext_cf_559c",
+                "site": "Codeforces",
+                "title": "CF 559C - Gerald and Giant Chess",
+                "diff": 1750,
+                "url": "https://codeforces.com/problemset/problem/559/C"
+            }
+        ]
+    },
+    {
+        "id": "adhoc_thinking",
+        "title": "5. 考察・構築・ゲーム",
+        "target": "黄への壁を越える発想力（ARC・CF Div.2 D/E）",
+        "items": [
+            {
+                "id": "arc112_c",
+                "site": "AtCoder",
+                "title": "ARC112 C - DFS Game",
+                "diff": 1730,
+                "url": "https://atcoder.jp/contests/arc112/tasks/arc112_c"
+            },
+            {
+                "id": "abc250_e",
+                "site": "AtCoder",
+                "title": "ABC250 E - Prefix Equality",
+                "diff": 1350,
+                "url": "https://atcoder.jp/contests/abc250/tasks/abc250_e"
+            },
+            {
+                "id": "abc279_f",
+                "site": "AtCoder",
+                "title": "ABC279 F - BOX",
+                "diff": 1830,
+                "url": "https://atcoder.jp/contests/abc279/tasks/abc279_f"
+            },
+            {
+                "id": "ext_cses_2428",
+                "site": "CSES",
+                "title": "CSES 2428 - Subarray Distinct Values",
+                "diff": 1300,
+                "url": "https://cses.fi/problemset/task/2428"
+            },
+            {
+                "id": "ext_cf_1474c",
+                "site": "Codeforces",
+                "title": "CF 1474C - Array Destruction",
+                "diff": 1650,
+                "url": "https://codeforces.com/problemset/problem/1474/C"
+            },
+            {
+                "id": "ext_cf_1515d",
+                "site": "Codeforces",
+                "title": "CF 1515D - Phoenix and Socks",
+                "diff": 1450,
+                "url": "https://codeforces.com/problemset/problem/1515/D"
+            },
+            {
+                "id": "ext_cf_1365d",
+                "site": "Codeforces",
+                "title": "CF 1365D - Solve The Maze",
+                "diff": 1450,
+                "url": "https://codeforces.com/problemset/problem/1365/D"
+            },
+            {
+                "id": "ext_cf_1398c",
+                "site": "Codeforces",
+                "title": "CF 1398C - Good Subarrays",
+                "diff": 1350,
+                "url": "https://codeforces.com/problemset/problem/1398/C"
+            },
+            {
+                "id": "ext_cf_1462e2",
+                "site": "Codeforces",
+                "title": "CF 1462E2 - Close Tuples",
+                "diff": 1500,
+                "url": "https://codeforces.com/problemset/problem/1462/E2"
+            }
+        ]
+    },
+    {
+        "id": "bug_dna_drill",
+        "title": "6. Bug DNA 特訓（TLE・境界・コーナーケース根絶）",
+        "target": "あなたの失点トップ3（計算量21.5% / 境界20.1% / コーナー20.1%）を潰す",
+        "items": [
+            {
+                "id": "abc247_e",
+                "site": "AtCoder",
+                "title": "ABC247 E - Max Min",
+                "diff": 1230,
+                "url": "https://atcoder.jp/contests/abc247/tasks/abc247_e"
+            },
+            {
+                "id": "abc265_e",
+                "site": "AtCoder",
+                "title": "ABC265 E - Warp",
+                "diff": 1290,
+                "url": "https://atcoder.jp/contests/abc265/tasks/abc265_e"
+            },
+            {
+                "id": "abc285_e",
+                "site": "AtCoder",
+                "title": "ABC285 E - Work or Rest",
+                "diff": 1460,
+                "url": "https://atcoder.jp/contests/abc285/tasks/abc285_e"
+            },
+            {
+                "id": "ext_cses_1076",
+                "site": "CSES",
+                "title": "CSES 1076 - Sliding Window Median",
+                "diff": 1600,
+                "url": "https://cses.fi/problemset/task/1076"
+            },
+            {
+                "id": "ext_yosupo_rmq",
+                "site": "Library Checker",
+                "title": "Static RMQ",
+                "diff": 1450,
+                "url": "https://judge.yosupo.jp/problem/staticrmq"
+            },
+            {
+                "id": "ext_cses_1620",
+                "site": "CSES",
+                "title": "CSES 1620 - Factory Machines",
+                "diff": 1300,
+                "url": "https://cses.fi/problemset/task/1620"
+            },
+            {
+                "id": "ext_cses_1085",
+                "site": "CSES",
+                "title": "CSES 1085 - Array Division",
+                "diff": 1350,
+                "url": "https://cses.fi/problemset/task/1085"
+            },
+            {
+                "id": "ext_cf_1201c",
+                "site": "Codeforces",
+                "title": "CF 1201C - Maximum Median",
+                "diff": 1350,
+                "url": "https://codeforces.com/problemset/problem/1201/C"
+            }
+        ]
+    }
+]
+
+EXTERNAL_SEED_ESSENCE: dict[str, dict[str, Any]] = {
+    "ext_cses_1140": {
+        "site": "CSES",
+        "title": "CSES 1140 - Projects",
+        "diff": 1500,
+        "url": "https://cses.fi/problemset/task/1140",
+        "mod": "dp_advanced",
+        "reason": "現代ABC-E下位相当（知識:標準 / 考察:中 / 実装:中）。値の大きさへの前処理と遷移順序の整理が鍵で1500前後。",
+        "essence": "重み付き区間スケジューリング（終了時刻ソート＋座標圧縮/二分探索DP）。1回だけ報酬倍率がかかる、または特定属性の連続禁止等のひねりを加えよ。"
+    },
+    "ext_cses_1748": {
+        "site": "CSES",
+        "title": "CSES 1748 - Increasing Subsequence II",
+        "diff": 1550,
+        "url": "https://cses.fi/problemset/task/1748",
+        "mod": "dp_advanced",
+        "reason": "現代ABC-E中位相当（知識:標準 / 考察:中 / 実装:中）。単純遷移の高速化と数え上げ重複管理で1550前後。",
+        "essence": "狭義単調増加部分列の個数数え上げ（座標圧縮＋BIT/セグ木DP、mod 998244353）。長さ2以上や隣接差の下限K付き等のアレンジを加えよ。"
+    },
+    "ext_cf_1083e": {
+        "site": "Codeforces",
+        "title": "CF 1083E - The Fair Nut and Rectangles",
+        "diff": 1950,
+        "url": "https://codeforces.com/problemset/problem/1083/E",
+        "mod": "dp_advanced",
+        "reason": "現代ABC-F上位相当（知識:やや重 / 考察:高 / 実装:中）。幾何的な最適性条件と64bit管理で1950前後。",
+        "essence": "単調性を持つ2次元要素選択とCHT/Li Chao TreeによるDP高速化。配送・広告・基地建設など別ストーリーに刷新してひねりを加えよ。"
+    },
+    "ext_cses_1653": {
+        "site": "CSES",
+        "title": "CSES 1653 - Elevator Rides",
+        "diff": 1550,
+        "url": "https://cses.fi/problemset/task/1653",
+        "mod": "dp_advanced",
+        "reason": "現代ABC-E中位相当（知識:標準 / 考察:中 / 実装:中）。状態ペアの持ち方次第で計算量が劇的に変わる設計力で1550前後。",
+        "essence": "bitDPで(最小回数, 最終回の使用容量)のペアを値として持つ最小ビンパッキング。特定ペアの同乗禁止や優先荷物など自然なひねりを加えよ。"
+    },
+    "ext_cses_2181": {
+        "site": "CSES",
+        "title": "CSES 2181 - Counting Tilings",
+        "diff": 1700,
+        "url": "https://cses.fi/problemset/task/2181",
+        "mod": "dp_advanced",
+        "reason": "現代ABC-F入門相当（知識:中 / 考察:中 / 実装:やや重）。細長い盤面の境界状態圧縮と遷移整理で1700前後。",
+        "essence": "連結性・プロファイルbitDP（グリッド敷き詰め数え上げ）。障害物マスや1x1タイル個数制限などのアレンジを加えた日本語問題にせよ。"
+    },
+    "ext_usaco_2018_teamwork": {
+        "site": "USACO",
+        "title": "USACO Gold - Teamwork",
+        "diff": 1350,
+        "url": "https://usaco.org/index.php?page=viewproblem2&cpid=863",
+        "mod": "dp_advanced",
+        "reason": "現代ABC-D上位〜E入門相当（知識:標準 / 考察:中 / 実装:軽）。区間分割の評価関数整理で1350前後。",
+        "essence": "長さK以下の連続区間分割DP（各区間のスコアが最大値×長さ）。区間ごとに固定コストや最小値ペナルティを引く等のひねりを加えよ。"
+    },
+    "ext_cses_2220": {
+        "site": "CSES",
+        "title": "CSES 2220 - Counting Numbers",
+        "diff": 1450,
+        "url": "https://cses.fi/problemset/task/2220",
+        "mod": "dp_advanced",
+        "reason": "現代ABC-E下位相当（知識:標準 / 考察:中 / 実装:中）。先頭ゼロと境界値の丁寧な処理で1450前後。",
+        "essence": "桁DP（隣接桁条件＋leading zero処理）。『隣接桁の差がD以下』『特定桁の出現回数偶奇』など自然なアレンジを加えよ。"
+    },
+    "ext_cf_321e": {
+        "site": "Codeforces",
+        "title": "CF 321E - Ciel and Gondolas",
+        "diff": 2000,
+        "url": "https://codeforces.com/problemset/problem/321/E",
+        "mod": "dp_advanced",
+        "reason": "現代ABC-F上位〜G入門相当（知識:やや重 / 考察:高 / 実装:中）。最適分割点の単調性を見抜く力で2000前後。",
+        "essence": "Divide & Conquer DP Optimization（2次元累積和＋Monge性を持つK分割最小コスト）。制約をC++で0.1秒以内に収まるN<=800等に調整し別題材にせよ。"
+    },
+    "ext_cf_455a": {
+        "site": "Codeforces",
+        "title": "CF 455A - Boredom (拡張版)",
+        "diff": 1350,
+        "url": "https://codeforces.com/problemset/problem/455/A",
+        "mod": "dp_advanced",
+        "reason": "現代ABC-D上位相当（知識:低 / 考察:中 / 実装:軽）。値域軸への言い換えと選択制約の整理で1350前後。",
+        "essence": "値域上の非隣接選択DP。距離2以内禁止・最大K回まで選択可能・座標圧縮が必要な巨大値域などのひねりを加えて中級問題化せよ。"
+    },
+    "ext_cf_868f": {
+        "site": "Codeforces",
+        "title": "CF 868F - Yet Another Minimization Problem",
+        "diff": 2050,
+        "url": "https://codeforces.com/problemset/problem/868/F",
+        "mod": "dp_advanced",
+        "reason": "現代ABC-G入門相当（知識:やや重 / 考察:高 / 実装:中）。区間コストの尺取り更新と分割最適化の融合で2050前後。",
+        "essence": "区間内の同値ペア数をコストとするK分割最小化（D&C DP＋尺取りコスト計算）。別ストーリー（イベント分割・サーバ配置等）にアレンジせよ。"
+    },
+    "ext_usaco_2020_time": {
+        "site": "USACO",
+        "title": "USACO Gold - Time is Mooney",
+        "diff": 1400,
+        "url": "https://usaco.org/index.php?page=viewproblem2&cpid=993",
+        "mod": "dp_advanced",
+        "reason": "現代ABC-E下位相当（知識:標準 / 考察:中 / 実装:軽）。2次コストから上界を見積もる発想で1400前後。",
+        "essence": "有向グラフ上の歩数DP（時間tに対してコストC*t^2がかかるため有効ステップ数に上界がある）。別設定で上界見積もりを問う問題にせよ。"
+    },
+    "ext_cf_1175e": {
+        "site": "Codeforces",
+        "title": "CF 1175E - Minimal Segment Cover",
+        "diff": 1800,
+        "url": "https://codeforces.com/problemset/problem/1175/E",
+        "mod": "dp_advanced",
+        "reason": "現代ABC-F中位相当（知識:中 / 考察:中 / 実装:中）。貪欲な最遠到達点とダブリングの組合せで1800前後。",
+        "essence": "区間被覆の最小個数クエリ（貪欲前計算＋ダブリング）。特定区間を1本無料で使える・重み付きカバーなどのアレンジを加えよ。"
+    },
+    "ext_cses_1133": {
+        "site": "CSES",
+        "title": "CSES 1133 - Tree Distances II",
+        "diff": 1500,
+        "url": "https://cses.fi/problemset/task/1133",
+        "mod": "graph_tree_flow",
+        "reason": "現代ABC-E下位相当（知識:標準 / 考察:中 / 実装:中）。木上の集約を全頂点分まとめて求める設計力で1500前後。",
+        "essence": "全方位木DP（全頂点からの距離総和）。頂点重み付き・距離の2乗和・特定色頂点への距離和などにアレンジせよ。"
+    },
+    "ext_cses_1139": {
+        "site": "CSES",
+        "title": "CSES 1139 - Distinct Colors",
+        "diff": 1650,
+        "url": "https://cses.fi/problemset/task/1139",
+        "mod": "graph_tree_flow",
+        "reason": "現代ABC-E上位〜F入門相当（知識:中 / 考察:中 / 実装:中）。部分木ごとの種類数クエリをO(N log N)級に落とす工夫で1650前後。",
+        "essence": "部分木ごとの種類数クエリ（マージテク / DSU on tree / オイラーツアー＋BIT）。最頻色やK回以上出現する色数等にアレンジせよ。"
+    },
+    "ext_yosupo_lca": {
+        "site": "Library Checker",
+        "title": "Lowest Common Ancestor",
+        "diff": 1550,
+        "url": "https://judge.yosupo.jp/problem/lca",
+        "mod": "graph_tree_flow",
+        "reason": "現代ABC-E中位相当（知識:中 / 考察:低 / 実装:中）。典型知識の正確な実装と大規模入力の定数倍で1550前後。",
+        "essence": "LCA（ダブリング/HLD）応用の高速パス情報クエリ。パス上の重み最大値・3頂点の中央頂点・距離条件判定等にアレンジせよ。"
+    },
+    "ext_cses_1195": {
+        "site": "CSES",
+        "title": "CSES 1195 - Flight Discount",
+        "diff": 1400,
+        "url": "https://cses.fi/problemset/task/1195",
+        "mod": "graph_tree_flow",
+        "reason": "現代ABC-E下位相当（知識:標準 / 考察:中 / 実装:中）。状態拡張グラフでの最短路設計で1400前後。",
+        "essence": "拡張ダイクストラ（最大K回まで辺コスト割引/無料化）。割引と追加ペナルティの組合せや特定種別の辺のみ割引可等にアレンジせよ。"
+    },
+    "ext_cses_1686": {
+        "site": "CSES",
+        "title": "CSES 1686 - Coin Collector",
+        "diff": 1650,
+        "url": "https://cses.fi/problemset/task/1686",
+        "mod": "graph_tree_flow",
+        "reason": "現代ABC-E上位〜F入門相当（知識:中 / 考察:中 / 実装:中）。有向グラフのサイクル縮約とDAG上DPで1650前後。",
+        "essence": "強連結成分分解（SCC）＋DAG上最長路DP。成分サイズに応じたボーナスや始点・終点制約を加えた日本語オリジナル問題にせよ。"
+    },
+    "ext_cses_1695": {
+        "site": "CSES",
+        "title": "CSES 1695 - Police Chase",
+        "diff": 1700,
+        "url": "https://cses.fi/problemset/task/1695",
+        "mod": "graph_tree_flow",
+        "reason": "現代ABC-F入門相当（知識:中 / 考察:中 / 実装:中）。最小カットのモデル化と容量設計で1700前後。",
+        "essence": "最大流・最小カット（Dinic法）によるグラフ遮断・プロジェクト選択問題。頂点コスト付き遮断や二択選択コスト最小化にアレンジせよ。"
+    },
+    "ext_cses_1202": {
+        "site": "CSES",
+        "title": "CSES 1202 - Investigation",
+        "diff": 1500,
+        "url": "https://cses.fi/problemset/task/1202",
+        "mod": "graph_tree_flow",
+        "reason": "現代ABC-E下位相当（知識:標準 / 考察:中 / 実装:中）。最短路DAG上での複数統計量の同時更新で1500前後。",
+        "essence": "最短経路の本数・最小辺数・最大辺数を同時に求めるダイクストラDP。最短路+1以内の経路数や経由必須頂点などのひねりを加えよ。"
+    },
+    "ext_cf_118e": {
+        "site": "Codeforces",
+        "title": "CF 118E - Bertown roads",
+        "diff": 1750,
+        "url": "https://codeforces.com/problemset/problem/118/E",
+        "mod": "graph_tree_flow",
+        "reason": "現代ABC-F入門〜中位相当（知識:中 / 考察:高 / 実装:中）。無向グラフの橋判定とDFS木の構造理解で1750前後。",
+        "essence": "橋（Lowlink）検出と二辺連結成分分解。橋を最小本数の辺追加で消す、または橋の本数・最大連結成分サイズを問う問題にアレンジせよ。"
+    },
+    "ext_cf_161d": {
+        "site": "Codeforces",
+        "title": "CF 161D - Distance in Tree",
+        "diff": 1500,
+        "url": "https://codeforces.com/problemset/problem/161/D",
+        "mod": "graph_tree_flow",
+        "reason": "現代ABC-E下位相当（知識:標準 / 考察:中 / 実装:中）。木上の距離Kペア数え上げの木DP設計で1500前後。",
+        "essence": "木上の距離ちょうどK（またはK以下）の頂点対の数え上げ（木DPまたは重心分解）。頂点の色条件付きペア数え上げにアレンジせよ。"
+    },
+    "ext_yosupo_two_sat": {
+        "site": "Library Checker",
+        "title": "2-SAT (論理制約充足)",
+        "diff": 1700,
+        "url": "https://judge.yosupo.jp/problem/two_sat",
+        "mod": "graph_tree_flow",
+        "reason": "現代ABC-F入門相当（知識:中 / 考察:中 / 実装:中）。二択条件の有向辺への言い換え力で1700前後。",
+        "essence": "2-SAT（SCC）による二択配置・スケジュール可能性判定。座標配置・スイッチ操作・試合割当など具体的なストーリーに落とし込め。"
+    },
+    "ext_usaco_2019_milkvisits": {
+        "site": "USACO",
+        "title": "USACO Gold - Milk Visits",
+        "diff": 1650,
+        "url": "https://usaco.org/index.php?page=viewproblem2&cpid=970",
+        "mod": "graph_tree_flow",
+        "reason": "現代ABC-E上位〜F入門相当（知識:中 / 考察:中 / 実装:中）。木パス上の色出現判定のオフライン処理で1650前後。",
+        "essence": "木上のパス(u,v)に特定の色Cが存在するか判定するクエリ（DFSオフライン＋LCA/スタック）。色の出現回数偶奇や重み総和等にアレンジせよ。"
+    },
+    "ext_cf_1095f": {
+        "site": "Codeforces",
+        "title": "CF 1095F - Make It Connected",
+        "diff": 1550,
+        "url": "https://codeforces.com/problemset/problem/1095/F",
+        "mod": "graph_tree_flow",
+        "reason": "現代ABC-E中位相当（知識:標準 / 考察:中 / 実装:軽）。完全グラフの不要辺削減と最小全域木で1550前後。",
+        "essence": "暗黙の完全グラフ（辺重み a_u + a_v）＋特別辺集合に対する最小全域木（最小a_v頂点への星型辺だけ残す考察）。別題材にアレンジせよ。"
+    },
+    "ext_cses_1735": {
+        "site": "CSES",
+        "title": "CSES 1735 - Range Updates and Sums",
+        "diff": 1700,
+        "url": "https://cses.fi/problemset/task/1735",
+        "mod": "data_structures",
+        "reason": "現代ABC-F入門相当（知識:中 / 考察:中 / 実装:やや重）。2種類の区間操作の合成順序と遅延伝播のバグ回避で1700前後。",
+        "essence": "遅延評価セグ木での区間加算・区間代入・区間和クエリ。サーバ負荷や在庫管理など現実的な題材に載せ替えてアレンジせよ。"
+    },
+    "ext_yosupo_affine": {
+        "site": "Library Checker",
+        "title": "Range Affine Range Sum",
+        "diff": 1650,
+        "url": "https://judge.yosupo.jp/problem/range_affine_range_sum",
+        "mod": "data_structures",
+        "reason": "現代ABC-E上位〜F入門相当（知識:中 / 考察:低 / 実装:やや重）。区間作用素の合成とmod計算の精度で1650前後。",
+        "essence": "遅延評価セグ木による区間アフィン変換(ax+b mod 998244353)と区間和。数値変換ルールとして自然な日本語ストーリーにアレンジせよ。"
+    },
+    "ext_cf_617e": {
+        "site": "Codeforces",
+        "title": "CF 617E - XOR and Favorite Number",
+        "diff": 1900,
+        "url": "https://codeforces.com/problemset/problem/617/E",
+        "mod": "data_structures",
+        "reason": "現代ABC-F上位相当（知識:中 / 考察:高 / 実装:中）。オフライン処理の計算量見積もりと配列サイズ管理で1900前後。",
+        "essence": "累積XORとMo's Algorithmによる区間内ペア数え上げ。累積和mod MやXOR=Kの条件にひねりを加えたオリジナル問題にせよ。"
+    },
+    "ext_cses_1143": {
+        "site": "CSES",
+        "title": "CSES 1143 - Hotel Queries",
+        "diff": 1400,
+        "url": "https://cses.fi/problemset/task/1143",
+        "mod": "data_structures",
+        "reason": "現代ABC-E下位相当（知識:標準 / 考察:低 / 実装:中）。セグ木上の二分探索をバグなく書く実装力で1400前後。",
+        "essence": "セグメント木上の二分探索（条件を満たす最左位置の高速検索＋一点更新）。サーバ割当・席予約・倉庫出荷等のストーリーにひねりを加えよ。"
+    },
+    "ext_cses_1734": {
+        "site": "CSES",
+        "title": "CSES 1734 - Distinct Values Queries",
+        "diff": 1500,
+        "url": "https://cses.fi/problemset/task/1734",
+        "mod": "data_structures",
+        "reason": "現代ABC-E下位相当（知識:標準 / 考察:中 / 実装:中）。右端ソート＋最終出現位置管理のオフライン処理で1500前後。",
+        "essence": "区間内の異なる要素数クエリ（右端ソート＋BIT）。2回以上出現する要素数・重み付きユニーク和などのひねりを加えよ。"
+    },
+    "ext_cses_1190": {
+        "site": "CSES",
+        "title": "CSES 1190 - Subarray Sum Queries",
+        "diff": 1550,
+        "url": "https://cses.fi/problemset/task/1190",
+        "mod": "data_structures",
+        "reason": "現代ABC-E中位相当（知識:標準 / 考察:中 / 実装:中）。モノイドの4値設計（全体/左端/右端/最大）で1550前後。",
+        "essence": "一点更新＋最大連続部分列和（モノイド設計セグ木）。空区間不可・区間クエリ[L,R]対応・値反転などのひねりを加えよ。"
+    },
+    "ext_cf_380c": {
+        "site": "Codeforces",
+        "title": "CF 380C - Sereja and Brackets",
+        "diff": 1550,
+        "url": "https://codeforces.com/problemset/problem/380/C",
+        "mod": "data_structures",
+        "reason": "現代ABC-E中位相当（知識:標準 / 考察:中 / 実装:中）。括弧列の合成則をモノイドに落とす発想で1550前後。",
+        "essence": "区間内の最長整合括弧部分列（セグ木モノイド合成）。一点文字反転クエリ付きや別題材（入出庫ログ等）にアレンジせよ。"
+    },
+    "ext_cf_52c": {
+        "site": "Codeforces",
+        "title": "CF 52C - Circular RMQ",
+        "diff": 1600,
+        "url": "https://codeforces.com/problemset/problem/52/C",
+        "mod": "data_structures",
+        "reason": "現代ABC-E上位相当（知識:中 / 考察:低 / 実装:中）。円環区間の2分割と遅延セグ木の正確な実装で1600前後。",
+        "essence": "円環配列に対する区間加算・区間最小値クエリ。円環の境界ラップアラウンド（l > r）を罠にしたオリジナル問題にせよ。"
+    },
+    "ext_cses_2134": {
+        "site": "CSES",
+        "title": "CSES 2134 - Path Queries II",
+        "diff": 1850,
+        "url": "https://cses.fi/problemset/task/2134",
+        "mod": "data_structures",
+        "reason": "現代ABC-F中〜上位相当（知識:やや重 / 考察:低 / 実装:重）。木パス上の一点更新＋区間集約を高速に捌く実装力で1850前後。",
+        "essence": "HL分解（Heavy-Light Decomposition）＋セグ木による木パス上の最大値/和クエリ＋一点更新。通信経路のボトルネック監視等にアレンジせよ。"
+    },
+    "ext_cf_706d": {
+        "site": "Codeforces",
+        "title": "CF 706D - Vasiliy's Multiset",
+        "diff": 1550,
+        "url": "https://codeforces.com/problemset/problem/706/D",
+        "mod": "data_structures",
+        "reason": "現代ABC-E中位相当（知識:中 / 考察:中 / 実装:中）。上位ビットからの貪欲探索と削除管理で1550前後。",
+        "essence": "Binary Trieによる要素追加・削除・最大XOR検索クエリ。最小XORや特定上限以下での最大XORなどのひねりを加えよ。"
+    },
+    "ext_yosupo_point_add_rect": {
+        "site": "Library Checker",
+        "title": "Rectangle Sum (2次元オフライン集計)",
+        "diff": 1650,
+        "url": "https://judge.yosupo.jp/problem/rectangle_sum",
+        "mod": "data_structures",
+        "reason": "現代ABC-E上位〜F入門相当（知識:中 / 考察:中 / 実装:中）。2次元平面走査と座標圧縮＋BITの定番設計で1650前後。",
+        "essence": "2次元平面上の静的点群に対する矩形和クエリ（x座標走査＋y座標圧縮BIT）。地図上の施設集計やスコア帯集計等の題材にアレンジせよ。"
+    },
+    "ext_cses_2187": {
+        "site": "CSES",
+        "title": "CSES 2187 - Bracket Sequences II",
+        "diff": 1700,
+        "url": "https://cses.fi/problemset/task/2187",
+        "mod": "math_counting",
+        "reason": "現代ABC-F入門相当（知識:中 / 考察:高 / 実装:軽）。条件を満たす経路の言い換えと不正ケース引き算で1700前後。",
+        "essence": "接頭辞固定の括弧列数え上げ（鏡像法・カタラン数一般化、mod 998244353）。在庫増減や歩数モデルに置き換え不正境界を罠にせよ。"
+    },
+    "ext_cses_2417": {
+        "site": "CSES",
+        "title": "CSES 2417 - Counting Coprime Pairs",
+        "diff": 1700,
+        "url": "https://cses.fi/problemset/task/2417",
+        "mod": "math_counting",
+        "reason": "現代ABC-F入門相当（知識:中 / 考察:高 / 実装:中）。約数ベースの重複除去をO(A log A)で組む発想で1700前後。",
+        "essence": "互いに素なペア（またはGCD=Kのペア）数え上げ（メビウス反転/約数包除）。要素重み付き和や3つ組版などにアレンジせよ。"
+    },
+    "ext_cf_1349a": {
+        "site": "Codeforces",
+        "title": "CF 1349A - Orac and LCM",
+        "diff": 1500,
+        "url": "https://codeforces.com/problemset/problem/1349/A",
+        "mod": "math_counting",
+        "reason": "現代ABC-E下位相当（知識:標準 / 考察:中 / 実装:中）。素因数ごとの指数分解による考察力で1500前後。",
+        "essence": "ペアLCM全体のGCDを素因数ごとの最小指数・2番目最小指数に分解して求める問題。トリプルやGCD/LCMの別組合せにアレンジせよ。"
+    },
+    "ext_cses_1717": {
+        "site": "CSES",
+        "title": "CSES 1717 - Christmas Party",
+        "diff": 1350,
+        "url": "https://cses.fi/problemset/task/1717",
+        "mod": "math_counting",
+        "reason": "現代ABC-D上位相当（知識:標準 / 考察:中 / 実装:軽）。包除原理または漸化式による順列数え上げで1350前後。",
+        "essence": "攪乱順列（完全順列）の応用数え上げ（包除原理、mod 998244353）。ちょうどK人だけ一致・特定ペアのみNG等のひねりを加えよ。"
+    },
+    "ext_cses_1725": {
+        "site": "CSES",
+        "title": "CSES 1725 - Dice Probability (mod期待値版)",
+        "diff": 1450,
+        "url": "https://cses.fi/problemset/task/1725",
+        "mod": "math_counting",
+        "reason": "現代ABC-E下位相当（知識:標準 / 考察:中 / 実装:軽）。確率DPとmod逆元での厳密出力管理で1450前後。",
+        "essence": "確率・期待値DPをmod 998244353の厳密整数で出力する問題（誤差なし）。状態遷移にリセットやボーナス枠などのひねりを加えよ。"
+    },
+    "ext_cf_559c": {
+        "site": "Codeforces",
+        "title": "CF 559C - Gerald and Giant Chess",
+        "diff": 1750,
+        "url": "https://codeforces.com/problemset/problem/559/C",
+        "mod": "math_counting",
+        "reason": "現代ABC-F入門〜中位相当（知識:中 / 考察:高 / 実装:中）。障害物点のみを状態に持つ余事象DPで1750前後。",
+        "essence": "巨大グリッド上の障害物回避経路数え上げ（障害物ソート＋初めて踏む障害物で包除DP、mod 998244353）。特定ポイント通過必須等のひねりを加えよ。"
+    },
+    "ext_cf_1278d_math": {
+        "site": "Codeforces",
+        "title": "CF 1117D - Magic Gems",
+        "diff": 1650,
+        "url": "https://codeforces.com/problemset/problem/1117/D",
+        "mod": "math_counting",
+        "reason": "現代ABC-E上位〜F入門相当（知識:中 / 考察:中 / 実装:中）。線形漸化式の高速化と行列設計で1650前後。",
+        "essence": "N<=10^18の線形漸化式（行列累乗、mod 998244353）。アイテム分解・ブロック敷き詰め等の設定に少しひねりを加えてオリジナル問題化せよ。"
+    },
+    "ext_cses_2209": {
+        "site": "CSES",
+        "title": "CSES 2209 - Counting Necklaces",
+        "diff": 1650,
+        "url": "https://cses.fi/problemset/task/2209",
+        "mod": "math_counting",
+        "reason": "現代ABC-E上位〜F入門相当（知識:中 / 考察:中 / 実装:軽）。回転対称性を除く群論的数え上げで1650前後。",
+        "essence": "バーンサイドの補題（回転同一視の数え上げ、mod 998244353）。色制約や周期制限などの自然なアレンジを加えよ。"
+    },
+    "ext_cf_280c": {
+        "site": "Codeforces",
+        "title": "CF 280C - Game on Tree (mod期待値)",
+        "diff": 1800,
+        "url": "https://codeforces.com/problemset/problem/280/C",
+        "mod": "math_counting",
+        "reason": "現代ABC-F中位相当（知識:標準 / 考察:高 / 実装:軽）。期待値の線形性で各頂点の寄与に分解する発想で1800前後。",
+        "essence": "期待値の線形性による寄与分解（ランダム操作で各要素が選ばれる確率を独立計算、mod 998244353出力）。木や順列操作の別題材にアレンジせよ。"
+    },
+    "ext_cf_1420d": {
+        "site": "Codeforces",
+        "title": "CF 1420D - Rescue Nibel!",
+        "diff": 1500,
+        "url": "https://codeforces.com/problemset/problem/1420/D",
+        "mod": "math_counting",
+        "reason": "現代ABC-E下位相当（知識:標準 / 考察:中 / 実装:中）。区間イベントソートと重複しない組合せ数え上げで1500前後。",
+        "essence": "区間の重なりからちょうどK個選ぶ組合せ数え上げ（始点イベントでのみ新規確定分を加算、mod 998244353）。別ストーリーにアレンジせよ。"
+    },
+    "ext_cses_2428": {
+        "site": "CSES",
+        "title": "CSES 2428 - Subarray Distinct Values",
+        "diff": 1300,
+        "url": "https://cses.fi/problemset/task/2428",
+        "mod": "adhoc_thinking",
+        "reason": "現代ABC-D上位相当（知識:標準 / 考察:中 / 実装:中）。区間の伸縮と境界条件をノーバグで書き切る精度で1300前後。",
+        "essence": "異なる要素数K以下（またはちょうどK）の連続部分列数え上げ（尺取り法＋頻度管理、64bit）。禁止要素やちょうどK種類等のひねりを加えよ。"
+    },
+    "ext_cf_1474c": {
+        "site": "Codeforces",
+        "title": "CF 1474C - Array Destruction",
+        "diff": 1650,
+        "url": "https://codeforces.com/problemset/problem/1474/C",
+        "mod": "adhoc_thinking",
+        "reason": "現代ABC-E上位〜F入門相当（知識:低 / 考察:高 / 実装:中）。初手の全探索と残りの一意貪欲シミュレーションで1650前後。",
+        "essence": "最大要素の相手を全探索して残りをmultisetで一意に貪欲検証する問題。出力が一意になる（最小初期値や達成可能な初期値の個数等）よう設計せよ。"
+    },
+    "ext_cf_1515d": {
+        "site": "Codeforces",
+        "title": "CF 1515D - Phoenix and Socks",
+        "diff": 1450,
+        "url": "https://codeforces.com/problemset/problem/1515/D",
+        "mod": "adhoc_thinking",
+        "reason": "現代ABC-E下位相当（知識:低 / 考察:中 / 実装:中）。操作の優先順位と余り処理のケース分け精度で1450前後。",
+        "essence": "左右の個数アンバランスと色一致コスト最小化の貪欲ケース分け。パーツやカード等の別題材に置き換えコスト比のひねりを加えよ。"
+    },
+    "ext_cf_1365d": {
+        "site": "Codeforces",
+        "title": "CF 1365D - Solve The Maze",
+        "diff": 1450,
+        "url": "https://codeforces.com/problemset/problem/1365/D",
+        "mod": "adhoc_thinking",
+        "reason": "現代ABC-E下位相当（知識:低 / 考察:中 / 実装:中）。必要十分条件の見抜きと逆方向BFSで1450前後。",
+        "essence": "グリッド上の遮断構築・到達可能性判定（悪玉の隣接を全封鎖してゴールから逆BFS）。コーナーケース（悪玉0人・ゴール封鎖等）を罠にせよ。"
+    },
+    "ext_cf_1398c": {
+        "site": "Codeforces",
+        "title": "CF 1398C - Good Subarrays",
+        "diff": 1350,
+        "url": "https://codeforces.com/problemset/problem/1398/C",
+        "mod": "adhoc_thinking",
+        "reason": "現代ABC-D上位相当（知識:低 / 考察:中 / 実装:軽）。式変形で累積和の同値ペアに帰着させる考察力で1350前後。",
+        "essence": "区間和=a*(区間長)+b等の条件を式変形して S[r]-a*r == S[l]-a*l+b に帰着する連想配列数え上げ。自然なひねりを加えよ。"
+    },
+    "ext_cf_1462e2": {
+        "site": "Codeforces",
+        "title": "CF 1462E2 - Close Tuples",
+        "diff": 1500,
+        "url": "https://codeforces.com/problemset/problem/1462/E2",
+        "mod": "adhoc_thinking",
+        "reason": "現代ABC-E下位相当（知識:標準 / 考察:中 / 実装:軽）。最小値固定＋二分探索と二項係数の組合せで1500前後。",
+        "essence": "ソート後に最小要素を固定し、差がK以内の範囲からM-1個選ぶ組合せ数え上げ（mod 998244353）。特定条件付きタプル数え上げにアレンジせよ。"
+    },
+    "ext_cf_1553d": {
+        "site": "Codeforces",
+        "title": "CF 1553D - Backspace",
+        "diff": 1350,
+        "url": "https://codeforces.com/problemset/problem/1553/D",
+        "mod": "adhoc_thinking",
+        "reason": "現代ABC-D上位相当（知識:低 / 考察:中 / 実装:軽）。末尾から逆に貪欲マッチングする視点転換で1350前後。",
+        "essence": "後ろから貪欲に走査すると一意に判定できる文字列変換・削除問題。スキップ幅の偶奇やコスト付きアレンジを加えよ。"
+    },
+    "ext_cf_1622c": {
+        "site": "Codeforces",
+        "title": "CF 1622C - Set or Decrease",
+        "diff": 1500,
+        "url": "https://codeforces.com/problemset/problem/1622/C",
+        "mod": "adhoc_thinking",
+        "reason": "現代ABC-E下位相当（知識:低 / 考察:中 / 実装:中）。操作順序の正規化と負数除算の切り上げ罠で1500前後。",
+        "essence": "最小値デクリメントと上書き操作の最小回数（最小値への操作を先にまとめる考察＋floor/ceilの負数境界）。別設定にアレンジせよ。"
+    },
+    "ext_cf_1360f": {
+        "site": "Codeforces",
+        "title": "CF 1360F - Spy-string (判定・最小版)",
+        "diff": 1550,
+        "url": "https://codeforces.com/problemset/problem/1360/F",
+        "mod": "adhoc_thinking",
+        "reason": "現代ABC-E中位相当（知識:低 / 考察:中 / 実装:中）。基準要素からの差分探索で候補を絞り込む発想で1550前後。",
+        "essence": "全文字列とのハミング距離が一定以下になる文字列のうち辞書順最小（または個数）を求める探索・考察問題。出力一意に設計せよ。"
+    },
+    "ext_cses_2217": {
+        "site": "CSES",
+        "title": "CSES 2217 - Collecting Numbers II",
+        "diff": 1500,
+        "url": "https://cses.fi/problemset/task/2217",
+        "mod": "adhoc_thinking",
+        "reason": "現代ABC-E下位相当（知識:低 / 考察:中 / 実装:やや重）。スワップに伴う局所差分更新と重複カウント防止で1500前後。",
+        "essence": "順列のスワップクエリごとに隣接逆転の寄与をO(1)差分更新する問題。隣接値同士のスワップという典型バグを罠にせよ。"
+    },
+    "ext_cses_1076": {
+        "site": "CSES",
+        "title": "CSES 1076 - Sliding Window Median",
+        "diff": 1600,
+        "url": "https://cses.fi/problemset/task/1076",
+        "mod": "bug_dna_drill",
+        "reason": "現代ABC-E上位相当（知識:標準 / 考察:中 / 実装:やや重）。データ構造の平衡維持と重複要素・境界バグ回避で1600前後。",
+        "essence": "長さKのスライディングウィンドウの中央値（または中央値までの絶対偏差和）を2つのmultiset等でO(N log K)で求める問題。重複・K=1・偶数Kを罠にせよ。"
+    },
+    "ext_yosupo_rmq": {
+        "site": "Library Checker",
+        "title": "Static RMQ",
+        "diff": 1450,
+        "url": "https://judge.yosupo.jp/problem/staticrmq",
+        "mod": "bug_dna_drill",
+        "reason": "現代ABC-E下位相当（知識:標準 / 考察:低 / 実装:中）。大量クエリを通す前処理計算量と定数倍・境界管理で1450前後。",
+        "essence": "静的配列への大量区間最小/最大クエリ（Sparse Table / セグ木）。区間最大と最小の差や条件判定など応用クエリにアレンジせよ。"
+    },
+    "ext_cses_1620": {
+        "site": "CSES",
+        "title": "CSES 1620 - Factory Machines",
+        "diff": 1300,
+        "url": "https://cses.fi/problemset/task/1620",
+        "mod": "bug_dna_drill",
+        "reason": "現代ABC-D上位相当（知識:標準 / 考察:低 / 実装:中）。答えの二分探索における64bitオーバーフロー防止で1300前後。",
+        "essence": "答えの二分探索（判定関数内の加算オーバーフロー・上界設定ミスを誘う設計）。マシンごとの初期遅延や最大稼働制限等のひねりを加えよ。"
+    },
+    "ext_cses_1085": {
+        "site": "CSES",
+        "title": "CSES 1085 - Array Division",
+        "diff": 1350,
+        "url": "https://cses.fi/problemset/task/1085",
+        "mod": "bug_dna_drill",
+        "reason": "現代ABC-D上位相当（知識:標準 / 考察:中 / 実装:中）。二分探索の下界(max A_i)と分割数の境界処理で1350前後。",
+        "essence": "配列をK個以下の連続区間に分割し最大区間和を最小化する二分探索。各要素の下界・K=1・K=N・64bit和の境界ミスを鍛えるアレンジにせよ。"
+    },
+    "ext_cf_1201c": {
+        "site": "Codeforces",
+        "title": "CF 1201C - Maximum Median",
+        "diff": 1350,
+        "url": "https://codeforces.com/problemset/problem/1201/C",
+        "mod": "bug_dna_drill",
+        "reason": "現代ABC-D上位相当（知識:低 / 考察:中 / 実装:中）。中央値最大化の二分探索と32bit超過の罠で1350前後。",
+        "essence": "最大K回の加算操作で配列の中央値（または上位M個の下限）を最大化する二分探索。K=10^9, A_i=10^9での64bit加算オーバーフローを罠にせよ。"
+    },
+    "ext_usaco_2016_angry": {
+        "site": "USACO",
+        "title": "USACO Silver - Angry Cows (拡張版)",
+        "diff": 1350,
+        "url": "https://usaco.org/index.php?page=viewproblem2&cpid=594",
+        "mod": "bug_dna_drill",
+        "reason": "現代ABC-D上位相当（知識:標準 / 考察:中 / 実装:中）。座標被覆の二分探索と閉区間境界の±1管理で1350前後。",
+        "essence": "K個の半径Rの区間で全座標点を被覆できる最小Rを求める二分探索。重み付き点や2倍半径アイテム1個等のひねりを加えよ。"
+    },
+    "ext_cf_165c": {
+        "site": "Codeforces",
+        "title": "CF 165C - Another Problem on Strings",
+        "diff": 1400,
+        "url": "https://codeforces.com/problemset/problem/165/C",
+        "mod": "bug_dna_drill",
+        "reason": "現代ABC-E下位相当（知識:低 / 考察:中 / 実装:中）。K=0コーナーケースと64bit積の落とし穴で1400前後。",
+        "essence": "特定条件を満たす要素をちょうどK個含む連続部分列の数え上げ。K=0のコーナーケース・全要素一致でのN(N+1)/2の64bit溢れを罠にせよ。"
+    },
+    "ext_cses_1645": {
+        "site": "CSES",
+        "title": "CSES 1645 - Nearest Smaller Values",
+        "diff": 1350,
+        "url": "https://cses.fi/problemset/task/1645",
+        "mod": "bug_dna_drill",
+        "reason": "現代ABC-D上位相当（知識:標準 / 考察:中 / 実装:中）。単調スタックの等号条件(< vs <=)管理で1350前後。",
+        "essence": "単調スタックによる左右の直近最小値・ヒストグラム最大長方形・最小値の寄与総和（同値重複の二重カウント防止を罠にせよ）。"
+    },
+    "ext_cf_702c": {
+        "site": "Codeforces",
+        "title": "CF 702C - Cellular Network",
+        "diff": 1300,
+        "url": "https://codeforces.com/problemset/problem/702/C",
+        "mod": "bug_dna_drill",
+        "reason": "現代ABC-D上位相当（知識:低 / 考察:中 / 実装:中）。負座標・端イテレータ・lower_bound境界で1300前後。",
+        "essence": "2つの座標集合間の最近接距離の最大値（負座標 -10^9〜10^9 での距離差分が32bit溢れ＋lower_bound端境界を罠にしたアレンジ問題）。"
+    },
+    "ext_cses_1661": {
+        "site": "CSES",
+        "title": "CSES 1661 - Subarray Sums II",
+        "diff": 1350,
+        "url": "https://cses.fi/problemset/task/1661",
+        "mod": "bug_dna_drill",
+        "reason": "現代ABC-D上位相当（知識:標準 / 考察:中 / 実装:中）。負数混在の累積和ハッシュ衝突・初期値0登録忘れの罠で1350前後。",
+        "essence": "負数を含む配列で和がXになる連続部分列数え上げ（累積和＋map、空prefix=0登録・64bit・X=0コーナーケース＋長さ制限等のひねり）。"
+    }
+}
+
+
+def load_external_seed_pool(data_dir: Path | None = None) -> dict[str, dict[str, Any]]:
+    merged: dict[str, dict[str, Any]] = {}
+    d_dir = data_dir or (REPO_ROOT / "data")
+    ext_path = d_dir / "external_catalog.json"
+    if ext_path.exists():
+        try:
+            raw = json.loads(ext_path.read_text(encoding="utf-8-sig"))
+            seeds = raw.get("seeds") if isinstance(raw, dict) else (raw if isinstance(raw, dict) else {})
+            if isinstance(seeds, dict):
+                for k, v in seeds.items():
+                    if isinstance(v, dict) and v.get("title"):
+                        merged[str(k)] = v
+        except Exception:
+            pass
+    for k, v in EXTERNAL_SEED_ESSENCE.items():
+        merged[k] = v
+    return merged
+
+
+def get_external_curriculum_seed(item_id: str, data_dir: Path | None = None) -> dict[str, Any] | None:
+    key = str(item_id or "").strip()
+    pool = load_external_seed_pool(data_dir)
+    if key in pool:
+        return {"id": key, **pool[key]}
+    return None
+
+
+def pick_random_external_seed(
+    done_ids: set[str] | None = None,
+    site_filter: str = "",
+    target_diff: int | None = None,
+    exclude_ids: set[str] | None = None,
+    data_dir: Path | None = None,
+) -> dict[str, Any] | None:
+    done_set = done_ids or set()
+    excl = exclude_ids or set()
+    sf = site_filter.strip().lower()
+    full_pool = load_external_seed_pool(data_dir)
+    pool = []
+    for sid, info in full_pool.items():
+        if sid in excl:
+            continue
+        if sf and sf not in str(info.get("site") or "").lower():
+            continue
+        pool.append({"id": sid, **info})
+    if not pool:
+        pool = [{"id": sid, **info} for sid, info in full_pool.items() if sid not in excl]
+    if not pool:
+        return None
+    unsolved = [x for x in pool if x["id"] not in done_set]
+    cands = unsolved if unsolved else pool
+    if target_diff is not None:
+        near = [x for x in cands if abs(int(x.get("diff") or 1600) - target_diff) <= 250]
+        if near:
+            cands = near
+    return random.choice(cands)
+
+
+def sanitize_blind_reason(raw_reason: str, diff_val: int) -> str:
+    txt = str(raw_reason or "").strip()
+    leaked = ("codeforces", "cses", "yukicoder", "library checker", "usaco", "aoj", "cf ")
+    if not txt or any(k in txt.lower() for k in leaked):
+        return f"現代AtCoder換算の推定Diff {diff_val}前後。外部良問エッセンスをベースに完全初見アレンジで出題します（着想元はAC後に公開）。"
+    return txt
+
+
+def build_curriculum_state(stats: dict[str, Any], state: dict[str, Any], data_dir: Path | None = None) -> dict[str, Any]:
+    ac_set = set(stats.get("ac_problems", set()))
+    manual_done = set(str(x) for x in (state.get("curriculum_done") or []))
+    ai_cache = load_ai_diff_cache(data_dir or (REPO_ROOT / "data"))
+    modules_out: list[dict[str, Any]] = []
+    total_items = 0
+    done_items = 0
+    for mod in CURRICULUM_MODULES:
+        items_out = []
+        m_done = 0
+        blind_idx = 0
+        for it in mod["items"]:
+            is_atc = (it["site"] == "AtCoder")
+            is_ac = (it["id"] in ac_set) if is_atc else (it["id"] in manual_done)
+            if is_ac:
+                m_done += 1
+            seed_meta = EXTERNAL_SEED_ESSENCE.get(it["id"]) or {}
+            ai_entry = ai_cache.get(it["id"]) if isinstance(ai_cache, dict) else None
+            eff_diff = int(ai_entry["diff"]) if (isinstance(ai_entry, dict) and ai_entry.get("diff") is not None) else int(it["diff"])
+            eff_reason = ""
+            if isinstance(ai_entry, dict) and ai_entry.get("reason"):
+                eff_reason = str(ai_entry["reason"])
+            elif seed_meta.get("reason"):
+                eff_reason = str(seed_meta["reason"])
+            if not is_atc:
+                blind_idx += 1
+                items_out.append({
+                    "id": it["id"],
+                    "site": "自作初見",
+                    "title": f"初見オリジナル演習 #{blind_idx}",
+                    "url": "",
+                    "diff": eff_diff,
+                    "diff_source": "ai",
+                    "ai_reason": sanitize_blind_reason(eff_reason, eff_diff),
+                    "done": is_ac,
+                    "auto_tracked": False,
+                    "blind": True,
+                })
+            else:
+                items_out.append({
+                    **it,
+                    "diff": eff_diff,
+                    "diff_source": "ai" if ai_entry else "modern",
+                    "ai_reason": eff_reason,
+                    "done": is_ac,
+                    "auto_tracked": True,
+                    "blind": False,
+                })
+        total_items += len(items_out)
+        done_items += m_done
+        modules_out.append({
+            "id": mod["id"],
+            "title": mod["title"],
+            "target": mod["target"],
+            "done_count": m_done,
+            "total_count": len(items_out),
+            "pct": round(100.0 * m_done / len(items_out), 1) if items_out else 0.0,
+            "items": items_out,
+        })
+    return {
+        "done_count": done_items,
+        "total_count": total_items,
+        "pct": round(100.0 * done_items / total_items, 1) if total_items else 0.0,
+        "external_pool_count": len(load_external_seed_pool(data_dir)),
+        "modules": modules_out,
+    }
+
+
+def load_custom_problems(data_dir: Path) -> list[dict[str, Any]]:
+    path = data_dir / "custom_problems.json"
+    if not path.exists():
+        return []
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8-sig"))
+        if isinstance(raw, list):
+            return [x for x in raw if isinstance(x, dict)]
+    except Exception:
+        pass
+    return []
+
+
+def save_custom_problems(data_dir: Path, items: list[dict[str, Any]]) -> Path:
+    path = data_dir / "custom_problems.json"
+    save_json(path, items)
+    return path
+
+
+def _normalize_judge_tokens(s: str) -> list[str]:
+    return str(s or "").strip().split()
+
+
+def judge_cpp_submission(
+    code: str,
+    test_cases: list[dict[str, Any]],
+    time_limit_ms: int = 2000,
+) -> dict[str, Any]:
+    """Compile and judge C++ code against sample + hidden test cases (native g++ or WSL g++)."""
+    import shutil
+    import tempfile
+    import time as _time
+
+    code_text = str(code or "").strip()
+    if not code_text:
+        return {"ok": False, "verdict": "CE", "compile_error": "コードが空です。", "passed": 0, "total": len(test_cases), "max_time_ms": 0, "cases": []}
+
+    native_gpp = shutil.which("g++")
+    use_wsl = False
+    if not native_gpp and os.name == "nt" and shutil.which("wsl"):
+        use_wsl = True
+    if not native_gpp and not use_wsl:
+        return {
+            "ok": False,
+            "verdict": "CE",
+            "compile_error": "g++ が見つかりません（WSL Ubuntu に g++ を入れるか PATH を通してください）。",
+            "passed": 0,
+            "total": len(test_cases),
+            "max_time_ms": 0,
+            "cases": [],
+        }
+
+    timeout_sec = max(0.5, min(10.0, float(time_limit_ms or 2000) / 1000.0))
+    creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
+
+    with tempfile.TemporaryDirectory(prefix="ac_judge_") as tmp_dir:
+        tmp_path = Path(tmp_dir)
+        src_file = tmp_path / "main.cpp"
+        src_file.write_text(code_text, encoding="utf-8")
+
+        if use_wsl:
+            wsl_src = _windows_to_wsl_path(src_file)
+            wsl_bin = _windows_to_wsl_path(tmp_path / "main_bin")
+            compile_cmd = ["wsl", "g++", "-std=gnu++20", "-O2", "-pipe", wsl_src, "-o", wsl_bin]
+            run_cmd = ["wsl", wsl_bin]
+            compiler_label = "WSL g++ (-std=gnu++20 -O2)"
+        else:
+            bin_file = tmp_path / ("main.exe" if os.name == "nt" else "main")
+            compile_cmd = [native_gpp, "-std=gnu++20", "-O2", "-pipe", str(src_file), "-o", str(bin_file)]
+            run_cmd = [str(bin_file)]
+            compiler_label = "g++ (-std=gnu++20 -O2)"
+
+        try:
+            comp = subprocess.run(
+                compile_cmd,
+                capture_output=True,
+                text=True,
+                timeout=20,
+                creationflags=creationflags,
+            )
+        except subprocess.TimeoutExpired:
+            return {"ok": True, "verdict": "CE", "compiler": compiler_label, "compile_error": "コンパイルがタイムアウトしました。", "passed": 0, "total": len(test_cases), "max_time_ms": 0, "cases": []}
+        except Exception as exc:
+            return {"ok": True, "verdict": "CE", "compiler": compiler_label, "compile_error": str(exc), "passed": 0, "total": len(test_cases), "max_time_ms": 0, "cases": []}
+
+        if comp.returncode != 0:
+            err_msg = (comp.stderr or comp.stdout or "Compilation Error").strip()[:3000]
+            return {
+                "ok": True,
+                "verdict": "CE",
+                "compiler": compiler_label,
+                "compile_error": err_msg,
+                "passed": 0,
+                "total": len(test_cases),
+                "max_time_ms": 0,
+                "cases": [],
+            }
+
+        cases_out: list[dict[str, Any]] = []
+        passed = 0
+        max_time_ms = 0
+        overall = "AC"
+
+        for idx, tc in enumerate(test_cases, 1):
+            tc_name = str(tc.get("name") or f"Case {idx}")
+            tc_kind = str(tc.get("kind") or "hidden")
+            tc_in = str(tc.get("input") or "")
+            tc_exp = str(tc.get("output") or "")
+            t0 = _time.perf_counter()
+            try:
+                proc = subprocess.run(
+                    run_cmd,
+                    input=tc_in,
+                    capture_output=True,
+                    text=True,
+                    timeout=timeout_sec,
+                    creationflags=creationflags,
+                )
+                elapsed_ms = int(round((_time.perf_counter() - t0) * 1000))
+                max_time_ms = max(max_time_ms, elapsed_ms)
+                if proc.returncode != 0:
+                    st = "RE"
+                    if overall == "AC":
+                        overall = "RE"
+                    cases_out.append({
+                        "name": tc_name,
+                        "kind": tc_kind,
+                        "status": st,
+                        "time_ms": elapsed_ms,
+                        "detail": (proc.stderr or f"exit code {proc.returncode}").strip()[:300],
+                    })
+                else:
+                    actual_out = proc.stdout or ""
+                    if _normalize_judge_tokens(actual_out) == _normalize_judge_tokens(tc_exp):
+                        passed += 1
+                        cases_out.append({
+                            "name": tc_name,
+                            "kind": tc_kind,
+                            "status": "AC",
+                            "time_ms": elapsed_ms,
+                        })
+                    else:
+                        if overall == "AC":
+                            overall = "WA"
+                        item_res: dict[str, Any] = {
+                            "name": tc_name,
+                            "kind": tc_kind,
+                            "status": "WA",
+                            "time_ms": elapsed_ms,
+                        }
+                        if tc_kind == "sample":
+                            item_res["expected"] = tc_exp.strip()[:400]
+                            item_res["actual"] = actual_out.strip()[:400]
+                        cases_out.append(item_res)
+            except subprocess.TimeoutExpired:
+                elapsed_ms = int(round(timeout_sec * 1000))
+                max_time_ms = max(max_time_ms, elapsed_ms)
+                if overall == "AC":
+                    overall = "TLE"
+                cases_out.append({
+                    "name": tc_name,
+                    "kind": tc_kind,
+                    "status": "TLE",
+                    "time_ms": elapsed_ms,
+                })
+
+        return {
+            "ok": True,
+            "verdict": overall,
+            "compiler": compiler_label,
+            "compile_error": "",
+            "passed": passed,
+            "total": len(test_cases),
+            "max_time_ms": max_time_ms,
+            "cases": cases_out,
+        }
+
+
 def build_dashboard_bundle(
     user: str,
     data_dir: Path,
@@ -4141,10 +5637,14 @@ def build_dashboard_bundle(
     warmup_pool = build_warmup_pool(catalog, stats, limit=40)
     recent_ac_problems = build_recent_ac_problems(submissions, catalog, limit=30)
 
+    curriculum = build_curriculum_state(stats, state)
+    custom_problems = load_custom_problems(data_dir)
     bundle = {
         "generated_at_jst": datetime.now(JST).strftime("%Y-%m-%d %H:%M:%S JST"),
         "summary": summary,
         "state": state,
+        "curriculum": curriculum,
+        "custom_problems": custom_problems,
         "unsolved_problems": unsolved_problems,
         "problem_index": problem_index,
         "problem_tags": problem_tags,
@@ -4221,7 +5721,7 @@ def build_extension_files(
     manifest = {
         "manifest_version": 3,
         "name": "AtCoder Coach Dashboard",
-        "version": "2.12.2",
+        "version": "2.17.13",
         "description": "AtCoder専属コーチ（ワンクリック「解いた！」蓄え・まとめ反映・Shadow DOMバー・即時AIフィードバック）",
         "action": {
             "default_title": "AtCoder Coach を開く",
@@ -4801,23 +6301,30 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   btnTimer.textContent = "▶";
   btnTimer.title = "計測開始 / 一時停止";
 
-  const btnSolved = document.createElement("button");
-  btnSolved.type = "button";
-  btnSolved.className = "btn btn-solved";
-  btnSolved.textContent = detectedAcOnSub ? "✓ 解いたとして記録" : "✓ 解いた！";
-  btnSolved.title = "ワンクリックで拡張機能に蓄える（更新時にまとめて反映）";
+  const btnReset = document.createElement("button");
+  btnReset.type = "button";
+  btnReset.className = "btn btn-ghost";
+  btnReset.textContent = "↺";
+  btnReset.title = "計測時間をリセット";
 
-  const btnQr = document.createElement("button");
-  btnQr.type = "button";
-  btnQr.className = "btn";
-  btnQr.textContent = "📝 振り返り";
-  btnQr.title = "詰まった原因・解説ACメモを残す";
+  const btnAcReview = document.createElement("button");
+  btnAcReview.type = "button";
+  btnAcReview.className = "btn btn-solved";
+  btnAcReview.textContent = "✓ AC・講評";
+  btnAcReview.title = "ACを記録してローカルコードをAI講評してもらう";
 
   const btnHint = document.createElement("button");
   btnHint.type = "button";
   btnHint.className = "btn btn-hint";
-  btnHint.textContent = "💡 AI相談";
+  btnHint.textContent = "💡 ヒント";
+  btnHint.title = "詰まったときにAIヒントをもらう";
   if (isLiveContest) btnHint.style.display = "none";
+
+  const btnLater = document.createElement("button");
+  btnLater.type = "button";
+  btnLater.className = "btn";
+  btnLater.textContent = "⏭ また今度";
+  btnLater.title = "今は解けない／解説ACとして復習リストへマーク";
 
   const btnGear = document.createElement("button");
   btnGear.type = "button";
@@ -4825,27 +6332,31 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   btnGear.textContent = "⚙";
   btnGear.title = "設定・ダッシュボード";
 
-  function formatQuietElapsed(sec) {
-    const m = Math.floor(sec / 60);
-    if (m < 5) return "";
-    return "~" + (Math.floor(m / 5) * 5) + "m";
+  function formatElapsedMmSs(sec) {
+    const s = Math.max(0, Math.floor(sec));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const r = s % 60;
+    const mm = String(m).padStart(2, "0");
+    const ss = String(r).padStart(2, "0");
+    return h > 0 ? (h + ":" + mm + ":" + ss) : (mm + ":" + ss);
   }
 
   function renderClock() {
     const sec = getElapsedSec();
-    const quiet = formatQuietElapsed(sec);
-    clockSpan.textContent = quiet || (timerState.running ? "計測中" : "");
-    clockSpan.title = "経過目安（5分刻み・秒数は非表示でバックグラウンド計測）";
+    const mmss = formatElapsedMmSs(sec);
+    clockSpan.textContent = (timerState.running || sec > 0) ? mmss : "00:00";
+    clockSpan.title = timerState.running ? ("計測中: " + mmss) : "計測タイマー（▶で開始）";
     btnTimer.textContent = timerState.running ? "⏸" : "▶";
     if (pillBtn.classList.contains("show")) {
       pillBtn.textContent = "Coach";
-      pillBtn.title = "AtCoder Coach を開く" + (quiet ? ("（目安 " + quiet + "）") : "");
+      pillBtn.title = "AtCoder Coach を開く" + ((timerState.running || sec > 0) ? ("（" + mmss + "）") : "");
     }
   }
 
   function startTick() {
     if (tickId) clearInterval(tickId);
-    tickId = setInterval(renderClock, 5000);
+    tickId = setInterval(renderClock, 1000);
     renderClock();
   }
 
@@ -4862,36 +6373,12 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     await saveTimerState();
   });
 
-  btnSolved.addEventListener("click", async () => {
-    if (btnSolved.disabled) return;
-    btnSolved.disabled = true;
-    const sec = getElapsedSec();
+  btnReset.addEventListener("click", async () => {
+    if (tickId) { clearInterval(tickId); tickId = null; }
     timerState = { running: false, accumSec: 0, startEpochMs: 0 };
     renderClock();
     await saveTimerState();
-    safeSendMessage(
-      {
-        type: "SAVE_SOLVED_QUICK",
-        payload: {
-          problem_id: problemId,
-          title: rawTitle,
-          problem_url: problemUrl,
-          elapsed_sec: sec,
-        },
-      },
-      res => {
-        btnSolved.disabled = false;
-        if (!res) return;
-        bar.classList.add("flash-ok");
-        setTimeout(() => bar.classList.remove("flash-ok"), 1800);
-        if (res && res.syncedToServer) {
-          showExtToast("✓ 記録しました！（ダッシュボードへ即時反映済）");
-        } else {
-          const n = (res && res.unsyncedCount) || 1;
-          showExtToast("✓ 蓄えました！（未反映 " + n + "件・あとでまとめて更新）");
-        }
-      }
-    );
+    showExtToast("↺ 計測時間をリセットしました");
   });
 
   // Settings Popover
@@ -4974,7 +6461,223 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     else renderClock();
   }
 
-  // AI Feedback / Hint Panel
+  // 1. AC & Code Review Panel (1-click AC record + instant AI code review)
+  const acPanel = document.createElement("div");
+  acPanel.className = "panel";
+  let acReviewLoaded = false;
+  let acReviewBusy = false;
+  let lastAcElapsedSec = 0;
+
+  const acHead = document.createElement("div");
+  acHead.className = "panel-head";
+  const acTitle = document.createElement("div");
+  acTitle.className = "panel-title";
+  acTitle.textContent = "🎉 AC記録 & AIコード講評";
+  const acX = document.createElement("button");
+  acX.type = "button";
+  acX.className = "btn btn-ghost";
+  acX.textContent = "✕";
+  acX.addEventListener("click", () => acPanel.classList.remove("open"));
+  acHead.append(acTitle, acX);
+
+  const acConfirmBox = document.createElement("div");
+  acConfirmBox.style.cssText = "margin-bottom:8px;";
+  const acConfirmMsg = document.createElement("div");
+  acConfirmMsg.className = "sub";
+  acConfirmMsg.style.marginBottom = "8px";
+  acConfirmMsg.textContent = "ACとして記録し、ローカルの main.cpp をAIに講評してもらいます（誤押下なら右上の ✕ で閉じられます）。";
+  const acConfirmBtnRow = document.createElement("div");
+  acConfirmBtnRow.style.cssText = "display:flex;gap:6px;";
+  const acConfirmBtn = document.createElement("button");
+  acConfirmBtn.type = "button";
+  acConfirmBtn.className = "btn btn-solved";
+  acConfirmBtn.style.flex = "1";
+  acConfirmBtn.textContent = isLiveContest ? "✓ ACを確定する" : "✓ ACを確定してAI講評をもらう";
+  const acCancelBtn = document.createElement("button");
+  acCancelBtn.type = "button";
+  acCancelBtn.className = "btn btn-ghost";
+  acCancelBtn.textContent = "キャンセル";
+  acCancelBtn.addEventListener("click", () => acPanel.classList.remove("open"));
+  acConfirmBtnRow.append(acConfirmBtn, acCancelBtn);
+  acConfirmBox.append(acConfirmMsg, acConfirmBtnRow);
+
+  const acStatusEl = document.createElement("div");
+  acStatusEl.style.cssText = "font-size:11.5px;color:#86efac;margin-bottom:6px;display:none;";
+
+  const acMetaEl = document.createElement("div");
+  acMetaEl.style.cssText = "font-size:11px;color:#94a3b8;margin-bottom:4px;display:none;";
+
+  const acOutEl = document.createElement("div");
+  acOutEl.className = "ai-box";
+
+  const acCodeDetails = document.createElement("details");
+  acCodeDetails.style.cssText = "margin-top:8px;font-size:11.5px;color:#94a3b8;";
+  const acCodeSum = document.createElement("summary");
+  acCodeSum.style.cssText = "cursor:pointer;user-select:none;margin-bottom:6px;";
+  acCodeSum.textContent = "⚙ コードを手動貼付して講評（通常はローカル.cppを自動参照）";
+  const acCodeIn = document.createElement("textarea");
+  acCodeIn.className = "textarea";
+  acCodeIn.placeholder = "講評してほしいコードを貼り付け（空欄ならローカルの main.cpp 等を自動読込）";
+  if (prefilledCode) acCodeIn.value = prefilledCode;
+  const acReRunBtn = document.createElement("button");
+  acReRunBtn.type = "button";
+  acReRunBtn.className = "btn";
+  acReRunBtn.style.cssText = "width:100%;margin-bottom:6px;";
+  acReRunBtn.textContent = "🔍 このコードで再講評する";
+  acCodeDetails.append(acCodeSum, acCodeIn, acReRunBtn);
+
+  const acMemoRow = document.createElement("div");
+  acMemoRow.style.cssText = "display:none;gap:6px;margin-top:8px;";
+  const acMemoIn = document.createElement("input");
+  acMemoIn.className = "input";
+  acMemoIn.style.marginBottom = "0";
+  acMemoIn.style.flex = "1";
+  acMemoIn.placeholder = "残したい1行メモ（任意・空欄のまま閉じてOK）";
+  acMemoIn.addEventListener("keydown", e => {
+    if (e.key === "Enter" && (e.isComposing || e.keyCode === 229)) e.preventDefault();
+  });
+  const acMemoSaveBtn = document.createElement("button");
+  acMemoSaveBtn.type = "button";
+  acMemoSaveBtn.className = "btn";
+  acMemoSaveBtn.textContent = "💾 保存";
+  acMemoSaveBtn.addEventListener("click", () => {
+    const rawMemo = acMemoIn.value.trim();
+    if (!rawMemo) {
+      showExtToast("メモが空です（未入力ならそのまま閉じてOK）");
+      return;
+    }
+    acMemoSaveBtn.disabled = true;
+    const timeTag = lastAcElapsedSec > 0 ? "[所要" + Math.max(1, Math.round(lastAcElapsedSec / 60)) + "分] " : "";
+    safeSendMessage(
+      {
+        type: "SAVE_QUICK_REVIEW",
+        payload: {
+          problem_id: problemId,
+          title: rawTitle,
+          problem_url: problemUrl,
+          status: "AC済",
+          tags: [],
+          memo: timeTag + rawMemo,
+          prevention: rawMemo,
+          elapsed_sec: lastAcElapsedSec,
+          code_snippet: acCodeIn.value.trim() || prefilledCode,
+          send_ai: false,
+        },
+      },
+      res => {
+        acMemoSaveBtn.disabled = false;
+        if (!res) return;
+        acMemoIn.value = "";
+        showExtToast(res.syncedToServer ? "✓ 1行メモを保存しました" : "✓ メモを蓄えました（更新時に反映）");
+      }
+    );
+  });
+  acMemoRow.append(acMemoIn, acMemoSaveBtn);
+
+  function runAcCodeReview(elapsedSec) {
+    if (acReviewBusy) return;
+    acReviewBusy = true;
+    acReRunBtn.disabled = true;
+    acMetaEl.textContent = "🤖 ACコードを講評中（ローカル.cppを自動参照）...";
+    acMetaEl.style.display = "block";
+    acOutEl.textContent = "⏳ 良かった点・反省点・別解を分析しています...";
+    acOutEl.classList.add("show");
+    safeSendMessage(
+      {
+        type: "AI_FEEDBACK_REQUEST",
+        payload: {
+          problem_id: problemId,
+          title: rawTitle,
+          problem_url: problemUrl,
+          hint_level: "review",
+          symptom: "review",
+          user_note: "AC済みコードの良かった点・反省点・潜在バグ・より良い別解を講評してください",
+          code_snippet: acCodeIn.value.trim() || prefilledCode,
+          elapsed_sec: elapsedSec,
+        },
+      },
+      res => {
+        acReviewBusy = false;
+        acReRunBtn.disabled = false;
+        if (res && res.mode === "live" && res.feedback) {
+          acReviewLoaded = true;
+          const fileTag = res.auto_loaded_file ? (" · 📂 " + res.auto_loaded_file + " を自動参照") : "";
+          acMetaEl.textContent = "🤖 ACコード講評" + fileTag;
+          acOutEl.textContent = res.feedback;
+          acOutEl.classList.add("show");
+          showExtToast("🤖 ACコード講評を表示しました");
+        } else if (res && res.mode === "server_error") {
+          acMetaEl.textContent = "⚠ 講評エラー";
+          acOutEl.textContent = "⚠ サーバーエラー: " + (res.error || "応答に失敗しました");
+        } else if (res && res.mode === "queued") {
+          acMetaEl.textContent = "⚠ APIキー未設定";
+          acOutEl.textContent = res.message || "GEMINI_API_KEY を設定するとその場で講評できます";
+        } else {
+          acMetaEl.textContent = "⚠ 講評エラー";
+          acOutEl.textContent = "⚠ 講評を取得できませんでした（ローカルサーバーが起動しているか確認してください）";
+        }
+      }
+    );
+  }
+
+  acConfirmBtn.addEventListener("click", async () => {
+    if (acConfirmBtn.disabled) return;
+    acConfirmBtn.disabled = true;
+    acConfirmBox.style.display = "none";
+    acMemoRow.style.display = "flex";
+
+    const sec = getElapsedSec();
+    lastAcElapsedSec = sec;
+    if (tickId) { clearInterval(tickId); tickId = null; }
+    timerState = { running: false, accumSec: 0, startEpochMs: 0 };
+    renderClock();
+    await saveTimerState();
+
+    const mmss = sec > 0 ? ("（所要 " + formatElapsedMmSs(sec) + "）") : "";
+    acStatusEl.textContent = "✓ ACを記録しました" + mmss;
+    acStatusEl.style.display = "block";
+
+    safeSendMessage(
+      {
+        type: "SAVE_SOLVED_QUICK",
+        payload: {
+          problem_id: problemId,
+          title: rawTitle,
+          problem_url: problemUrl,
+          elapsed_sec: sec,
+        },
+      },
+      res => {
+        if (!res) return;
+        bar.classList.add("flash-ok");
+        setTimeout(() => bar.classList.remove("flash-ok"), 1800);
+        if (res.syncedToServer) {
+          acStatusEl.textContent = "✓ ACを記録しました" + mmss + "（ダッシュボード反映済）";
+        } else {
+          const n = res.unsyncedCount || 1;
+          acStatusEl.textContent = "✓ ACを蓄えました" + mmss + "（未反映 " + n + "件）";
+        }
+      }
+    );
+
+    if (!isLiveContest) {
+      runAcCodeReview(sec);
+    } else {
+      acMetaEl.textContent = "🏁 本番コンテスト中はAI講評を無効化しています";
+      acMetaEl.style.display = "block";
+    }
+  });
+
+  acReRunBtn.addEventListener("click", () => runAcCodeReview(lastAcElapsedSec));
+  acPanel.append(acHead, acConfirmBox, acStatusEl, acMetaEl, acOutEl, acCodeDetails, acMemoRow);
+
+  btnAcReview.addEventListener("click", () => {
+    const open = !acPanel.classList.contains("open");
+    closeAllPanels();
+    if (open) acPanel.classList.add("open");
+  });
+
+  // 2. Hint Panel (for when stuck: stuck / wa / tle)
   const hintPanel = document.createElement("div");
   hintPanel.className = "panel";
   if (!isLiveContest) {
@@ -4982,7 +6685,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     head.className = "panel-head";
     const t = document.createElement("div");
     t.className = "panel-title";
-    t.textContent = "💡 AIフィードバック・相談";
+    t.textContent = "💡 AIヒント（詰まったとき）";
     const xBtn = document.createElement("button");
     xBtn.type = "button";
     xBtn.className = "btn btn-ghost";
@@ -4993,20 +6696,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     let sit = prefilledCode ? "wa" : "stuck";
     let currentLv = "lv1";
 
-    const noteIn = document.createElement("input");
-    noteIn.className = "input";
-    noteIn.placeholder = "聞きたいこと（空欄のままでもOK・ローカル.cpp自動読込）";
-
-    const optDetails = document.createElement("details");
-    optDetails.style.cssText = "margin-bottom:8px;font-size:11.5px;color:#94a3b8;";
-    const optSummary = document.createElement("summary");
-    optSummary.style.cssText = "cursor:pointer;user-select:none;margin-bottom:6px;";
-    optSummary.textContent = "⚙ 状況・コードを手動指定（省略時はローカル.cppを自動参照）";
-    optDetails.appendChild(optSummary);
-
     const sitRow = document.createElement("div");
     sitRow.className = "chip-row";
-    [["stuck", "方針が立たない"], ["wa", "WAが取れない"], ["tle", "TLEする"], ["review", "ACコード講評"]].forEach(([val, lbl]) => {
+    sitRow.style.marginBottom = "8px";
+    [["stuck", "方針が立たない"], ["wa", "WAが取れない"], ["tle", "TLEする"]].forEach(([val, lbl]) => {
       const c = document.createElement("button");
       c.type = "button";
       c.className = "chip" + (val === sit ? " active" : "");
@@ -5019,11 +6712,22 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       sitRow.appendChild(c);
     });
 
+    const noteIn = document.createElement("input");
+    noteIn.className = "input";
+    noteIn.placeholder = "聞きたいこと（空欄OK・ローカル.cpp自動読込）";
+
+    const optDetails = document.createElement("details");
+    optDetails.style.cssText = "margin-bottom:8px;font-size:11.5px;color:#94a3b8;";
+    const optSummary = document.createElement("summary");
+    optSummary.style.cssText = "cursor:pointer;user-select:none;margin-bottom:6px;";
+    optSummary.textContent = "⚙ コードを手動貼付（省略時はローカル.cppを自動参照）";
+    optDetails.appendChild(optSummary);
+
     const codeIn = document.createElement("textarea");
     codeIn.className = "textarea";
     codeIn.placeholder = "書いたコード（空欄ならローカルの " + problemId + ".cpp を自動読込）";
     if (prefilledCode) codeIn.value = prefilledCode;
-    optDetails.append(sitRow, codeIn);
+    optDetails.append(codeIn);
 
     const aiMeta = document.createElement("div");
     aiMeta.style.cssText = "font-size:11px;color:#94a3b8;margin-top:6px;display:none;";
@@ -5073,7 +6777,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
             problem_url: problemUrl,
             hint_level: targetLv,
             symptom: sit,
-            user_note: noteIn.value.trim() || ("[" + sit + "/" + targetLv + "] AIフィードバック依頼"),
+            user_note: noteIn.value.trim() || ("[" + sit + "/" + targetLv + "] AIヒント依頼"),
             code_snippet: codeIn.value.trim(),
             elapsed_sec: sec,
           },
@@ -5081,7 +6785,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         res => {
           aiBusy = false;
           sendBtn.disabled = false;
-          sendBtn.textContent = "💡 最小ヒントをもらう（Lv1）";
+          sendBtn.textContent = "💡 まず最小ヒントをもらう（Lv1）";
           stepRow.querySelectorAll("button").forEach(b => { b.disabled = false; });
           if (res && res.mode === "live" && res.feedback) {
             if (lv1GuardTimer) { clearInterval(lv1GuardTimer); lv1GuardTimer = null; }
@@ -5131,15 +6835,12 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
             }
             showExtToast("🤖 " + lvTag + " を表示しました");
           } else if (res && res.mode === "queued") {
-            aiOut.textContent = res.message || "AI相談メモに保存しました（GEMINI_API_KEYを設定するとその場で即時返答できます）";
+            aiOut.textContent = res.message || "GEMINI_API_KEY を設定するとその場で即時返答できます";
             aiOut.classList.add("show");
-            showExtToast("🤖 AI相談メモに保存しました");
           } else if (res && res.mode === "server_error") {
             aiOut.textContent = "⚠ サーバーエラー: " + (res.error || "応答に失敗しました");
             aiOut.classList.add("show");
             showExtToast("⚠ AI応答エラー（詳細はパネル参照）");
-          } else if (res && res.mode === "offline_queued") {
-            showExtToast("✓ 相談メモに蓄えました（更新時にまとめて反映）");
           } else {
             aiOut.textContent = "⚠ エラー: " + ((res && res.error) || "応答を取得できませんでした");
             aiOut.classList.add("show");
@@ -5152,46 +6853,46 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     sendBtn.addEventListener("click", () => requestHint("lv1"));
 
     btnRow.append(sendBtn, copyBtn);
-    hintPanel.append(head, noteIn, optDetails, btnRow, aiMeta, aiOut, stepRow);
+    hintPanel.append(head, sitRow, noteIn, optDetails, btnRow, aiMeta, aiOut, stepRow);
   }
 
-  // Quick Review Panel (for struggles / editorial AC)
-  const qrPanel = document.createElement("div");
-  qrPanel.className = "panel";
-  (function buildQr() {
+  // 3. Later / Give-Up Panel (mark as unsolved-for-now or editorial AC)
+  const laterPanel = document.createElement("div");
+  laterPanel.className = "panel";
+  (function buildLater() {
     const head = document.createElement("div");
     head.className = "panel-head";
     const t = document.createElement("div");
     t.className = "panel-title";
-    t.textContent = "📝 振り返りメモ（詰まり・解説AC）";
+    t.textContent = "⏭ また今度解く（復習リストへ）";
     const xBtn = document.createElement("button");
     xBtn.type = "button";
     xBtn.className = "btn btn-ghost";
     xBtn.textContent = "✕";
-    xBtn.addEventListener("click", () => qrPanel.classList.remove("open"));
+    xBtn.addEventListener("click", () => laterPanel.classList.remove("open"));
     head.append(t, xBtn);
 
-    let qrStatus = "解説AC";
-    const qrTags = new Set();
-
-    const tagHint = document.createElement("div");
-    tagHint.className = "sub";
-    tagHint.textContent = "主因タグ（複数選択可）";
+    let laterStatus = "復習中";
+    const laterTags = new Set();
 
     const stRow = document.createElement("div");
     stRow.className = "chip-row";
-    [["AC済", "✓ 苦戦してAC"], ["解説AC", "📖 解説AC"], ["復習中", "⏳ 未AC・撤退"]].forEach(([val, lbl]) => {
+    [["復習中", "⏳ 解けない・また今度"], ["解説AC", "📖 解説ACした"]].forEach(([val, lbl]) => {
       const c = document.createElement("button");
       c.type = "button";
-      c.className = "chip" + (val === qrStatus ? " active" : "");
+      c.className = "chip" + (val === laterStatus ? " active" : "");
       c.textContent = lbl;
       c.addEventListener("click", () => {
-        qrStatus = val;
+        laterStatus = val;
         stRow.querySelectorAll(".chip").forEach(b => b.classList.remove("active"));
         c.classList.add("active");
       });
       stRow.appendChild(c);
     });
+
+    const tagHint = document.createElement("div");
+    tagHint.className = "sub";
+    tagHint.textContent = "詰まり理由タグ（任意）";
 
     const tagRow = document.createElement("div");
     tagRow.className = "chip-row";
@@ -5201,43 +6902,36 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       c.className = "chip";
       c.textContent = tg;
       c.addEventListener("click", () => {
-        if (qrTags.has(tg)) qrTags.delete(tg);
-        else qrTags.add(tg);
-        c.classList.toggle("active", qrTags.has(tg));
+        if (laterTags.has(tg)) laterTags.delete(tg);
+        else laterTags.add(tg);
+        c.classList.toggle("active", laterTags.has(tg));
       });
       tagRow.appendChild(c);
     });
 
     const memoIn = document.createElement("input");
     memoIn.className = "input";
-    memoIn.placeholder = "1行教訓（例: 後ろからDPに気づけず20分溶かした）";
+    memoIn.placeholder = "1行メモ（任意・空欄のままマークしてもOK）";
     memoIn.addEventListener("keydown", e => {
       if (e.key === "Enter" && (e.isComposing || e.keyCode === 229)) e.preventDefault();
     });
-
-    const aiLabel = document.createElement("label");
-    aiLabel.style.cssText = "display:flex;align-items:center;gap:6px;font-size:11.5px;color:#cbd5e1;margin-bottom:9px;cursor:pointer;";
-    const aiChk = document.createElement("input");
-    aiChk.type = "checkbox";
-    aiLabel.append(aiChk, document.createTextNode("🤖 AI相談メモにも送る"));
 
     const saveBtn = document.createElement("button");
     saveBtn.type = "button";
     saveBtn.className = "btn btn-solved";
     saveBtn.style.width = "100%";
-    saveBtn.textContent = "✓ 振り返りを保存";
+    saveBtn.textContent = "⏭ マークして保存";
     saveBtn.addEventListener("click", async () => {
       if (saveBtn.disabled) return;
       saveBtn.disabled = true;
       const sec = getElapsedSec();
       const timeTag = sec > 0 ? "[所要" + Math.max(1, Math.round(sec / 60)) + "分] " : "";
       const rawMemo = memoIn.value.trim();
-      const fullMemo = timeTag + (rawMemo || qrStatus);
-      if (timerState.running) {
-        timerState = { running: false, accumSec: 0, startEpochMs: 0 };
-        renderClock();
-        await saveTimerState();
-      }
+      const fullMemo = timeTag + (rawMemo || (laterStatus === "解説AC" ? "解説AC" : "また今度解く"));
+      if (tickId) { clearInterval(tickId); tickId = null; }
+      timerState = { running: false, accumSec: 0, startEpochMs: 0 };
+      renderClock();
+      await saveTimerState();
       safeSendMessage(
         {
           type: "SAVE_QUICK_REVIEW",
@@ -5245,34 +6939,34 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
             problem_id: problemId,
             title: rawTitle,
             problem_url: problemUrl,
-            status: qrStatus,
-            tags: Array.from(qrTags),
+            status: laterStatus,
+            tags: Array.from(laterTags),
             memo: fullMemo,
             prevention: rawMemo,
             elapsed_sec: sec,
             code_snippet: prefilledCode,
-            send_ai: aiChk.checked,
+            send_ai: false,
           },
         },
         res => {
           saveBtn.disabled = false;
           if (!res) return;
-          qrPanel.classList.remove("open");
+          laterPanel.classList.remove("open");
           memoIn.value = "";
-          aiChk.checked = false;
-          showExtToast(res && res.syncedToServer
-            ? "✓ 弱点カルテへ即時保存しました！"
-            : "✓ 拡張機能に蓄えました（更新時にまとめて反映）");
+          showExtToast(laterStatus === "解説AC"
+            ? "📖 解説ACとして復習リストへ記録しました"
+            : "⏭ 「また今度」にマークしました（復習リストへ追加）");
         }
       );
     });
 
-    qrPanel.append(head, stRow, tagHint, tagRow, memoIn, aiLabel, saveBtn);
+    laterPanel.append(head, stRow, tagHint, tagRow, memoIn, saveBtn);
   })();
 
   function closeAllPanels() {
+    acPanel.classList.remove("open");
     hintPanel.classList.remove("open");
-    qrPanel.classList.remove("open");
+    laterPanel.classList.remove("open");
     gearPanel.classList.remove("open");
   }
 
@@ -5283,10 +6977,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       if (open) hintPanel.classList.add("open");
     });
   }
-  btnQr.addEventListener("click", () => {
-    const open = !qrPanel.classList.contains("open");
+  btnLater.addEventListener("click", () => {
+    const open = !laterPanel.classList.contains("open");
     closeAllPanels();
-    if (open) qrPanel.classList.add("open");
+    if (open) laterPanel.classList.add("open");
   });
   btnGear.addEventListener("click", () => {
     const open = !gearPanel.classList.contains("open");
@@ -5294,8 +6988,8 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (open) gearPanel.classList.add("open");
   });
 
-  bar.append(pidSpan, clockSpan, btnTimer, btnSolved, btnQr, btnHint, btnGear);
-  wrap.append(hintPanel, qrPanel, gearPanel, bar, pillBtn, toastEl);
+  bar.append(pidSpan, clockSpan, btnTimer, btnReset, btnAcReview, btnHint, btnLater, btnGear);
+  wrap.append(acPanel, hintPanel, laterPanel, gearPanel, bar, pillBtn, toastEl);
   shadow.append(styleEl, wrap);
   document.body.appendChild(host);
   initBarState();

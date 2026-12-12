@@ -164,6 +164,21 @@ function apiPost(url, payload) {
   return fetch(apiUrl(url), opts);
 }
 
+async function apiPostJson(url, payload) {
+  const res = await apiPost(url, payload);
+  const text = await res.text();
+  let json = {};
+  try {
+    json = text ? JSON.parse(text) : {};
+  } catch (_) {
+    throw new Error(`HTTP ${res.status} (サーバー応答がJSONではありません。server.pyを再起動してください)`);
+  }
+  if (!res.ok) {
+    throw new Error(json.error || `HTTP ${res.status}`);
+  }
+  return json;
+}
+
 function diffBadgeHtml(diff, extra = "") {
   const b = diffBucket(diff);
   const m = DIFF_META[b];
@@ -357,6 +372,7 @@ function renderAll() {
   renderWeakness();
   renderSimilarQuickChips();
   renderVconAll();
+  renderCurriculumAndCustom();
 }
 
 function renderHeader() {
@@ -803,7 +819,7 @@ function getFilteredUnsolved() {
   const maxD = maxVal === "" ? null : Number(maxVal);
   const sortMode = document.getElementById("unsolved-sort").value;
 
-  const KNOWN_SERIES = new Set(["abc", "arc", "agc", "dp", "typical90", "tessoku-book", "tdpc", "practice2", "joi"]);
+  const KNOWN_SERIES = new Set(["abc", "arc", "agc", "dp", "typical90", "tessoku-book", "tdpc", "practice2", "aalc", "game", "ndpc", "math-and-algorithm", "joi", "awc"]);
   const matchesSeries = p => {
     if (APP.unsolvedSeries === "all") return true;
     if (APP.unsolvedSeries === "other") return !KNOWN_SERIES.has(p.s);
@@ -2552,9 +2568,12 @@ function renderDailyMission() {
   const tagMap = APP.data?.problem_tags || {};
   box.innerHTML = plan.items.map(it => {
     const isReac = it.kind === "reac";
+    const isAntiOverfit = it.kind === "anti_overfit";
     const kindBadge = isReac
       ? `<span class="status-badge badge-reac">既AC復習 (SR)</span>`
-      : `<span class="status-badge badge-new">未AC演習</span>`;
+      : (isAntiOverfit
+        ? `<span class="status-badge" style="background:rgba(167,139,250,0.22);color:#c4b5fd;border:1px solid rgba(167,139,250,0.4);">🧪 過学習防止・自作初見</span>`
+        : `<span class="status-badge badge-new">未AC演習</span>`);
     const metaParts = [`目安 ${it.target_min || 20}分`];
     if (it.next_due_date) metaParts.push(`次回 ${it.next_due_date}`);
     const itemTags = (it.tags && it.tags.length ? it.tags : (tagMap[it.problem_id] || [])).slice(0, 4);
@@ -2571,6 +2590,7 @@ function renderDailyMission() {
       : `
         <div class="sr-btn-row server-only">
           <button type="button" class="btn btn-sm ${it.done ? "btn-ac-on" : "btn-primary"}" data-action="toggle-daily-done" data-slot="${escapeHtml(it.slot_id)}" data-done="${it.done ? "0" : "1"}">${it.done ? "✓ 完了済（戻す）" : "完了にする"}</button>
+          ${isAntiOverfit ? `<button type="button" class="btn btn-sm btn-primary" data-action="open-custom-gen" data-source-item-id="${escapeHtml(it.problem_id || "")}" data-diff="${escapeHtml(String(it.difficulty || 1600))}" data-site="自作初見">🧪 問題を開いて解く</button>` : ""}
         </div>`;
 
     return `
@@ -2581,17 +2601,17 @@ function renderDailyMission() {
             <span class="meta-inline">${escapeHtml(metaParts.join(" · "))}</span>
           </div>
           <div style="display:flex;gap:2px;">
-            <a class="btn btn-sm btn-ghost" href="${safeHref(it.url)}" target="_blank" rel="noopener">問題 ↗</a>
+            ${isAntiOverfit ? "" : `<a class="btn btn-sm btn-ghost" href="${safeHref(it.url)}" target="_blank" rel="noopener">問題 ↗</a>
             <button type="button" class="btn btn-sm btn-ghost" data-action="start-solve-timer" data-pid="${escapeHtml(it.problem_id)}" data-title="${escapeHtml(it.title)}" data-url="${safeHref(it.url)}" data-min="${Number(it.target_min || 20)}" title="経過時間を計測">▶ 計測</button>
             <button type="button" class="btn btn-sm btn-ghost server-only" data-action="open-review-modal" data-pid="${escapeHtml(it.problem_id)}" data-url="${safeHref(it.url)}" data-mode="hint" title="解答前ヒント（ネタバレなし）を開く">💡</button>
-            <button type="button" class="btn btn-sm btn-ghost server-only" data-action="open-quick-review" data-pid="${escapeHtml(it.problem_id)}" data-title="${escapeHtml(it.title)}" data-url="${safeHref(it.url)}" data-slot="${escapeHtml(it.slot_id)}" title="10秒クイック振り返り">🔍</button>
+            <button type="button" class="btn btn-sm btn-ghost server-only" data-action="open-quick-review" data-pid="${escapeHtml(it.problem_id)}" data-title="${escapeHtml(it.title)}" data-url="${safeHref(it.url)}" data-slot="${escapeHtml(it.slot_id)}" title="10秒クイック振り返り">🔍</button>`}
             <button type="button" class="btn btn-sm btn-ghost server-only" data-action="reroll-daily-slot" data-slot="${escapeHtml(it.slot_id)}" title="この1枠だけ差し替え">↻</button>
           </div>
         </div>
         <div class="wl-title" style="font-size:13.5px;">
-          <a class="mono" href="${safeHref(it.url)}" target="_blank" rel="noopener">${escapeHtml(it.problem_id)}</a>
-          <span>${escapeHtml(it.title)}</span>
-          ${(() => { const pi = (APP.data?.problem_index || {})[it.problem_id]; return pi ? renderUnsolvedDiffCell({ d: it.difficulty ?? pi.d, md: pi.md, mdk: pi.mdk }) : diffBadgeHtml(it.difficulty); })()}
+          ${isAntiOverfit ? `<strong>${escapeHtml(it.title)}</strong>` : `<a class="mono" href="${safeHref(it.url)}" target="_blank" rel="noopener">${escapeHtml(it.problem_id)}</a>
+          <span>${escapeHtml(it.title)}</span>`}
+          ${(() => { if (isAntiOverfit) return `${diffBadgeHtml(it.difficulty)} <button type="button" class="ai-diff-why" data-why="${escapeHtml(it.ai_reason || "現代ABC基準のAI3軸査定による推定Diffです。")}" data-title="${escapeHtml(it.title || it.problem_id)}" data-diff="${escapeHtml(String(it.difficulty || ""))}" title="${escapeHtml(it.ai_reason || "クリックでAI査定の根拠を表示")}" style="background:none;border:none;padding:0 3px;font-size:10.5px;color:#c4b5fd;cursor:pointer;text-decoration:underline dotted;">AI査定ⓘ</button>`; const pi = (APP.data?.problem_index || {})[it.problem_id]; return pi ? renderUnsolvedDiffCell({ d: it.difficulty ?? pi.d, md: pi.md, mdk: pi.mdk }) : diffBadgeHtml(it.difficulty); })()}
         </div>
         ${itemTagsHtml}
         <div class="mission-reason"><strong>なぜ今日有益か:</strong> ${escapeHtml(it.reason || it.role || "")}</div>
@@ -2602,6 +2622,27 @@ function renderDailyMission() {
 }
 
 let DM_UPDATING = false;
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-action='open-custom-gen']");
+  if (!btn) return;
+  const sourceItemId = btn.dataset.sourceItemId || "";
+  const diffVal = Number(btn.dataset.diff || 1650);
+  const siteLabel = btn.dataset.site || "外部";
+  const tabBtn = document.querySelector(".tab-btn[data-tab='curriculum']");
+  if (tabBtn) tabBtn.click();
+  setTimeout(() => {
+    const genBtn = document.getElementById("btn-cp-generate");
+    if (genBtn) genBtn.scrollIntoView({ behavior: "smooth", block: "center" });
+    if (sourceItemId && typeof triggerCustomProblemGenerate === "function") {
+      triggerCustomProblemGenerate({
+        sourceItemId,
+        difficulty: diffVal,
+        topic: `外部良問アレンジ (${siteLabel})`,
+      });
+    }
+  }, 80);
+});
+
 async function setDailyMode(mode, regenerate = false, focusOverride = null) {
   if (!APP.serverMode) {
     showToast("モード切替・再編成はローカルサーバー接続中に利用できます");
@@ -4046,6 +4087,700 @@ function bindVconEvents() {
   });
 }
 
+
+// =============================================================================
+// Structured Curriculum & Real C++ Judge Custom Problems (v2.15.0)
+// =============================================================================
+let ACTIVE_CUSTOM_PROBLEM_ID = null;
+
+function renderCurriculumAndCustom() {
+  const cur = APP.data?.curriculum;
+  const cntBadge = document.getElementById("cnt-curriculum");
+  if (cur && cntBadge) cntBadge.textContent = `${Math.round(cur.pct || 0)}%`;
+  const rndOpt = document.querySelector("#cp-topic option[value^='外部良問アレンジ: ランダム']");
+  if (rndOpt && cur && cur.external_pool_count) {
+    rndOpt.textContent = `🎲 外部良問アレンジ: ランダム未挑戦（全${Number(cur.external_pool_count).toLocaleString()}種プール）`;
+  }
+
+  const pill = document.getElementById("cur-overall-pill");
+  const bar = document.getElementById("cur-overall-bar");
+  const grid = document.getElementById("cur-modules-grid");
+  if (cur && pill && bar && grid) {
+    pill.textContent = `${cur.done_count || 0} / ${cur.total_count || 0} 問 (${cur.pct || 0}%)`;
+    bar.style.width = `${Math.min(100, Math.max(0, cur.pct || 0))}%`;
+    grid.innerHTML = (cur.modules || []).map(mod => {
+      const itemsHtml = (mod.items || []).map(it => {
+        const siteColor = it.site === "AtCoder" ? "#38bdf8" : "#a78bfa";
+        const isBlind = Boolean(it.blind || !it.auto_tracked);
+        const checkHtml = it.auto_tracked
+          ? `<span class="badge" style="background:${it.done ? "rgba(34,197,94,0.22)" : "rgba(148,163,184,0.14)"};color:${it.done ? "#86efac" : "#94a3b8"};">${it.done ? "✓ AC" : "未AC"}</span>`
+          : `<div style="display:inline-flex;align-items:center;gap:6px;flex-shrink:0;">
+               ${APP.serverMode ? `<button type="button" class="btn btn-sm cur-remix-btn" data-source-item-id="${escapeHtml(it.id)}" data-diff="${escapeHtml(String(it.diff || 1600))}" data-site="自作初見" title="この単元の完全初見アレンジ自作問題を生成してローカルジャッジで解く">🧪 解く</button>` : ""}
+               <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;font-size:11.5px;color:${it.done ? "#86efac" : "#cbd5e1"};">
+                 <input type="checkbox" class="cur-ext-chk" data-item-id="${escapeHtml(it.id)}" ${it.done ? "checked" : ""} ${APP.serverMode ? "" : "disabled"} />
+                 ${it.done ? "AC済" : "未"}
+               </label>
+             </div>`;
+        const titleHtml = isBlind
+          ? `<span style="color:${it.done ? "#94a3b8" : "#e2e8f0"};text-decoration:${it.done ? "line-through" : "none"};font-size:12.5px;">${escapeHtml(it.title)}</span>`
+          : `<a href="${escapeHtml(it.url)}" target="_blank" rel="noopener" style="color:${it.done ? "#94a3b8" : "#e2e8f0"};text-decoration:${it.done ? "line-through" : "none"};font-size:12.5px;">${escapeHtml(it.title)}</a>`;
+        return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;border-radius:8px;background:rgba(15,23,42,0.45);border:1px solid rgba(148,163,184,0.12);">
+          <div style="min-width:0;flex:1;">
+            <span style="font-size:10.5px;font-weight:700;color:${siteColor};margin-right:6px;">[${escapeHtml(it.site)}]</span>
+            ${titleHtml}
+            <span style="margin-left:6px;">${diffBadgeHtml(it.diff)}</span>${it.diff_source === "ai" ? `<button type="button" class="ai-diff-why" data-why="${escapeHtml(it.ai_reason || "現代ABC基準のAI3軸査定による推定Diffです。")}" data-title="${escapeHtml(it.title || it.id)}" data-diff="${escapeHtml(String(it.diff || ""))}" title="${escapeHtml(it.ai_reason || "クリックでAI査定の根拠を表示")}" style="background:none;border:none;padding:0 3px;margin-left:3px;font-size:10.5px;color:#c4b5fd;cursor:pointer;text-decoration:underline dotted;">AI査定ⓘ</button>` : ""}
+          </div>
+          ${checkHtml}
+        </div>`;
+      }).join("");
+      return `<div class="pre-box" style="margin:0;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
+          <div style="font-weight:700;font-size:13.5px;color:#f8fafc;">${escapeHtml(mod.title)}</div>
+          <span class="mono" style="font-size:11.5px;color:#93c5fd;">${mod.done_count}/${mod.total_count} (${mod.pct}%)</span>
+        </div>
+        <div class="card-sub" style="margin-bottom:8px;">${escapeHtml(mod.target || "")}</div>
+        <div style="height:5px;border-radius:999px;background:rgba(148,163,184,0.15);overflow:hidden;margin-bottom:10px;">
+          <div style="height:100%;width:${Math.min(100, mod.pct || 0)}%;background:#22c55e;"></div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:5px;">${itemsHtml}</div>
+      </div>`;
+    }).join("");
+
+    grid.querySelectorAll(".cur-ext-chk").forEach(chk => {
+      chk.addEventListener("change", async () => {
+        const itemId = chk.dataset.itemId;
+        try {
+          const json = await apiPostJson("/api/curriculum/toggle", { item_id: itemId });
+          if (json && json.curriculum) {
+            APP.data.curriculum = json.curriculum;
+            renderCurriculumAndCustom();
+            showToast(json.done ? "✓ カリキュラム問題を完了にしました" : "未完了に戻しました");
+          }
+        } catch (err) {
+          showToast(`⚠ 更新エラー: ${err.message}`);
+        }
+      });
+    });
+    grid.querySelectorAll(".cur-remix-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const sourceItemId = btn.dataset.sourceItemId || "";
+        const diffVal = Number(btn.dataset.diff || 1600);
+        const siteLabel = btn.dataset.site || "外部";
+        const genBtn = document.getElementById("btn-cp-generate");
+        if (genBtn) genBtn.scrollIntoView({ behavior: "smooth", block: "center" });
+        triggerCustomProblemGenerate({
+          sourceItemId,
+          difficulty: diffVal,
+          topic: `外部良問アレンジ (${siteLabel})`,
+        });
+      });
+    });
+  }
+
+  renderCustomProblemsList();
+}
+
+function renderCustomProblemsList() {
+  const listEl = document.getElementById("cp-list");
+  const viewerEl = document.getElementById("cp-viewer");
+  if (!listEl || !viewerEl) return;
+  const items = APP.data?.custom_problems || [];
+  if (!items.length) {
+    listEl.innerHTML = `<div class="card-sub">まだ自作問題はありません。上の「✨ 自作問題を生成」で作成してください。</div>`;
+    viewerEl.innerHTML = `<div class="empty-state">「✨ 自作問題を生成」を押すと、テストケース検証済みのオリジナル問題がここに表示されます。</div>`;
+    return;
+  }
+  if (!ACTIVE_CUSTOM_PROBLEM_ID || !items.some(x => x.id === ACTIVE_CUSTOM_PROBLEM_ID)) {
+    ACTIVE_CUSTOM_PROBLEM_ID = items[0].id;
+  }
+  listEl.innerHTML = items.map(p => {
+    const active = p.id === ACTIVE_CUSTOM_PROBLEM_ID;
+    const isAc = p.status === "AC";
+    const effDiff = Number(p.difficulty != null ? p.difficulty : (p.user_diff != null ? p.user_diff : 0));
+    const dColor = typeof diffColorHex === "function" ? diffColorHex(effDiff) : "#38bdf8";
+    const ratedTag = p.user_diff != null ? `🎯 ${effDiff}` : `Diff ${effDiff}`;
+    return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-radius:8px;cursor:pointer;border:1px solid ${active ? "#38bdf8" : "rgba(148,163,184,0.18)"};background:${active ? "rgba(56,189,248,0.12)" : "rgba(15,23,42,0.45)"};" class="cp-list-row" data-cp-id="${escapeHtml(p.id)}">
+      <div style="min-width:0;flex:1;">
+        <span class="badge" style="background:${isAc ? "rgba(34,197,94,0.22)" : "rgba(251,191,36,0.18)"};color:${isAc ? "#86efac" : "#fde047"};margin-right:6px;">${isAc ? "✓ AC" : "未AC"}</span>
+        <strong style="font-size:12.5px;color:#f8fafc;">${escapeHtml(p.title || p.id)}</strong>
+        <span class="card-sub" style="margin-left:6px;"><span style="color:${dColor};font-weight:700;">${escapeHtml(ratedTag)}</span> · ${(p.samples || []).length + (p.hidden_tests || []).length} cases${p.verified_by_ref ? " · 想定解検証済" : ""}</span>
+      </div>
+      ${APP.serverMode ? `<button type="button" class="btn btn-sm btn-ghost cp-del-btn" data-cp-del="${escapeHtml(p.id)}" title="削除">✕</button>` : ""}
+    </div>`;
+  }).join("");
+
+  listEl.querySelectorAll(".cp-list-row").forEach(row => {
+    row.addEventListener("click", (e) => {
+      if (e.target.closest(".cp-del-btn")) return;
+      ACTIVE_CUSTOM_PROBLEM_ID = row.dataset.cpId;
+      renderCustomProblemsList();
+    });
+  });
+  listEl.querySelectorAll(".cp-del-btn").forEach(btn => {
+    btn.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      const pid = btn.dataset.cpDel;
+      try {
+        const json = await apiPostJson("/api/custom_problem/delete", { problem_id: pid });
+        APP.data.custom_problems = json.custom_problems || [];
+        if (ACTIVE_CUSTOM_PROBLEM_ID === pid) ACTIVE_CUSTOM_PROBLEM_ID = null;
+        renderCustomProblemsList();
+        showToast("自作問題を削除しました");
+      } catch (err) {
+        showToast(`⚠ 削除エラー: ${err.message}`);
+      }
+    });
+  });
+
+  const cur = items.find(x => x.id === ACTIVE_CUSTOM_PROBLEM_ID);
+  if (!cur) return;
+  function repairEscapedLatex(s) {
+    return String(s || "")
+      .replace(/\x0c(rac|loor|orall)\b/g, "\\f$1")
+      .replace(/\x08(mod|inom|ig|igl|igr|egin|f)\b/g, "\\b$1")
+      .replace(/\t(imes|ext|frac)\b/g, "\\t$1");
+  }
+
+  function readBalancedGroup(str, startIdx) {
+    if (str[startIdx] !== "{") return null;
+    let depth = 0;
+    for (let i = startIdx; i < str.length; i++) {
+      if (str[i] === "{") depth++;
+      else if (str[i] === "}") {
+        depth--;
+        if (depth === 0) return { content: str.slice(startIdx + 1, i), end: i + 1 };
+      }
+    }
+    return null;
+  }
+
+  function replaceLatexTwoArg(str, cmdRegex, formatter) {
+    let out = "";
+    let i = 0;
+    while (i < str.length) {
+      cmdRegex.lastIndex = i;
+      const m = cmdRegex.exec(str);
+      if (!m) { out += str.slice(i); break; }
+      out += str.slice(i, m.index);
+      const g1 = readBalancedGroup(str, m.index + m[0].length);
+      if (!g1) { out += m[0]; i = m.index + m[0].length; continue; }
+      const g2 = readBalancedGroup(str, g1.end);
+      if (!g2) { out += m[0]; i = m.index + m[0].length; continue; }
+      out += formatter(g1.content, g2.content);
+      i = g2.end;
+    }
+    return out;
+  }
+
+  function replaceLatexOneArg(str, cmdRegex, formatter) {
+    let out = "";
+    let i = 0;
+    while (i < str.length) {
+      cmdRegex.lastIndex = i;
+      const m = cmdRegex.exec(str);
+      if (!m) { out += str.slice(i); break; }
+      out += str.slice(i, m.index);
+      const g1 = readBalancedGroup(str, m.index + m[0].length);
+      if (!g1) { out += m[0]; i = m.index + m[0].length; continue; }
+      out += formatter(g1.content);
+      i = g1.end;
+    }
+    return out;
+  }
+
+  function renderTexInline(tex, displayMode = false) {
+    const src = repairEscapedLatex(tex).trim();
+    if (!src) return "";
+    if (window.katex && typeof window.katex.renderToString === "function") {
+      try {
+        return window.katex.renderToString(src, { displayMode, throwOnError: false });
+      } catch (_) {}
+    }
+    let fb = escapeHtml(src);
+    fb = replaceLatexTwoArg(fb, /\\(?:d|t)?frac\s*/g, (a, b) => `<span class="atc-frac"><span class="num">${a}</span><span class="den">${b}</span></span>`);
+    fb = replaceLatexTwoArg(fb, /\\(?:d|t)?binom\s*/g, (a, b) => `C(${a}, ${b})`);
+    fb = replaceLatexOneArg(fb, /\\sqrt\s*/g, (a) => `√(${a})`);
+    fb = replaceLatexOneArg(fb, /\\pmod\s*/g, (a) => ` (mod ${a})`);
+    fb = replaceLatexOneArg(fb, /\\text\s*/g, (a) => a);
+    fb = fb
+      .replace(/\\le\b|\\leq\b/g, "≤")
+      .replace(/\\ge\b|\\geq\b/g, "≥")
+      .replace(/\\neq\b|\\ne\b/g, "≠")
+      .replace(/\\dots\b|\\ldots\b|\\cdots\b/g, "…")
+      .replace(/\\times\b/g, "×")
+      .replace(/\\cdot\b/g, "·")
+      .replace(/\\bmod\b/g, " mod ")
+      .replace(/\\sum(?![a-zA-Z])/g, "∑")
+      .replace(/\\prod(?![a-zA-Z])/g, "∏")
+      .replace(/\\infty\b/g, "∞")
+      .replace(/\\to\b|\\rightarrow\b/g, "→")
+      .replace(/\\lfloor\b/g, "⌊").replace(/\\rfloor\b/g, "⌋")
+      .replace(/\\lceil\b/g, "⌈").replace(/\\rceil\b/g, "⌉")
+      .replace(/\\left|\\right/g, "")
+      .replace(/\\ /g, " ")
+      .replace(/\^\{([^}]+)\}/g, "<sup>$1</sup>")
+      .replace(/\^([0-9a-zA-Z])/g, "<sup>$1</sup>")
+      .replace(/_\{([^}]+)\}/g, "<sub>$1</sub>")
+      .replace(/_([0-9a-zA-Z])/g, "<sub>$1</sub>");
+    return `<span class="atc-math-var">${fb}</span>`;
+  }
+
+  function extractBareLatexTokens(text, tokens) {
+    // Auto-detect bare LaTeX commands written without $...$ (e.g. \frac{N(N+1)}{2}, \binom{N}{2}, \sqrt{N}, \sum_{i=1}^{N})
+    let out = "";
+    let i = 0;
+    const twoArgCmd = /^\\(?:d|t)?(?:frac|binom)\b/;
+    const oneArgCmd = /^\\(?:sqrt|pmod|overline|underline|hat|tilde|vec|mathrm|mathbf|text)\b/;
+    const symCmd = /^\\(?:sum|prod|le|leq|ge|geq|neq|ne|times|cdot|dots|ldots|cdots|bmod|lfloor|rfloor|lceil|rceil|infty|to|rightarrow)(?![a-zA-Z])(?:_\{[^}]+\}|_[0-9a-zA-Z])?(?:\^\{[^}]+\}|\^[0-9a-zA-Z])?/;
+    while (i < text.length) {
+      if (text[i] === "\\") {
+        const slice = text.slice(i);
+        const m2 = slice.match(twoArgCmd);
+        if (m2) {
+          let pos = i + m2[0].length;
+          while (pos < text.length && text[pos] === " ") pos++;
+          const g1 = readBalancedGroup(text, pos);
+          if (g1) {
+            let pos2 = g1.end;
+            while (pos2 < text.length && text[pos2] === " ") pos2++;
+            const g2 = readBalancedGroup(text, pos2);
+            if (g2) {
+              const rawCmd = text.slice(i, g2.end);
+              const idx = tokens.length;
+              tokens.push(renderTexInline(rawCmd, false));
+              out += `@@MATH_TOK_${idx}@@`;
+              i = g2.end;
+              continue;
+            }
+          }
+        }
+        const m1 = slice.match(oneArgCmd);
+        if (m1) {
+          let pos = i + m1[0].length;
+          while (pos < text.length && text[pos] === " ") pos++;
+          const g1 = readBalancedGroup(text, pos);
+          if (g1) {
+            const rawCmd = text.slice(i, g1.end);
+            const idx = tokens.length;
+            tokens.push(renderTexInline(rawCmd, false));
+            out += `@@MATH_TOK_${idx}@@`;
+            i = g1.end;
+            continue;
+          }
+        }
+        const ms = slice.match(symCmd);
+        if (ms) {
+          const idx = tokens.length;
+          tokens.push(renderTexInline(ms[0], false));
+          out += `@@MATH_TOK_${idx}@@`;
+          i += ms[0].length;
+          continue;
+        }
+      }
+      out += text[i];
+      i++;
+    }
+    return out;
+  }
+
+  function renderAtCoderText(raw, isBareMath = false) {
+    const str = repairEscapedLatex(raw);
+    if (!str) return "";
+    if (isBareMath && !str.includes("$") && !str.includes("\\(") && /\\(le|ge|dots|times|neq|frac|binom|sqrt|sum)|[_^]/.test(str)) {
+      return renderTexInline(str, false);
+    }
+    const tokens = [];
+    let out = str.replace(/\$\$([\s\S]+?)\$\$/g, (_, m) => {
+      const idx = tokens.length;
+      tokens.push(renderTexInline(m, true));
+      return `@@MATH_TOK_${idx}@@`;
+    });
+    out = out.replace(/\\\[([\s\S]+?)\\\]/g, (_, m) => {
+      const idx = tokens.length;
+      tokens.push(renderTexInline(m, true));
+      return `@@MATH_TOK_${idx}@@`;
+    });
+    out = out.replace(/\\\(([^\n]+?)\\\)/g, (_, m) => {
+      const idx = tokens.length;
+      tokens.push(renderTexInline(m, false));
+      return `@@MATH_TOK_${idx}@@`;
+    });
+    out = out.replace(/\$([^\n$]+?)\$/g, (_, m) => {
+      const idx = tokens.length;
+      tokens.push(renderTexInline(m, false));
+      return `@@MATH_TOK_${idx}@@`;
+    });
+    out = extractBareLatexTokens(out, tokens);
+    out = escapeHtml(out).replace(/\n/g, "<br>");
+    out = out.replace(/@@MATH_TOK_(\d+)@@/g, (_, idx) => tokens[Number(idx)] || "");
+    return out;
+  }
+
+  const constraintLines = String(cur.constraints || "")
+    .split(/\r?\n/)
+    .map(l => l.replace(/^[-*・]\s*/, "").trim())
+    .filter(Boolean);
+  const constraintsHtml = constraintLines.length
+    ? `<ul class="atc-constraints">${constraintLines.map(l => `<li>${renderAtCoderText(l, true)}</li>`).join("")}</ul>`
+    : `<div class="card-sub">-</div>`;
+
+  const samplesHtml = (cur.samples || []).map((s, idx) => {
+    const num = idx + 1;
+    return `
+      <div class="atc-sample-block">
+        <div class="atc-h3">
+          <span>入力例 ${num}</span>
+          <button type="button" class="atc-copy-btn cp-copy-sample" data-copy-kind="in" data-sample-idx="${idx}">📋 Copy</button>
+        </div>
+        <pre class="atc-pre">${escapeHtml(s.input || "")}</pre>
+        <div class="atc-h3" style="margin-top:10px;">
+          <span>出力例 ${num}</span>
+          <button type="button" class="atc-copy-btn cp-copy-sample" data-copy-kind="out" data-sample-idx="${idx}">📋 Copy</button>
+        </div>
+        <pre class="atc-pre">${escapeHtml(s.output || "")}</pre>
+        ${s.explanation ? `<div style="margin-top:8px;font-size:13px;color:#cbd5e1;">${renderAtCoderText(s.explanation)}</div>` : ""}
+      </div>`;
+  }).join("");
+
+  const totalCases = (cur.samples || []).length + (cur.hidden_tests || []).length;
+  viewerEl.innerHTML = `
+    <div class="atc-stmt">
+      <div class="atc-title-bar">
+        <div class="atc-title">${escapeHtml(cur.title || cur.id)}</div>
+        <div class="atc-meta">実行時間制限: ${((cur.time_limit_ms || 2000) / 1000).toFixed(1)} sec / テスト計 ${totalCases}件 (Sample ${(cur.samples || []).length} + Hidden ${(cur.hidden_tests || []).length})${cur.verified_by_ref ? " · ✓ 想定解検算済" : ""}</div>
+      </div>
+      <div class="atc-sec">
+        <div class="atc-h3"><span>問題文</span></div>
+        <div>${renderAtCoderText(cur.statement || "")}</div>
+      </div>
+      <div class="atc-sec">
+        <div class="atc-h3"><span>制約</span></div>
+        ${constraintsHtml}
+      </div>
+      <div class="atc-sec">
+        <div class="atc-h3"><span>入力</span></div>
+        <pre class="atc-pre">${renderAtCoderText(cur.input_format || "", true)}</pre>
+      </div>
+      <div class="atc-sec">
+        <div class="atc-h3"><span>出力</span></div>
+        <div>${renderAtCoderText(cur.output_format || "")}</div>
+      </div>
+      ${samplesHtml}
+      <div class="cp-rate-box ${cur.status === "AC" ? "is-ac" : ""}">
+        ${(() => {
+          const aiDiff = Number(cur.estimated_diff != null ? cur.estimated_diff : (cur.difficulty || 1600));
+          const hasUser = cur.user_diff != null;
+          const effDiff = Number(cur.difficulty != null ? cur.difficulty : (hasUser ? cur.user_diff : aiDiff));
+          const bInfo = cur.bayes_diff_info || null;
+          const delta = effDiff - aiDiff;
+          const deltaStr = delta === 0 ? "±0" : (delta > 0 ? `+${delta}` : `${delta}`);
+          const dColor = typeof diffColorHex === "function" ? diffColorHex(effDiff) : "#38bdf8";
+          return `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+              <div style="font-size:12.5px;font-weight:700;color:#f8fafc;">
+                🎯 ${cur.status === "AC" ? "AC後の体感Diff査定・決定" : "この自作問題のDiff査定・決定"}
+              </div>
+              <div class="mono" style="font-size:12px;">
+                現在: <strong style="color:${dColor};font-size:13.5px;">${effDiff}</strong>
+                ${hasUser ? `<span style="color:#94a3b8;margin-left:6px;">(AI予想 ${aiDiff} / ${deltaStr})</span>` : `<span style="color:#94a3b8;margin-left:6px;">(AI予想)</span>`}
+              </div>
+            </div>
+            <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-bottom:7px;">
+              ${[-300, -150, -50, 50, 150, 300].map(d => `<button type="button" class="chip cp-rate-delta" data-delta="${d}" style="padding:2px 8px;font-size:11px;">${d > 0 ? "+" + d : d}</button>`).join("")}
+            </div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+              <input class="input mono" id="cp-rate-input" type="number" min="0" max="4000" step="1" value="${effDiff}" style="width:94px;" />
+              <input class="input" id="cp-rate-note" type="text" value="${escapeHtml(cur.user_diff_note || "")}" placeholder="一言メモ（任意: 例 典型気づけば簡単）" style="flex:1;min-width:140px;" />
+              <label style="display:inline-flex;align-items:center;gap:4px;font-size:11px;color:#cbd5e1;cursor:pointer;" title="ONならAI事前分布とベイズ更新で滑らかに融合、OFFなら入力値をそのまま上書き"><input type="checkbox" id="cp-rate-bayes" checked />ベイズ更新</label>
+              <button type="button" class="btn btn-sm btn-primary server-only" id="btn-cp-rate-save">💾 Diffを決定</button>
+              ${hasUser ? `<button type="button" class="btn btn-sm btn-ghost server-only" id="btn-cp-rate-reset">↩ AI予想に戻す</button>` : ""}
+            </div>`;
+        })()}
+      </div>
+      <details style="margin-top:14px;padding-top:10px;border-top:1px solid rgba(148,163,184,0.2);font-size:12.5px;color:#94a3b8;">
+        <summary style="cursor:pointer;color:#fde047;font-weight:700;">💡 罠の意図・着想元・解説・想定解C++を見る（AC後または降参時）</summary>
+        ${(cur.inspiration_note || cur.source_title) ? `<div style="margin-top:8px;color:#c4b5fd;"><strong>着想元・アレンジメモ:</strong> ${escapeHtml(cur.source_title ? `[${cur.source_site || "外部"}] ${cur.source_title} — ` : "")}${escapeHtml(cur.inspiration_note || "")}</div>` : ""}
+        <div style="margin-top:8px;color:#e2e8f0;"><strong>罠の意図:</strong> ${renderAtCoderText(cur.trap_intent || "-")}</div>
+        <div style="margin-top:8px;color:#cbd5e1;"><strong>解説:</strong><br>${renderAtCoderText(cur.editorial || "-")}</div>
+        ${cur.reference_cpp ? `<pre class="atc-pre" style="margin-top:10px;color:#86efac;font-size:11.5px;">${escapeHtml(cur.reference_cpp)}</pre>` : ""}
+      </details>
+    </div>
+  `;
+
+  viewerEl.querySelectorAll(".cp-rate-delta").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const inp = document.getElementById("cp-rate-input");
+      if (!inp) return;
+      const curVal = Number(inp.value || cur.difficulty || 1600);
+      const nextVal = Math.max(0, Math.min(4000, Math.round(curVal + Number(btn.dataset.delta || 0))));
+      inp.value = String(nextVal);
+    });
+  });
+
+  document.getElementById("btn-cp-rate-save")?.addEventListener("click", async () => {
+    const inp = document.getElementById("cp-rate-input");
+    const noteEl = document.getElementById("cp-rate-note");
+    const val = Number(inp?.value);
+    if (!Number.isFinite(val) || val < 0 || val > 4000) {
+      showToast("Diffは 0〜4000 の整数で入力してください");
+      return;
+    }
+    try {
+      const useBayes = document.getElementById("cp-rate-bayes")?.checked !== false;
+      const json = await apiPostJson("/api/custom_problem/rate", {
+        problem_id: cur.id,
+        user_diff: Math.round(val),
+        note: noteEl?.value || "",
+        use_bayes: useBayes,
+      });
+      APP.data.custom_problems = json.custom_problems || [];
+      renderCustomProblemsList();
+      const b = json.problem?.bayes_diff_info;
+      if (b) {
+        showToast(`✓ ベイズ更新: 事前${b.prior} + あなた${b.user} ⇒ 事後 ${b.posterior} (重み ${Math.round(b.weight * 100)}%)`);
+      } else {
+        showToast(`✓ Diffを ${Math.round(val)} に決定しました`);
+      }
+    } catch (err) {
+      showToast(`⚠ Diff保存エラー: ${err.message}`);
+    }
+  });
+
+  document.getElementById("btn-cp-rate-reset")?.addEventListener("click", async () => {
+    try {
+      const json = await apiPostJson("/api/custom_problem/rate", {
+        problem_id: cur.id,
+        user_diff: null,
+        note: "",
+      });
+      APP.data.custom_problems = json.custom_problems || [];
+      renderCustomProblemsList();
+      showToast("↩ AI予想Diffに戻しました");
+    } catch (err) {
+      showToast(`⚠ リセットエラー: ${err.message}`);
+    }
+  });
+
+  viewerEl.querySelectorAll(".cp-copy-sample").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      const idx = Number(btn.dataset.sampleIdx);
+      const kind = btn.dataset.copyKind;
+      const s = (cur.samples || [])[idx];
+      if (!s) return;
+      const txt = kind === "in" ? String(s.input || "") : String(s.output || "");
+      try {
+        await navigator.clipboard.writeText(txt);
+        const orig = btn.textContent;
+        btn.textContent = "✓ Copied!";
+        setTimeout(() => { btn.textContent = orig; }, 1400);
+      } catch (_) {
+        showToast("⚠ コピーに失敗しました");
+      }
+    });
+  });
+}
+
+document.getElementById("btn-cp-paste")?.addEventListener("click", async () => {
+  try {
+    const txt = await navigator.clipboard.readText();
+    document.getElementById("cp-code-input").value = txt;
+    showToast("📋 クリップボードから貼り付けました");
+  } catch (err) {
+    showToast("⚠ クリップボード読取に失敗しました（Ctrl+Vで貼付してください）");
+  }
+});
+
+async function triggerCustomProblemGenerate(opts = {}) {
+  const btn = document.getElementById("btn-cp-generate");
+  const stEl = document.getElementById("cp-gen-status");
+  const topic = opts.topic || document.getElementById("cp-topic")?.value || "Bug DNA: 境界・添字・二分探索";
+  const diff = Number(opts.difficulty || document.getElementById("cp-diff-custom")?.value || document.getElementById("cp-diff")?.value || 1750);
+  const sourceItemId = opts.sourceItemId || "";
+  if (btn) btn.disabled = true;
+  if (stEl) {
+    stEl.textContent = sourceItemId
+      ? "⏳ 外部良問エッセンスをアレンジしてオリジナル問題＆テストケースを生成・検算中..."
+      : "⏳ Geminiで問題＆テストケースを生成し、想定解で検算中...";
+  }
+  try {
+    const payload = { topic, difficulty: diff };
+    if (sourceItemId) payload.source_item_id = sourceItemId;
+    const json = await apiPostJson("/api/custom_problem/generate", payload);
+    APP.data.custom_problems = json.custom_problems || [];
+    if (json.problem?.id) ACTIVE_CUSTOM_PROBLEM_ID = json.problem.id;
+    renderCustomProblemsList();
+    const jRes = document.getElementById("cp-judge-result");
+    if (jRes) jRes.innerHTML = "";
+    const rBox = document.getElementById("cp-ai-review-box");
+    if (rBox) rBox.style.display = "none";
+    const rBtn = document.getElementById("btn-cp-ai-review");
+    if (rBtn) rBtn.style.display = "none";
+    if (stEl) stEl.textContent = json.problem?.verified_by_ref ? "✓ 生成＆想定解C++による全ケース検算OK！" : "✓ 生成完了";
+    showToast("✨ 自作問題を生成しました！");
+  } catch (err) {
+    if (stEl) stEl.textContent = `⚠ ${err.message}`;
+    showToast(`⚠ 生成失敗: ${err.message}`);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+document.getElementById("cp-diff")?.addEventListener("change", (e) => {
+  const customEl = document.getElementById("cp-diff-custom");
+  if (customEl && e.target?.value) customEl.value = e.target.value;
+});
+document.getElementById("btn-cp-generate")?.addEventListener("click", () => {
+  triggerCustomProblemGenerate();
+});
+
+
+document.getElementById("btn-reset-review-patterns")?.addEventListener("click", async () => {
+  if (!APP.serverMode) {
+    showToast("初期化はローカルサーバー接続中に利用できます");
+    return;
+  }
+  const ok = window.confirm(
+    "振り返り（弱点ログ・レビューキュー）と典型図鑑を初期化しますか？\n※念のため data/backups/ に自動バックアップが保存されます。"
+  );
+  if (!ok) return;
+  const btn = document.getElementById("btn-reset-review-patterns");
+  if (btn) btn.disabled = true;
+  try {
+    const json = await apiPostJson("/api/system/reset_review_and_patterns", {});
+    if (json.state) APP.data.state = json.state;
+    APP.data.review_queue = json.review_queue || [];
+    APP.data.pattern_book = json.pattern_book || [];
+    if (json.bug_dna) APP.data.bug_dna = json.bug_dna;
+    if (typeof renderAll === "function") renderAll();
+    const cl = json.cleared || {};
+    showToast(`✓ 振り返り・図鑑を初期化しました（弱点ログ ${cl.weakness_logs || 0}件 / キュー ${cl.review_queue || 0}件 / 図鑑 ${cl.pattern_book || 0}件）`);
+  } catch (err) {
+    showToast(`⚠ 初期化エラー: ${err.message}`);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+});
+
+document.getElementById("btn-ext-catalog-sync")?.addEventListener("click", async () => {
+  const btn = document.getElementById("btn-ext-catalog-sync");
+  const stEl = document.getElementById("cp-gen-status");
+  if (btn) btn.disabled = true;
+  if (stEl) stEl.textContent = "⏳ Codeforces・yukicoder・AOJ(ICPC/JAG/JOI)・Library Checker公式APIから良問プールを取得中...";
+  try {
+    const json = await apiPostJson("/api/external_catalog/sync", { cf_min_rating: 800, cf_max_rating: 2900, min_solved: 400, yuki_min_level: 1.5, yuki_max_level: 5.0 });
+    if (json.curriculum) {
+      APP.data.curriculum = json.curriculum;
+      renderCurriculumAndCustom();
+    }
+    const c = json.counts || {};
+    const msg = `✓ 外部良問プールを ${Number(c.total || 0).toLocaleString()} 問に拡充しました！(CF: ${Number(c.codeforces || 0).toLocaleString()} / yuki: ${Number(c.yukicoder || 0).toLocaleString()} / AOJ: ${Number(c.aoj || 0).toLocaleString()} / LC: ${Number(c.library_checker || 0)} / 内蔵: ${Number(c.builtin || 65)})`;
+    if (stEl) stEl.textContent = msg;
+    showToast(msg);
+  } catch (err) {
+    if (stEl) stEl.textContent = `⚠ ${err.message}`;
+    showToast(`⚠ 外部プール拡充エラー: ${err.message}`);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+});
+
+document.getElementById("btn-cp-judge")?.addEventListener("click", async () => {
+  const btn = document.getElementById("btn-cp-judge");
+  const outEl = document.getElementById("cp-judge-result");
+  const revBtn = document.getElementById("btn-cp-ai-review");
+  if (!ACTIVE_CUSTOM_PROBLEM_ID) {
+    showToast("先に自作問題を生成してください");
+    return;
+  }
+  const code = document.getElementById("cp-code-input")?.value || "";
+  if (!code.trim()) {
+    showToast("C++コードを入力してください");
+    return;
+  }
+  btn.disabled = true;
+  outEl.innerHTML = `<div class="pre-box">⏳ コンパイル＆全テストケース実行中...</div>`;
+  try {
+    const json = await apiPostJson("/api/custom_problem/judge", { problem_id: ACTIVE_CUSTOM_PROBLEM_ID, code });
+    const res = json.result || {};
+    if (json.custom_problems) {
+      APP.data.custom_problems = json.custom_problems;
+      renderCustomProblemsList();
+    }
+    if (json.curriculum) {
+      APP.data.curriculum = json.curriculum;
+      renderCurriculumAndCustom();
+    }
+    if (json.daily_plan) {
+      APP.data.daily_plan = json.daily_plan;
+      if (typeof renderDailyMission === "function") renderDailyMission();
+    }
+    const v = res.verdict || "ERR";
+    const vColor = v === "AC" ? "#22c55e" : (v === "CE" ? "#94a3b8" : "#f59e0b");
+    let bodyHtml = `<div class="pre-box" style="border-color:${vColor};">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+        <strong style="font-size:16px;color:${vColor};">${escapeHtml(v)}</strong>
+        <span class="mono" style="font-size:12px;color:#cbd5e1;">${res.passed || 0} / ${res.total || 0} Passed · Max ${res.max_time_ms || 0}ms (${escapeHtml(res.compiler || "")})</span>
+      </div>`;
+    if (res.compile_error) {
+      bodyHtml += `<pre class="mono" style="font-size:11.5px;color:#fca5a5;white-space:pre-wrap;max-height:180px;overflow:auto;">${escapeHtml(res.compile_error)}</pre>`;
+    } else {
+      bodyHtml += `<div style="display:flex;flex-direction:column;gap:4px;">` + (res.cases || []).map(c => {
+        const cc = c.status === "AC" ? "#86efac" : "#fbbf24";
+        let extra = "";
+        if (c.expected !== undefined) {
+          extra = `<div class="card-sub mono" style="margin-top:2px;">期待: ${escapeHtml(c.expected)} / 出力: ${escapeHtml(c.actual || "")}</div>`;
+        } else if (c.detail) {
+          extra = `<div class="card-sub mono">${escapeHtml(c.detail)}</div>`;
+        }
+        return `<div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;padding:3px 6px;border-radius:6px;background:rgba(2,6,23,0.45);">
+          <span>${escapeHtml(c.name)} <span class="card-sub">(${c.kind === "sample" ? "Sample" : "Hidden"})</span>${extra}</span>
+          <span class="mono" style="color:${cc};font-weight:700;">${escapeHtml(c.status)} · ${c.time_ms}ms</span>
+        </div>`;
+      }).join("") + `</div>`;
+    }
+    bodyHtml += `</div>`;
+    outEl.innerHTML = bodyHtml;
+    if (revBtn) revBtn.style.display = v === "AC" ? "inline-flex" : "none";
+    showToast(v === "AC" ? "🎉 AC！全テストケースを通過しました！" : `判定結果: ${v} (${res.passed || 0}/${res.total || 0})`);
+  } catch (err) {
+    outEl.innerHTML = `<div class="pre-box" style="color:#fca5a5;">⚠ ジャッジエラー: ${escapeHtml(err.message)}</div>`;
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+document.getElementById("btn-cp-ai-review")?.addEventListener("click", async () => {
+  const box = document.getElementById("cp-ai-review-box");
+  const cur = (APP.data?.custom_problems || []).find(x => x.id === ACTIVE_CUSTOM_PROBLEM_ID);
+  const code = document.getElementById("cp-code-input")?.value || "";
+  if (!cur || !code.trim()) return;
+  box.style.display = "block";
+  box.textContent = "🤖 ACコードを講評中...";
+  try {
+    const json = await apiPostJson("/api/ai/feedback", {
+      problem_id: cur.id,
+      title: cur.title,
+      hint_level: "review",
+      symptom: "review",
+      user_note: `自作問題「${cur.title}」(${cur.topic})でACしたコードの良かった点・反省点・改善点を講評してください。問題文: ${cur.statement}`,
+      code_snippet: code,
+    });
+    box.textContent = json.feedback || "(応答が空でした)";
+  } catch (err) {
+    box.textContent = `⚠ 講評エラー: ${err.message}`;
+  }
+});
+
+
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest(".ai-diff-why");
+  if (!btn) return;
+  const title = btn.dataset.title || "";
+  const diff = btn.dataset.diff || "";
+  const why = btn.dataset.why || "現代ABC基準のAI3軸査定による推定Diffです。";
+  showToast(`🤖 ${title} (Diff ${diff}): ${why}`, 7000);
+});
+
 init();
 
 /* ============================================================
@@ -4232,7 +4967,7 @@ function openQuickReviewModal(info) {
       : "空欄なら変更なし（例: 1300）";
   }
   document.querySelectorAll("#qr-diff-chips .chip").forEach(b => b.classList.remove("active"));
-  document.getElementById("qr-send-ai").checked = false;
+  const qrSendAiEl = document.getElementById("qr-send-ai"); if (qrSendAiEl) qrSendAiEl.checked = false;
   QR_STATE.tags = new Set();
   setQrStatus("AC済");
   document.querySelectorAll("#qr-tag-chips .chip").forEach(b => {
@@ -4333,7 +5068,7 @@ async function submitQuickReview(e) {
   const timeTag = elapsedSec > 0 ? `[所要${Math.round(elapsedSec / 60)}m] ` : "";
   const memo = `${timeTag}${rawMemo || QR_STATE.status}`;
   const markDone = document.getElementById("qr-mark-done").checked;
-  const sendAi = document.getElementById("qr-send-ai").checked;
+  const sendAi = Boolean(document.getElementById("qr-send-ai")?.checked);
 
   try {
     const res = await apiPost("/api/weakness", {
@@ -4612,16 +5347,23 @@ async function resolvePendingReq(id, status) {
 async function restartServerAndReload(statusEl) {
   if (statusEl) statusEl.textContent = "ローカルサーバーを再起動中...（自動でリロードします）";
   showToast("↻ サーバーを再起動中...");
+  let prevBootId = "";
   try {
-    await apiPost("/api/system/restart", {});
+    const r = await apiPost("/api/system/restart", {});
+    const j = await r.json().catch(() => ({}));
+    if (j && j.boot_id) prevBootId = String(j.boot_id);
   } catch (_) {}
-  for (let i = 0; i < 20; i++) {
-    await new Promise(r => setTimeout(r, 600));
+  for (let i = 0; i < 25; i++) {
+    await new Promise(r => setTimeout(r, 500));
     try {
       const h = await fetch(apiUrl("/api/health"), { cache: "no-store" });
       if (h.ok) {
-        location.reload();
-        return;
+        const hj = await h.json().catch(() => ({}));
+        const curBootId = hj && hj.boot_id ? String(hj.boot_id) : "";
+        if (!prevBootId || (curBootId && curBootId !== prevBootId)) {
+          location.reload();
+          return;
+        }
       }
     } catch (_) {}
   }

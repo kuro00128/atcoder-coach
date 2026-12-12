@@ -740,7 +740,31 @@
   }
   .req-card.pending { border-left: 3px solid var(--accent); }
   .req-card.done { opacity: 0.68; }
-</style>
+
+    /* AtCoder-Style Custom Problem Statement (v2.17.1) */
+    .atc-stmt { font-family: "Lato", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", sans-serif; color: #e2e8f0; line-height: 1.85; font-size: 13.8px; }
+    .atc-title-bar { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; border-bottom: 1px solid rgba(148,163,184,0.28); padding-bottom: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+    .atc-title { font-size: 18px; font-weight: 700; color: #f8fafc; letter-spacing: 0.01em; }
+    .atc-meta { font-size: 11.5px; color: #94a3b8; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+    .atc-sec { margin-top: 14px; }
+    .atc-h3 { font-size: 14px; font-weight: 700; color: #f1f5f9; border-left: 3px solid #38bdf8; padding-left: 8px; margin: 0 0 8px 0; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .atc-constraints { margin: 4px 0 0 18px; padding: 0; color: #e2e8f0; }
+    .atc-constraints li { margin-bottom: 3px; }
+    .atc-pre { margin: 6px 0 0 0; padding: 10px 12px; border-radius: 6px; background: rgba(2,6,23,0.72); border: 1px solid rgba(148,163,184,0.22); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; line-height: 1.55; color: #f8fafc; white-space: pre-wrap; overflow-x: auto; }
+    .atc-sample-block { margin-top: 14px; padding-top: 10px; border-top: 1px dashed rgba(148,163,184,0.22); }
+    .atc-copy-btn { font-size: 11px; padding: 2px 8px; border-radius: 5px; border: 1px solid rgba(148,163,184,0.3); background: rgba(30,41,59,0.85); color: #cbd5e1; cursor: pointer; font-family: inherit; transition: background 0.15s, color 0.15s; }
+    .atc-copy-btn:hover { background: rgba(56,189,248,0.22); color: #f8fafc; border-color: #38bdf8; }
+    .atc-math-var { font-family: "Times New Roman", "Cambria Math", Georgia, serif; font-style: italic; padding: 0 1px; }
+    .atc-frac { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; line-height: 1.1; margin: 0 2px; font-size: 0.9em; font-style: italic; font-family: "Times New Roman", "Cambria Math", Georgia, serif; }
+    .atc-frac .num { border-bottom: 1px solid #cbd5e1; padding: 0 3px 1px 3px; }
+    .atc-frac .den { padding: 1px 3px 0 3px; }
+    .atc-stmt .katex { font-size: 1.04em; color: #f8fafc; }
+    .cp-rate-box { margin-top: 14px; padding: 11px 12px; border-radius: 8px; background: rgba(15,23,42,0.72); border: 1px solid rgba(56,189,248,0.28); }
+    .cp-rate-box.is-ac { border-color: rgba(34,197,94,0.45); background: rgba(20,83,45,0.16); }
+
+  </style>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous" onload="if(typeof renderCustomProblemsList==='function')renderCustomProblemsList()"></script>
 </head>
 <body>
 
@@ -787,6 +811,7 @@
     <button class="tab-btn" data-tab="unsolved" role="tab">未AC演習 <span class="tab-count" id="cnt-unsolved">0</span></button>
     <button class="tab-btn" data-tab="weakness" role="tab">振り返り・図鑑 <span class="tab-count" id="cnt-weakness">0</span></button>
     <button class="tab-btn" data-tab="vcon" role="tab">バチャ模擬戦 <span class="tab-count" id="cnt-vcon">0</span></button>
+    <button class="tab-btn" data-tab="curriculum" role="tab">🎓 カリキュラム・自作問題 <span class="tab-count" id="cnt-curriculum">0%</span></button>
   </nav>
 </header>
 
@@ -977,7 +1002,12 @@
           <button class="chip" data-series="tessoku-book">鉄則本</button>
           <button class="chip" data-series="tdpc">TDPC</button>
           <button class="chip" data-series="practice2">ACL</button>
+          <button class="chip" data-series="aalc">セグ木コン</button>
+          <button class="chip" data-series="game">組合せゲーム24題</button>
+          <button class="chip" data-series="ndpc">NDPC</button>
+          <button class="chip" data-series="math-and-algorithm">アル数</button>
           <button class="chip" data-series="joi">JOI</button>
+          <button class="chip" data-series="awc">AWC</button>
           <button class="chip" data-series="other">その他</button>
         </div>
 
@@ -1067,9 +1097,10 @@
     </details>
 
     <!-- Tab 3 Sub-Navigation (Consolidated into 2 Subtabs) -->
-    <div class="subtab-bar" role="tablist">
+    <div class="subtab-bar" role="tablist" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
       <button class="subtab-btn active" type="button" data-action="switch-tab3-sub" data-sub="review">🔍 提出・レビュー履歴 <span class="tab-count" id="subcnt-rq">0</span></button>
       <button class="subtab-btn" type="button" data-action="switch-tab3-sub" data-sub="knowledge">📖 弱点・典型図鑑 <span class="tab-count" id="subcnt-know">0</span></button>
+      <button class="btn btn-sm btn-ghost server-only" type="button" id="btn-reset-review-patterns" style="margin-left:auto;color:#fca5a5;" title="振り返り（弱点ログ・レビューキュー）と典型図鑑を初期化します（自動バックアップ付）">🗑 振り返り・図鑑を初期化</button>
     </div>
 
     <!-- Sub 1: Auto-detected Review Queue & AI Feedback -->
@@ -1502,6 +1533,89 @@
       <div class="wl-grid" id="vcon-history-list"></div>
     </div>
   </section>
+
+  <section class="tab-panel" id="tab-curriculum">
+    <div class="card" style="margin-bottom:14px;">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">🎓 入青→入黄 体系カリキュラム（AtCoder ＋ CSES / Codeforces / Library Checker）</h2>
+          <div class="card-sub">AtCoder問題は提出履歴から自動AC判定・外部良問はチェックボックスで進捗管理。6単元を順に潰せば青定着→黄到達の土台が揃います。</div>
+        </div>
+        <div id="cur-overall-pill" class="pill pill-live">0 / 0 問 (0%)</div>
+      </div>
+      <div style="height:8px;border-radius:999px;background:rgba(148,163,184,0.16);overflow:hidden;margin-bottom:14px;">
+        <div id="cur-overall-bar" style="height:100%;width:0%;background:linear-gradient(90deg,#38bdf8,#22c55e);transition:width .25s;"></div>
+      </div>
+      <div id="cur-modules-grid" class="grid grid-2" style="gap:12px;"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h2 class="card-title">🧪 本格ジャッジ付き・AI自作ミニ問題（C++実コンパイル AC判定）</h2>
+          <div class="card-sub">あなたのBug DNAや苦手単元に刺さるオリジナル問題を生成し、ローカルの g++（-std=gnu++20 -O2）で全テストケース（サンプル＋隠しケース）を実実行して AC / WA / TLE / RE / CE を厳密判定します。</div>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px;">
+        <select class="select" id="cp-topic" style="min-width:240px;">
+          <option value="外部良問アレンジ: ランダム未挑戦（全65種プールから自動選出）" selected>🎲 外部良問アレンジ: ランダム未挑戦（全65種プール）</option>
+          <option value="外部良問アレンジ: CSES系（DP・木・区間・データ構造）">外部良問アレンジ: CSES系（DP・木・区間・データ構造）</option>
+          <option value="外部良問アレンジ: Codeforces系（考察・構築・貪欲・二分探索）">外部良問アレンジ: Codeforces系（考察・構築・貪欲・二分探索）</option>
+          <option value="外部良問アレンジ: yukicoder系（日本語考察・典型ひねり・数学）">外部良問アレンジ: yukicoder系（日本語考察・典型ひねり・数学）</option>
+          <option value="外部良問アレンジ: AOJ系（ICPC・JAG・JOI グラフ・フロー・実装）">外部良問アレンジ: AOJ系（ICPC・JAG・JOI グラフ・フロー・実装）</option>
+          <option value="外部良問アレンジ: USACO系（典型応用・境界・木・DP）">外部良問アレンジ: USACO系（典型応用・境界・木・DP）</option>
+          <option value="外部良問アレンジ: Library Checker系（典型アルゴリズム＋高速化）">外部良問アレンジ: Library Checker系（典型アルゴリズム＋高速化）</option>
+          <option value="Bug DNA: 境界・添字・二分探索">Bug DNA特化: 境界・添字・二分探索</option>
+          <option value="Bug DNA: TLE・計算量・定数倍">Bug DNA特化: TLE・計算量・定数倍</option>
+          <option value="Bug DNA: コーナーケース・オーバーフロー">Bug DNA特化: コーナーケース・オーバーフロー</option>
+          <option value="DP高速化・高度なDP">単元特化: DP高速化・高度なDP</option>
+          <option value="木・グラフ・最短経路・DSU">単元特化: 木・グラフ・DSU</option>
+          <option value="データ構造・セグ木・クエリ処理">単元特化: データ構造・クエリ処理</option>
+          <option value="数え上げ・数学・包除・期待値">単元特化: 数え上げ・数学</option>
+          <option value="考察・構築・貪欲・ゲーム">単元特化: 考察・構築・ゲーム</option>
+        </select>
+        <select class="select" id="cp-diff" style="min-width:135px;" title="難易度の帯域プリセット（右の数値欄で1の位まで自由指定可）">
+          <option value="250">灰 250相当</option>
+          <option value="600">茶 600相当</option>
+          <option value="1000">緑 1000相当</option>
+          <option value="1400">水 1400相当</option>
+          <option value="1750" selected>青 1750相当</option>
+          <option value="2150">黄 2150相当</option>
+          <option value="2550">橙 2550相当</option>
+          <option value="2950">赤 2950相当</option>
+        </select>
+        <input class="input mono" id="cp-diff-custom" type="number" min="50" max="3600" step="1" value="1750" style="width:92px;" title="目標Diffを直接指定（50〜3600、1の位まで自由指定）" />
+        <button type="button" class="btn btn-primary server-only" id="btn-cp-generate">✨ 自作問題を生成</button>
+        <button type="button" class="btn btn-sm server-only" id="btn-ext-catalog-sync" title="Codeforces公式API・Library Checker公式リポジトリから数千問の良問シードをローカル取得します">🌐 外部プール拡充 (公式API)</button>
+        <span id="cp-gen-status" class="card-sub"></span>
+      </div>
+
+      <div class="grid grid-2" style="gap:14px;align-items:start;">
+        <div>
+          <div class="card-sub" style="margin-bottom:6px;font-weight:700;">生成済みの自作問題</div>
+          <div id="cp-list" style="display:flex;flex-direction:column;gap:6px;max-height:220px;overflow-y:auto;margin-bottom:12px;"></div>
+          <div id="cp-viewer" class="pre-box" style="min-height:180px;">
+            <div class="empty-state">「✨ 自作問題を生成」を押すと、テストケース検証済みのオリジナル問題がここに表示されます。</div>
+          </div>
+        </div>
+
+        <div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <div class="card-sub" style="font-weight:700;">C++ 提出コード（g++ -std=gnu++20 -O2）</div>
+            <button type="button" class="btn btn-sm btn-ghost" id="btn-cp-paste">📋 クリップボード貼付</button>
+          </div>
+          <textarea class="textarea mono" id="cp-code-input" rows="13" placeholder="#include <bits/stdc++.h>&#10;using namespace std;&#10;int main() {&#10;  // ここに解答コードを貼って「提出してジャッジ」を押す&#10;}"></textarea>
+          <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary server-only" id="btn-cp-judge" style="flex:1;">▶ 提出してジャッジ（AC判定）</button>
+            <button type="button" class="btn server-only" id="btn-cp-ai-review" style="display:none;">🤖 ACコードをAI講評</button>
+          </div>
+          <div id="cp-judge-result" style="margin-top:10px;"></div>
+          <div id="cp-ai-review-box" class="pre-box" style="margin-top:8px;display:none;white-space:pre-wrap;font-size:12.5px;"></div>
+        </div>
+      </div>
+    </div>
+  </section>
 </main>
 
 <!-- In-Site Code Review & Comment Analysis Modal -->
@@ -1653,7 +1767,6 @@
           <input type="checkbox" id="rm-also-wl" checked /> 弱点カルテ（`weakness_log.md` ＆ カルテ一覧）にも同時保存する
         </label>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button class="btn btn-warn server-only" type="button" id="btn-rm-send-queue">🤖 AI相談キューへ送る</button>
           <button class="btn btn-primary" type="submit" id="btn-rm-save">✓ レビュー完了 &amp; 保存</button>
         </div>
       </div>
@@ -1808,15 +1921,12 @@
           <button type="button" class="chip" data-action="set-qr-diff-delta" data-delta="150">やや難 +150</button>
           <button type="button" class="chip" data-action="set-qr-diff-delta" data-delta="300">かなり難 +300</button>
         </div>
-        <input class="input mono" id="qr-felt-diff" type="number" min="0" max="3800" step="50" placeholder="空欄なら変更なし（例: 1300）" />
+        <input class="input mono" id="qr-felt-diff" type="number" min="0" max="3800" step="1" placeholder="空欄なら変更なし（例: 1300）" />
       </div>
 
       <div style="display:flex;flex-direction:column;gap:6px;margin-bottom:14px;">
         <label class="card-sub" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
           <input type="checkbox" id="qr-mark-done" checked /> Today's Mission に含まれていれば完了にする
-        </label>
-        <label class="card-sub" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
-          <input type="checkbox" id="qr-send-ai" /> 🤖 Antigravity 相談キュー（`pending_requests.json`）にも送る
         </label>
       </div>
 
