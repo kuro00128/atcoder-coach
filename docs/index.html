@@ -5295,15 +5295,27 @@ async function runContestAutoReviewAll(force = false) {
     });
     if (Array.isArray(res.contest_retrospectives) && res.contest_retrospectives.length) {
       APP.data.contest_retrospectives = res.contest_retrospectives;
-    } else if (res.problem_reviews && typeof res.problem_reviews === "object") {
-      cur.review = cur.review || {};
-      cur.review.problem_reviews = res.problem_reviews;
+    }
+    if (res.problem_reviews && typeof res.problem_reviews === "object" && Object.keys(res.problem_reviews).length) {
+      const targetCur = _getContestRetros().find(c => c.contest_id === cur.contest_id) || cur;
+      targetCur.review = targetCur.review || {};
+      targetCur.review.problem_reviews = res.problem_reviews;
     }
     renderContestRetrospectives();
+    const errEntries = Object.entries(res.errors || {});
     const prBoxAfter = document.getElementById("cr-problem-reviews-box");
-    if (prBoxAfter) prBoxAfter.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    const prGridAfter = document.getElementById("cr-problem-reviews-grid");
+    if (errEntries.length && prBoxAfter && prGridAfter) {
+      prBoxAfter.style.display = "block";
+      const errHtml = `<div class="cr-pr-card" style="grid-column:1/-1;border-color:rgba(239,68,68,0.5);background:rgba(239,68,68,0.08);"><strong style="color:#fca5a5;">⚠ 一部の問題でレビュー生成エラー (${errEntries.length}件)</strong><div style="font-size:12px;color:#fecaca;margin-top:6px;white-space:pre-wrap;">${errEntries.map(([k, v]) => `${escapeHtml(k)}: ${escapeHtml(String(v))}`).join("\n")}</div></div>`;
+      prGridAfter.insertAdjacentHTML("beforeend", errHtml);
+    }
+    if (prBoxAfter && prBoxAfter.style.display !== "none") {
+      prBoxAfter.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
     const wNote = res.weakness_synced_count ? ` / 弱点ログへ ${res.weakness_synced_count} 問反映` : "";
-    showToast(`全問レビュー完了（今回 ${res.reviewed_count || 0} 問 / 合計 ${Object.keys(res.problem_reviews || {}).length} 問${wNote}）`);
+    const eNote = errEntries.length ? ` / エラー ${errEntries.length} 件` : "";
+    showToast(`全問レビュー完了（今回 ${res.reviewed_count || 0} 問 / 合計 ${Object.keys(res.problem_reviews || {}).length} 問${wNote}${eNote}）`);
   } catch (err) {
     showToast("自動コードレビュー失敗: " + err.message);
     renderContestRetrospectives();

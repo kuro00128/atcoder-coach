@@ -180,6 +180,36 @@
   ],
   "weakness_logs": [
     {
+      "id": "wl-abc487-abc487_f",
+      "problem_id": "abc487_f",
+      "title": "F. Uninchet",
+      "difficulty": 1723,
+      "color": "青",
+      "url": "https://atcoder.jp/contests/abc487/tasks/abc487_f",
+      "status": "Attempted",
+      "tags": [
+        "考察漏れ",
+        "実装バグ"
+      ],
+      "memo": "[ABC487 未AC（最終結果: RE / 非AC 1回）] 各頂点のコスト配列 C の入力を完全に受け取っておらず入力が破綻している上、子の個数（d のサイズ）が K 未満のときに rep(i, K) で d[i] へアクセスし out-of-bounds による RE が発生しています。根本的には『各頂点 v は ceil(担当辺数 / K) * C_v のコストを払う』という問題の本質を捉えられておらず、親辺をどちらが担当するかによる木DPの定式化ができていませんでした。",
+      "prevention": "入力受け取り漏れとサイズ未満の配列参照に注意し、担当辺数に応じた ceil コストはソート+貪欲木DPで整理せよ。"
+    },
+    {
+      "id": "wl-abc487-abc487_e",
+      "problem_id": "abc487_e",
+      "title": "E. D//v//sible",
+      "difficulty": 1527,
+      "color": "水",
+      "url": "https://atcoder.jp/contests/abc487/tasks/abc487_e",
+      "status": "AC済",
+      "tags": [
+        "考察漏れ",
+        "実装バグ"
+      ],
+      "memo": "[ABC487 WA→AC（2回の非AC[WA]を経てAC）] 二分探索の上界不足と、解の存在判定に用いた定数 INF（1e18想定）が真の解の上限より小さかったことが原因です。K=10^12、sA=10^6 かつ sB が 2*sA の場合、条件を満たす周期は 2 回に 1 回となり、必要な桁数 V は最大で約 2*K*sA ≈ 2×10^18 に達します。WAコードでは ok=2e18 かつ V > INF（1e18）で -1 出力判定をしていたため、10^18 を超える正当な解を誤って -1 としていました。",
+      "prevention": "二分探索の上界と「存在判定」の閾値は、入力最大ケースでの解の理論上限を正確に見積もって設定せよ。"
+    },
+    {
       "id": "wl-rev-1797095748009",
       "date": "2026-12-13",
       "problem_id": "abc488_e",
@@ -256,7 +286,7 @@
       "prevention": "小制約では全探索で実装バグを確実に防ぎつつ、一般制約への拡張も見据えて『各文字ごとの独立な存在判定（find）』への言い換えも同時に押さえておく。"
     }
   ],
-  "updated_at_jst": "2026-12-13 02:15:48 JST",
+  "updated_at_jst": "2026-12-13 02:56:31 JST",
   "library_tasks": [
     {
       "id": "lib-s1",
