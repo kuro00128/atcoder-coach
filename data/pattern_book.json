@@ -1,5 +1,35 @@
 [
   {
+    "id": "pat-1797095748015",
+    "trigger": "全区間の算術平均のうち小さい方から K 番目の値を求める",
+    "pattern": "答え v で二分探索し、B_i = A_i - v の累積和 S から S_r - S_l < 0 となる組を座標圧縮＋Fenwick Treeで数えて O(N log N log(max A)) で解く",
+    "tags": [
+      "二分探索",
+      "データ構造",
+      "考察"
+    ],
+    "problem_ids": [
+      "abc488_e"
+    ],
+    "created_at": "2026-12-13"
+  },
+  {
+    "id": "pat-1797095627549",
+    "trigger": "Functional Graph（出次数1の有向グラフ）で同時移動を十分多く繰り返したときに合流するペアの数え上げ",
+    "pattern": "一度合流すると以降ずっと同じ頂点にいるため、T >= N 回（2^⌈log2 N⌉ 回）移動後の位置を1次元配列の反復合成で求め、各頂点の集積人数 c について c*(c-1)/2 を合算する",
+    "tags": [
+      "グラフ",
+      "数え上げ",
+      "考察"
+    ],
+    "problem_ids": [
+      "abc488_d"
+    ],
+    "created_at": "2026-12-13",
+    "review_stage": 0,
+    "next_review_date": "2026-12-13"
+  },
+  {
     "id": "pat-1797094517826",
     "trigger": "Functional Graph上の移動で同じ部屋に集まれる組の数え上げ",
     "pattern": "連結成分分解を行い、各連結成分のサイズをSとして Σ(S*(S-1)/2) を計算する",
@@ -11,7 +41,9 @@
     "problem_ids": [
       "abc488_d"
     ],
-    "created_at": "2026-12-13"
+    "created_at": "2026-12-13",
+    "review_stage": 0,
+    "next_review_date": "2026-12-13"
   },
   {
     "id": "pat-1797094269956",

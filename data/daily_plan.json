@@ -397,18 +397,18 @@
       "focus": "balanced",
       "focus_label": "バランス（通常）",
       "total_target_min": 135,
-      "generated_at_jst": "2026-12-13 01:36 JST",
+      "generated_at_jst": "2026-12-13 02:03 JST",
       "practice_profile": {
         "weak_tags": [
+          "考察漏れ",
           "DP",
           "コーナーケース",
-          "考察漏れ",
-          "グラフ",
-          "二分探索"
+          "二分探索",
+          "グラフ"
         ],
         "diff_bias": 0,
         "feedback_count": 1,
-        "summary_note": "弱点補強: DP・コーナーケース・考察漏れ"
+        "summary_note": "弱点補強: 考察漏れ・DP・コーナーケース"
       },
       "items": [
         {
@@ -462,14 +462,18 @@
           "slot_id": "dm-2",
           "kind": "unsolved",
           "role": "青上位〜黄入門チャレンジ",
-          "problem_id": "arc074_d",
-          "title": "F. Lotus Leaves",
-          "difficulty": 2208,
+          "problem_id": "abc470_e",
+          "title": "E. Concentration",
+          "difficulty": 2096,
           "color": "黄",
-          "band": "ARC-E+",
-          "url": "https://atcoder.jp/contests/arc074/tasks/arc074_d",
-          "reason": "Attempted未回収の優先消化（青上位〜黄入門チャレンジ）",
-          "tags": [],
+          "band": "ABC-E/F",
+          "url": "https://atcoder.jp/contests/abc470/tasks/abc470_e",
+          "reason": "フィードバック補強(dp)×『青上位〜黄入門チャレンジ』（Diff 2096 黄）",
+          "tags": [
+            "確率",
+            "期待値",
+            "DP"
+          ],
           "target_min": 45,
           "done": false,
           "sr_rating": null,
@@ -489,11 +493,11 @@
           "kind": "anti_overfit",
           "site": "自作初見",
           "role": "過学習防止・自作初見枠",
-          "problem_id": "ext_cf_2271c",
-          "title": "初見オリジナル演習（Diff 1012相当）",
-          "difficulty": 1012,
-          "diff_label": "AI査定 1012",
-          "ai_reason": "現代AtCoder換算の推定Diff 1012前後。外部良問エッセンスをベースに完全初見アレンジで出題します（着想元はAC後に公開）。",
+          "problem_id": "ext_yuki_2058",
+          "title": "初見オリジナル演習（Diff 1500相当）",
+          "difficulty": 1500,
+          "diff_label": "AI査定 1500",
+          "ai_reason": "現代AtCoder換算の推定Diff 1500前後。外部良問エッセンスをベースに完全初見アレンジで出題します（着想元はAC後に公開）。",
           "color": "自作初見",
           "band": "自作初見",
           "url": "",

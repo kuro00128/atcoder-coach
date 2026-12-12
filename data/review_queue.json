@@ -1,5 +1,31 @@
 [
   {
+    "id": "rq-live-abc488_f",
+    "detected_at": "2026-12-13 02:02 JST",
+    "submitted_at": "2026-12-12 22:40 JST",
+    "submitted_epoch": 1797082800,
+    "problem_id": "abc488_f",
+    "title": "F. Visible Numbers",
+    "difficulty": null,
+    "color": "未設定",
+    "problem_url": "https://atcoder.jp/contests/abc488/tasks/abc488_f",
+    "category": "本番取りこぼし",
+    "reasons": [
+      "本番ABC(ABC488)時間内未AC / 未提出撤退"
+    ],
+    "wa_count": 0,
+    "elapsed_sec": 0,
+    "anchor_submission_id": null,
+    "latest_non_ac_submission_id": null,
+    "latest_non_ac_url": null,
+    "ac_submission_id": null,
+    "ac_url": null,
+    "status": "pending",
+    "reviewed_at": null,
+    "user_comments": [],
+    "feedback": null
+  },
+  {
     "id": "rq-abc128_d-81373749",
     "detected_at": "2026-12-12 23:29 JST",
     "submitted_at": "2026-12-09 17:09 JST",
@@ -206,6 +232,155 @@
     "reviewed_at": null,
     "user_comments": [],
     "feedback": null
+  },
+  {
+    "id": "rq-manual-abc488_e-1797095748",
+    "detected_at": "2026-12-13 02:15 JST",
+    "submitted_at": "2026-12-13 02:15 JST",
+    "submitted_epoch": 1797095748,
+    "problem_id": "abc488_e",
+    "title": "E. High Average Segments",
+    "difficulty": null,
+    "color": "未設定",
+    "problem_url": "https://atcoder.jp/contests/abc488/tasks/abc488_e",
+    "category": "AC済",
+    "reasons": [
+      "サイト内コードレビュー"
+    ],
+    "wa_count": 0,
+    "elapsed_sec": 0,
+    "anchor_submission_id": null,
+    "latest_non_ac_submission_id": null,
+    "latest_non_ac_url": null,
+    "ac_submission_id": null,
+    "ac_url": null,
+    "status": "reviewed",
+    "reviewed_at": "2026-12-13 02:15 JST",
+    "user_comments": [
+      "L229: nibutanndatoomoimasu\nf:整数部分でv以下となるような個数がK個以下か\nok:0\nng:INF"
+    ],
+    "feedback": {
+      "cause_tags": [
+        "特に無し"
+      ],
+      "comment_reply": "「二分探索＋累積和の転倒数」への帰着は完璧な方針です！特に V[i] = sum[i] - (v+1)*i と置いて V[j] > V[i] を Fenwick Tree で数えることで、平均が v+1 未満（＝整数部分が v 以下）の区間数を O(N log N) で求められている点は非常に冴えています。一方で、コメントでは「K個以下か」と書かれていますが、コード上は cnt < K（K個未満か）となっており、その結果 res + 1 を出力して辻褄を合わせる形になっています。A_i >= 1 の制約により ok = 0 で破綻せずに済んでいますが、判定条件の定義と境界の向きは最初から一致させておくとさらに盤石になります。",
+      "why_wa_tle": "アルゴリズムの骨子は完全に正解ですが、高速化と境界管理の観点で以下の3点を確認・改善すると実戦での安定性が大きく上がります。\n\n・std::set による座標圧縮の定数倍（TLEリスク）\n二分探索が約30回回る中で、毎回サイズ N+1 の set を構築しているため、計300万回以上のノード動的確保（new）と2回のソート相当の処理が走り、定数倍がかなり重くなっています。vector<ll> comp = V; sort(comp.begin(), comp.end()); comp.erase(unique(comp.begin(), comp.end()), comp.end()); に書き換えるだけで動的確保が消え、数倍高速化できます。\n\n・判定関数と ok 初期値のズレ\nコメントと異なり実装は「平均 v+1 未満の区間数が K 個未満か」を判定して res+1 を出力しています。今回は A_i >= 1 なので f(0) が必ず true になりますが、負数や 0 が許される制約なら ok=0 で即 WA になっていました。「K 番目の平均が v 以上か（平均 v 未満の区間数が K 個未満か）」と定義し、ok=1（一般には -INF）から二分探索して res をそのまま出力する方がオフセット調整が不要で安全です。\n\n・別解との比較\n公式解説のように「平均 v 以上の区間が N(N+1)/2 - K + 1 個以上あるか」と裏返して数えても解けますが、小さい方から K 番目を直接数える本コードの方針の方が直感的で綺麗に書けています。",
+      "library_suggestion": "すでに fenwick_tree と bsearch を適切に組み合わせられており、既存ライブラリの活用度は十分です。追加の提案として、今回のような場面で std::set に頼らず済むよう、座標圧縮テンプレート（vector をコピーして sort・unique・erase し、lower_bound でインデックスを返す関数やクラス）をマイライブラリに用意しておくと、O(N log N) パートの定数倍を安定して削れます。",
+      "one_line_lesson": "二分探索内の座標圧縮は set を使わず sort + unique で定数倍を削り、判定条件の定義（<= か < か）と ok の初期値を必ず一致させてから実装する。",
+      "similar_problems": [
+        {
+          "id": "abc478_e",
+          "title": "E. lt and le",
+          "difficulty": 1376,
+          "color": "水",
+          "band": "ABC-E/F",
+          "status": "Attempted",
+          "url": "https://atcoder.jp/contests/abc478/tasks/abc478_e",
+          "tags": [
+            "グラフ",
+            "トポロジカルソート",
+            "二分探索"
+          ],
+          "shared_tags": []
+        },
+        {
+          "id": "abc474_e",
+          "title": "E. One Time Coupon",
+          "difficulty": 1153,
+          "color": "緑",
+          "band": "ABC-E/F",
+          "status": "Attempted",
+          "url": "https://atcoder.jp/contests/abc474/tasks/abc474_e",
+          "tags": [
+            "DP",
+            "貪欲",
+            "二分探索"
+          ],
+          "shared_tags": []
+        },
+        {
+          "id": "abc128_d",
+          "title": "D. equeue",
+          "difficulty": 1354,
+          "color": "水",
+          "band": "ABC-C/D",
+          "status": "Attempted",
+          "url": "https://atcoder.jp/contests/abc128/tasks/abc128_d",
+          "tags": [],
+          "shared_tags": []
+        }
+      ]
+    }
+  },
+  {
+    "id": "rq-manual-abc488_d-1797095627",
+    "detected_at": "2026-12-13 02:13 JST",
+    "submitted_at": "2026-12-13 02:13 JST",
+    "submitted_epoch": 1797095627,
+    "problem_id": "abc488_d",
+    "title": "D. Moving Rooms",
+    "difficulty": null,
+    "color": "未設定",
+    "problem_url": "https://atcoder.jp/contests/abc488/tasks/abc488_d",
+    "category": "AC済",
+    "reasons": [
+      "サイト内コードレビュー"
+    ],
+    "wa_count": 0,
+    "elapsed_sec": 0,
+    "anchor_submission_id": null,
+    "latest_non_ac_submission_id": null,
+    "latest_non_ac_url": null,
+    "ac_submission_id": null,
+    "ac_url": null,
+    "status": "reviewed",
+    "reviewed_at": "2026-12-13 02:13 JST",
+    "user_comments": [],
+    "feedback": {
+      "cause_tags": [
+        "考察漏れ",
+        "実装バグ"
+      ],
+      "comment_reply": "「一度同じ部屋に入った2人はその後もずっと同じ部屋を移動し続ける」という functional graph の性質を見抜き、ダブリングで十分多くの操作後の位置を求めて数え上げる解法（公式解法2相当）を選択できたのは非常に優秀です！閉路検出や閉路長 m による位相の mod 計算といった重い実装を丸ごと回避できています。一方で、移動回数に乱数（rng() % mod）を用いている点や LOG = 60 の2次元配列を確保している点には、エッジケースでの安全性と時間・空間計算量の両面で明確な改善余地があります。",
+      "why_wa_tle": "提出コードの方針は正しいものの、以下の潜在的バグと計算量上の改善点があります。\n\n・乱数使用による確率的WAの危険性\n`ll ran = rng() % mod;` としているため、確率 N / mod 程度で `ran < N - 1` となり、最長パス長が N-1 のケース等で合流完了前に判定して WA になるリスクがあります（固定シードならハック対象にもなります）。一度合流した2人は以後ずっと同じ頂点を辿るため、周期を気にして乱数を使う必要は一切なく、確実に全員が閉路上に到達する N 以上（例えば 2^18 = 262144）を確定的に選べば 100% 正しくなります。\n\n・時間・空間計算量の削減（1次元配列で O(N) 空間に）\nN <= 2 * 10^5 に対して `LOG = 60` の2次元配列は約 96MB を使い過剰です。2^18 >= N なので 18 回合成すれば十分であり、さらに「特定の回数後」だけが欲しいため 2次元配列も不要です。1次元配列 `cur` に対し `rep(t, 18) { rep(i, N) nxt[i] = cur[cur[i]]; swap(cur, nxt); }` とすれば空間 O(N)、遷移も 18N 回に減り、後半の各頂点ごとの `rep(k, LOG)` ループも消滅します。\n\n・細かい実装上の注意\n`debug(nxt)` は提出時に無効化される前提ですが、万一有効だと大量出力で即 TLE/OLE になります。出力の `endl` も習慣として `'\\n'` に統一しましょう。",
+      "library_suggestion": "本問は Functional Graph 上で「2^18 回遷移後の頂点」を求めるだけで完結するため、ACL の `dsu` や既存の `UnionFind` を使うとかえって注意が必要です（同じ連結成分でも閉路上の位相が異なると一生合流できないため、単純な連結成分サイズからは答えを求められません）。ライブラリを使わず `vector<int>` のみの 1 次元配列ダブリングで実装するのが最もバグが少なく最適です。もし O(N) 解法（閉路長 m と到達距離の差で分類）を組む場合にのみ、`UnionFind` で連結成分を分離すると見通しが良くなります。",
+      "one_line_lesson": "Functional Graph で合流を数えるときは、乱数ではなく T >= N（例: 2^18）回の確定的ダブリングで十分であり、1次元配列の反復合成だけで空間 O(N) に落とせる。",
+      "similar_problems": [
+        {
+          "id": "abc274_d",
+          "title": "D. Robot Arms 2",
+          "difficulty": 916,
+          "color": "緑",
+          "band": "ABC-C/D",
+          "status": "Attempted",
+          "url": "https://atcoder.jp/contests/abc274/tasks/abc274_d",
+          "tags": [],
+          "shared_tags": []
+        },
+        {
+          "id": "abc422_c",
+          "title": "C. AtCoder AAC Contest",
+          "difficulty": 758,
+          "color": "茶",
+          "band": "ABC-C/D",
+          "status": "Attempted",
+          "url": "https://atcoder.jp/contests/abc422/tasks/abc422_c",
+          "tags": [],
+          "shared_tags": []
+        },
+        {
+          "id": "arc080_b",
+          "title": "D. Grid Coloring",
+          "difficulty": 852,
+          "color": "緑",
+          "band": "ABC-C/D",
+          "status": "Unsolved",
+          "url": "https://atcoder.jp/contests/abc069/tasks/arc080_b",
+          "tags": [],
+          "shared_tags": []
+        }
+      ]
+    }
   },
   {
     "id": "rq-manual-abc488_d-1797094517",

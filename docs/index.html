@@ -944,6 +944,7 @@
             <span class="pill" id="dm-focus-pill" style="display:none;color:#d8b4fe;border-color:rgba(168,85,247,0.45);background:rgba(168,85,247,0.14);"></span>
           </div>
           <div class="card-sub" id="dm-subtitle">曜日テーマ × 時間モードから有益な既AC復習(SR)と未AC演習を自動編成</div>
+          <div class="card-sub" id="dm-bayesian-note" style="font-size:11px;color:#93c5fd;margin-top:3px;" title="コーチ内のバチャ・今日のプラン・レビュー・体感投票の解かれ具合から階層ベイズで自動調節（査定Diff自体は不変）"></div>
         </div>
         <div class="chip-row" id="dm-mode-controls">
           <select class="select server-only" id="dm-focus-select" style="padding:5px 9px;font-size:12px;" title="分野別フォーカスモード">
@@ -1308,9 +1309,12 @@
         </div>
 
         <div id="cr-problem-reviews-box" style="display:none;margin-top:14px;padding:14px 16px;border-radius:10px;background:rgba(56,189,248,0.06);border:1px solid rgba(56,189,248,0.28);">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
-            <strong style="color:#7dd3fc;font-size:13.5px;">🔍 問題ごとのAI自動コードレビュー</strong>
-            <span class="card-sub" id="cr-pr-meta">コンテスト取り込み後に自動生成されます</span>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+            <strong style="color:#7dd3fc;font-size:14px;">🔍 問題ごとのAIコードレビュー一覧（WA→AC差分・未AC原因を学習ログへ自動反映）</strong>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="card-sub" id="cr-pr-meta">コンテスト取り込み後に自動生成されます</span>
+              <button class="btn btn-sm btn-ghost server-only" type="button" data-action="cr-auto-review-force" title="全問を最新提出コードで再レビュー">↻ 全問再レビュー</button>
+            </div>
           </div>
           <div class="cr-pr-grid" id="cr-problem-reviews-grid"></div>
         </div>
@@ -1622,16 +1626,10 @@
         </div>
       </div>
 
+      <div id="vcon-adaptive-note" class="card-sub" style="margin-bottom:10px;color:#7dd3fc;"></div>
       <div class="preset-grid" id="vcon-preset-grid"></div>
 
       <div class="chip-row" style="gap:10px;">
-        <label class="card-sub">Attempted:</label>
-        <select class="select" id="vcon-attempted-mode">
-          <option value="prefer" selected>Attempted優先</option>
-          <option value="include">Attemptedも含む（均等）</option>
-          <option value="exclude">完全未着手のみ</option>
-        </select>
-
         <label class="card-sub">対象:</label>
         <select class="select" id="vcon-scope">
           <option value="abc_arc" selected>ABC・ARC優先</option>
@@ -1659,9 +1657,11 @@
 
         <label class="card-sub">自作初見:</label>
         <select class="select" id="vcon-custom-count">
+          <option value="random" selected>ランダムに混ぜる 🎲</option>
+          <option value="all">全問 自作初見コンテスト ✨</option>
+          <option value="1">1問混ぜる</option>
+          <option value="2">2問混ぜる</option>
           <option value="0">なし（AtCoderのみ）</option>
-          <option value="1" selected>1問混ぜる ✨</option>
-          <option value="2">2問混ぜる ✨</option>
         </select>
 
         <label class="card-sub">制限時間(分):</label>
@@ -1695,6 +1695,7 @@
         </div>
         <div class="chip-row">
           <button class="btn btn-primary" id="btn-vcon-start" type="button">▶ コンテスト開始</button>
+          <button class="btn server-only" id="btn-vcon-pregen-custom" type="button" style="border-color:rgba(168,85,247,0.55);color:#d8b4fe;display:none;">✨ 自作枠を事前生成</button>
           <button class="btn" id="btn-vcon-open-page" type="button" style="border-color:rgba(56,189,248,0.55);color:#7dd3fc;">🏟 専用競技ページを開く</button>
           <button class="btn" id="btn-vcon-pause" type="button" disabled>⏸ 一時停止</button>
           <button class="btn" id="btn-vcon-finish" type="button" disabled>■ 終了・Diff公開</button>
@@ -2546,7 +2547,7 @@ async function detectExtensionServerBase() {
   for (const base of candidates) {
     try {
       const ctrl = new AbortController();
-      const tid = setTimeout(() => ctrl.abort(), 900);
+      const tid = setTimeout(() => ctrl.abort(), 3000);
       const r = await fetch(base + "/api/health", { cache: "no-store", signal: ctrl.signal });
       clearTimeout(tid);
       if (r.ok) {
@@ -2568,23 +2569,30 @@ async function init() {
   }
 
   if ((isHttp && isLocalHost) || (isExt && APP.apiBase)) {
-    try {
-      const [res, hRes] = await Promise.all([
-        fetch(apiUrl("/api/data"), { cache: "no-store" }),
-        fetch(apiUrl("/api/health"), { cache: "no-store" }).catch(() => null),
-      ]);
-      if (res.ok) {
-        APP.data = await res.json();
-        APP.serverMode = true;
-        if (hRes && hRes.ok) {
-          const hJson = await hRes.json().catch(() => ({}));
-          if (!hJson.api_version) {
-            setTimeout(() => showToast("⚠ ローカルサーバー(server.py)が旧版です。再起動してください"), 600);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const [res, hRes] = await Promise.all([
+          fetch(apiUrl("/api/data"), { cache: "no-store" }),
+          fetch(apiUrl("/api/health"), { cache: "no-store" }).catch(() => null),
+        ]);
+        if (res.ok) {
+          APP.data = await res.json();
+          APP.serverMode = true;
+          if (hRes && hRes.ok) {
+            const hJson = await hRes.json().catch(() => ({}));
+            if (!hJson.api_version) {
+              setTimeout(() => showToast("⚠ ローカルサーバー(server.py)が旧版です。再起動してください"), 600);
+            }
           }
+          break;
         }
+      } catch (_) {
+        if (attempt === 0) {
+          await new Promise(r => setTimeout(r, 850));
+          continue;
+        }
+        APP.apiBase = "";
       }
-    } catch (_) {
-      APP.apiBase = "";
     }
   }
 
@@ -2710,7 +2718,10 @@ function renderHeader() {
     modeEl.title = "ローカルサーバー接続中 (自動保存・Sync有効)";
     modeEl.className = "pill pill-live";
   } else {
-    modeEl.textContent = "● Read-only";
+    modeEl.textContent = "● Read-only（クリックで再接続）";
+    modeEl.style.cursor = "pointer";
+    modeEl.title = "ローカルサーバー(python scripts/server.py)に未接続です。サーバー起動後にクリックで再接続します";
+    modeEl.onclick = () => location.reload();
     modeEl.title = "閲覧専用モード (GitHub Pages / 静的HTML)";
     modeEl.className = "pill pill-offline";
   }
@@ -4312,7 +4323,8 @@ function bindDelegatedActions() {
     else if (act === "switch-tab3-sub") switchTab3Sub(el.dataset.sub);
     else if (act === "cr-select") { APP.crSelectedContestId = el.dataset.cid || ""; renderContestRetrospectives(); }
     else if (act === "set-roadmap-mode") { APP.roadmapMode = el.dataset.mode || "all"; renderRoadmapPanel(); }
-    else if (act === "cr-auto-review-all") runContestAutoReviewAll();
+    else if (act === "cr-auto-review-all") runContestAutoReviewAll(false);
+    else if (act === "cr-auto-review-force") runContestAutoReviewAll(true);
     else if (act === "cr-step") stepContestRetrospective(el.dataset.dir);
     else if (act === "cr-save") saveContestRetrospective();
     else if (act === "cr-ai-summary") generateContestAiSummary();
@@ -5015,6 +5027,8 @@ function renderDailyMission() {
     `🎯 Today's Mission（${plan.date} ${plan.weekday_ja}曜）— ${plan.theme_title}`;
   document.getElementById("dm-subtitle").textContent =
     `${plan.theme_desc} · 合計目安 ${plan.total_target_min || 0}分`;
+  const dmBayesEl = document.getElementById("dm-bayesian-note");
+  if (dmBayesEl) dmBayesEl.textContent = formatBayesianPracticeSummary(APP.data?.adaptive_adhoc_offsets);
 
   const doneCnt = plan.items.filter(x => x.done).length;
   document.getElementById("dm-progress-pill").textContent = `${doneCnt} / ${plan.items.length} 完了`;
@@ -5257,24 +5271,42 @@ function stepContestRetrospective(dir) {
 }
 
 
-async function runContestAutoReviewAll() {
+async function runContestAutoReviewAll(force = false) {
   const list = _getContestRetros();
   const cur = list.find(c => c.contest_id === APP.crSelectedContestId) || list[0];
   if (!cur) return;
   const btn = document.getElementById("btn-cr-auto-review-all");
-  if (btn) { btn.disabled = true; btn.textContent = "🔍 各問題のコードを自動レビュー中..."; }
+  const prBox = document.getElementById("cr-problem-reviews-box");
+  const prGrid = document.getElementById("cr-problem-reviews-grid");
+  const prMeta = document.getElementById("cr-pr-meta");
+  if (btn) { btn.disabled = true; btn.textContent = "🔍 全問コードを解析中 (WA→AC差分含む)..."; }
+  if (prBox) {
+    prBox.style.display = "block";
+    if (prMeta) prMeta.textContent = "解析中...（提出コード取得＆AIレビュー生成中）";
+    if (force || !Object.keys(cur.review?.problem_reviews || {}).length) {
+      if (prGrid) prGrid.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">🔍 全問の提出コード（WA→AC差分・未ACコード含む）を取得してレビューを生成しています。しばらくお待ちください...</div>`;
+    }
+    prBox.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
   try {
     const res = await apiPostJson("/api/contest_review/auto_review_problems", {
       contest_id: cur.contest_id,
-      force: false,
+      force: Boolean(force),
     });
-    if (Array.isArray(res.contest_retrospectives)) {
+    if (Array.isArray(res.contest_retrospectives) && res.contest_retrospectives.length) {
       APP.data.contest_retrospectives = res.contest_retrospectives;
+    } else if (res.problem_reviews && typeof res.problem_reviews === "object") {
+      cur.review = cur.review || {};
+      cur.review.problem_reviews = res.problem_reviews;
     }
     renderContestRetrospectives();
-    showToast(`問題ごとの自動コードレビュー完了（新規 ${res.reviewed_count || 0} 問）`);
+    const prBoxAfter = document.getElementById("cr-problem-reviews-box");
+    if (prBoxAfter) prBoxAfter.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    const wNote = res.weakness_synced_count ? ` / 弱点ログへ ${res.weakness_synced_count} 問反映` : "";
+    showToast(`全問レビュー完了（今回 ${res.reviewed_count || 0} 問 / 合計 ${Object.keys(res.problem_reviews || {}).length} 問${wNote}）`);
   } catch (err) {
     showToast("自動コードレビュー失敗: " + err.message);
+    renderContestRetrospectives();
   } finally {
     if (btn) { btn.disabled = false; btn.textContent = "🔍 全問コードを自動レビュー"; }
   }
@@ -5400,22 +5432,32 @@ function renderContestRetrospectives() {
       if (prMeta) prMeta.textContent = `${prKeys.length}問レビュー済`;
       prGrid.innerHTML = prKeys.map(pid => {
         const r = prMap[pid] || {};
-        const vColor = r.verdict === "AC" ? "#86efac" : "#fca5a5";
+        const isWaToAc = Boolean(r.wa_to_ac || (r.verdict === "AC" && Number(r.wa_count || 0) > 0));
+        const isUnsolved = Boolean(r.unsolved_wa || (r.verdict && r.verdict !== "AC"));
+        const outcomePill = isWaToAc
+          ? `<span class="pill" style="font-size:10.5px;background:rgba(245,158,11,0.2);color:#fde047;border-color:rgba(245,158,11,0.45);">⚠ WA→AC (${r.wa_count}WA)</span>`
+          : isUnsolved
+            ? `<span class="pill" style="font-size:10.5px;background:rgba(239,68,68,0.2);color:#fca5a5;border-color:rgba(239,68,68,0.45);">✕ 未AC (${escapeHtml(r.verdict || "WA")})</span>`
+            : `<span class="pill pill-live" style="font-size:10.5px;">✓ 一発AC</span>`;
+        const borderCol = isUnsolved ? "rgba(239,68,68,0.42)" : (isWaToAc ? "rgba(245,158,11,0.42)" : "rgba(148,163,184,0.22)");
         const tagsHtml = (r.cause_tags || []).map(t => `<span class="pill" style="font-size:10.5px;">${escapeHtml(t)}</span>`).join(" ");
-        const subLink = r.submission_url
-          ? `<a href="${safeHref(r.submission_url)}" target="_blank" rel="noopener" style="font-size:11.5px;">提出コード ↗</a>`
-          : "";
-        return `<div class="cr-pr-card">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
-            <div>
-              <strong style="color:#f8fafc;">${escapeHtml(r.title || pid)}</strong>
-              <span class="mono" style="margin-left:6px;font-weight:700;color:${vColor};">${escapeHtml(r.verdict || "-")}</span>
+        const learnedBadge = r.synced_to_weakness ? `<span class="pill" style="font-size:10px;background:rgba(168,85,247,0.2);color:#e9d5ff;border-color:rgba(168,85,247,0.4);">📚 学習ログ反映済</span>` : "";
+        const waLink = r.wa_submission_url ? `<a href="${safeHref(r.wa_submission_url)}" target="_blank" rel="noopener" style="font-size:11.5px;color:#fcd34d;">WA提出 ↗</a>` : "";
+        const subLink = r.submission_url ? `<a href="${safeHref(r.submission_url)}" target="_blank" rel="noopener" style="font-size:11.5px;">${isUnsolved ? "提出 ↗" : "AC提出 ↗"}</a>` : "";
+        return `<div class="cr-pr-card" style="border-color:${borderCol};">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+              <strong style="color:#f8fafc;font-size:13.5px;">${escapeHtml(r.title || pid)}</strong>
+              ${outcomePill}
+              ${learnedBadge}
             </div>
-            <div style="display:flex;align-items:center;gap:6px;">${tagsHtml}${subLink}</div>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">${tagsHtml}${waLink}${subLink}</div>
           </div>
-          ${r.summary_good ? `<div style="font-size:12.5px;color:#cbd5e1;margin-bottom:6px;"><strong style="color:#86efac;">◎ 良かった点:</strong> ${escapeHtml(r.summary_good)}</div>` : ""}
+          ${r.wa_cause_analysis ? `<div style="font-size:12.5px;color:#fef3c7;background:rgba(245,158,11,0.1);border-left:3px solid #f59e0b;padding:7px 10px;border-radius:6px;line-height:1.65;white-space:pre-wrap;margin-bottom:8px;"><strong>🎯 WA原因・今後の学習ポイント:</strong>
+${escapeHtml(r.wa_cause_analysis)}</div>` : ""}
+          ${r.summary_good ? `<div style="font-size:12.5px;color:#cbd5e1;margin-bottom:6px;line-height:1.6;"><strong style="color:#86efac;">◎ 良かった点:</strong> ${escapeHtml(r.summary_good)}</div>` : ""}
           ${r.improvements ? `<div style="font-size:12.5px;color:#e2e8f0;line-height:1.6;white-space:pre-wrap;margin-bottom:6px;"><strong style="color:#7dd3fc;">🔧 改善・別解:</strong> ${escapeHtml(r.improvements)}</div>` : ""}
-          ${r.one_line_lesson ? `<div style="font-size:12px;color:#fde68a;border-top:1px solid rgba(148,163,184,0.16);padding-top:5px;">💡 <strong>1行教訓:</strong> ${escapeHtml(r.one_line_lesson)}</div>` : ""}
+          ${r.one_line_lesson ? `<div style="font-size:12px;color:#fde68a;border-top:1px solid rgba(148,163,184,0.16);padding-top:6px;">💡 <strong>1行教訓:</strong> ${escapeHtml(r.one_line_lesson)}</div>` : ""}
         </div>`;
       }).join("");
     } else {
@@ -6404,10 +6446,10 @@ function getSlotAlertMin(p) {
 
 async function generateVconSet() {
   const presetId = APP.vconSelectedPreset;
-  const attemptedMode = document.getElementById("vcon-attempted-mode").value;
+  const attemptedMode = "include";
   const contestScope = document.getElementById("vcon-scope").value;
   const acMode = document.getElementById("vcon-ac-mode")?.value || "mix";
-  const customCount = Number(document.getElementById("vcon-custom-count")?.value || 0);
+  const customCount = document.getElementById("vcon-custom-count")?.value || "random";
   const focus = document.getElementById("vcon-focus")?.value || "balanced";
   const customMin = Math.max(5, Number(document.getElementById("vcon-duration-min").value || 75));
   const preset = getVconPresets().find(x => x.id === presetId) || getVconPresets()[1];
@@ -6498,7 +6540,7 @@ window.rerollVconSlot = async function(slotIdx) {
       const res = await apiPost("/api/vcon/reroll", {
         preset_id: vc.preset_id,
         slot_index: slotIdx,
-        attempted_mode: vc.attempted_mode || "prefer",
+        attempted_mode: vc.attempted_mode || "include",
         contest_scope: vc.contest_scope || "abc_arc",
         ac_mode: vc.ac_mode || "mix",
         is_custom: Boolean(vc.problems[slotIdx]?.is_custom),
@@ -6518,7 +6560,7 @@ window.rerollVconSlot = async function(slotIdx) {
     replacement = pickSlotClientSide(
       preset.slots[slotIdx],
       new Set(excludeIds),
-      vc.attempted_mode || "prefer",
+      vc.attempted_mode || "include",
       vc.contest_scope || "abc_arc",
       vc.focus || "balanced"
     );
@@ -6823,6 +6865,8 @@ async function saveVconResult() {
       lap_sec: p.lap_sec,
       spent_sec: Number(p.spent_sec || 0),
       wa: Number(p.wa || 0),
+      is_custom: Boolean(p.is_custom),
+      was_already_ac: Boolean(p.was_already_ac),
     })),
   };
 
@@ -6923,8 +6967,28 @@ function computeVconAnalyticsClient(history) {
   };
 }
 
+function formatBayesianPracticeSummary(ad) {
+  if (!ad || (!ad.series_deltas && typeof ad.arc !== "number")) return "";
+  const sd = ad.series_deltas || { abc: 0, arc: -(ad.arc || 0), agc: -(ad.agc || 0), other: 0 };
+  const fmtD = v => (Number(v) > 0 ? `+${v}` : `${v}`);
+  const tm = ad.topic_meta || {};
+  const topicParts = Object.values(tm)
+    .filter(x => x && Number(x.delta || 0) !== 0)
+    .map(x => `${x.label} ${fmtD(x.delta)}`);
+  const tStr = topicParts.length ? ` · 分野別: ${topicParts.join(" / ")}` : "";
+  const evN = Number(ad.coach_total_events || 0);
+  const evTag = evN > 0 ? `コーチ実戦 ${evN}件 連動` : "過去戦績ベース初期値";
+  const otherStr = sd.other !== undefined ? ` / 他 ${fmtD(sd.other)}` : "";
+  return `🎯 階層ベイズ自動難易度調節（${evTag}）: ABC ${fmtD(sd.abc ?? 0)} / ARC ${fmtD(sd.arc ?? 0)} / AGC ${fmtD(sd.agc ?? 0)}${otherStr}${tStr}`;
+}
+
 function renderVconPresets() {
   const presets = getVconPresets();
+  const adEl = document.getElementById("vcon-adaptive-note");
+  if (adEl) {
+    const ad = (APP.vconActive && APP.vconActive.adaptive_adhoc_offsets) || APP.data?.adaptive_adhoc_offsets;
+    adEl.textContent = formatBayesianPracticeSummary(ad);
+  }
   document.getElementById("vcon-preset-grid").innerHTML = presets.map(pr => `
     <button type="button" class="preset-card ${APP.vconSelectedPreset === pr.id ? "active" : ""}" data-action="select-vcon-preset" data-preset="${escapeHtml(pr.id)}">
       <div class="preset-name">${escapeHtml(pr.name)}</div>
@@ -6973,6 +7037,12 @@ function renderVconArena() {
   pauseBtn.textContent = vc.status === "paused" ? "▶ 再開" : "⏸ 一時停止";
   finishBtn.disabled = vc.status === "ready" || vc.status === "finished";
   spoilerBtn.textContent = vc.reveal_diff ? "Diffを隠す" : "Diffを表示（ネタバレ注意）";
+  const pregenBtn = document.getElementById("btn-vcon-pregen-custom");
+  if (pregenBtn) {
+    const ungenCnt = vc.problems.filter(p => p.is_custom && !p.custom_generated).length;
+    pregenBtn.style.display = (APP.serverMode && ungenCnt > 0) ? "inline-flex" : "none";
+    pregenBtn.textContent = `✨ 自作枠を事前生成 (${ungenCnt}問)`;
+  }
 
   tbody.innerHTML = vc.problems.map((p, idx) => {
     const isFocused = vc.active_slot_idx === idx && p.result !== "AC";
@@ -7378,12 +7448,60 @@ int main() {
   }
 }
 
+async function pregenAllVconCustomProblems() {
+  const vc = APP.vconActive;
+  if (!vc || !vc.problems.length || !APP.serverMode) return;
+  const targets = vc.problems.map((p, i) => ({ p, i })).filter(x => x.p.is_custom && !x.p.custom_generated);
+  if (!targets.length) { showToast("未生成の自作枠はありません"); return; }
+  const btn = document.getElementById("btn-vcon-pregen-custom");
+  if (btn) btn.disabled = true;
+  let okCnt = 0;
+  for (let k = 0; k < targets.length; k++) {
+    const { p } = targets[k];
+    if (btn) btn.textContent = `✨ 事前生成中 (${k + 1}/${targets.length}: ${p.slot}枠)...`;
+    try {
+      const json = await apiPostJson("/api/custom_problem/generate", {
+        source_item_id: p.seed_id || "",
+        difficulty: p.difficulty || 1600,
+        topic: "外部良問アレンジ",
+      });
+      const prob = json.problem;
+      if (prob && prob.id) {
+        if (Array.isArray(json.custom_problems)) APP.data.custom_problems = json.custom_problems;
+        else APP.data.custom_problems = [prob, ...(APP.data.custom_problems || [])];
+        p.custom_generated = true;
+        p.custom_problem_id = prob.id;
+        p.id = prob.id;
+        p.title = prob.title || p.title;
+        p.difficulty = prob.difficulty ?? p.difficulty;
+        p.status = "自作初見";
+        okCnt++;
+        saveVconActiveLocal();
+        renderVconArena();
+      }
+    } catch (err) {
+      showToast(`${p.slot}枠の生成エラー: ` + err.message);
+    }
+  }
+  if (btn) btn.disabled = false;
+  renderVconArena();
+  showToast(`自作初見 ${okCnt}/${targets.length} 問の事前生成が完了しました！このまま開始できます`);
+}
+
 async function generateVconCustomProblem(idx) {
   const vc = APP.vconActive;
   if (!vc || !vc.problems[idx]) return;
   const p = vc.problems[idx];
   const btn = document.getElementById("vca-btn-gen-custom");
-  if (btn) { btn.disabled = true; btn.textContent = "✨ AIが問題文とテストケースを生成・検算中... (約15〜30秒)"; }
+  if (btn) { btn.disabled = true; btn.textContent = "✨ AI生成中（タイマー自動一時停止中）... 約15〜30秒"; }
+  const wasRunning = vc.status === "running";
+  if (wasRunning) {
+    commitActiveSlotTime(vc, getVconElapsedSec(vc));
+    vc.status = "paused";
+    vc.paused_at_ms = Date.now();
+    stopVconTickLoop();
+    saveVconActiveLocal();
+  }
   try {
     const json = await apiPostJson("/api/custom_problem/generate", {
       source_item_id: p.seed_id || "",
@@ -7403,11 +7521,28 @@ async function generateVconCustomProblem(idx) {
     p.title = prob.title || p.title;
     p.difficulty = prob.difficulty ?? p.difficulty;
     p.status = "自作初見";
+    if (wasRunning && vc.status === "paused") {
+      const pausedDur = Date.now() - (vc.paused_at_ms || Date.now());
+      vc.accumulated_pause_ms = (vc.accumulated_pause_ms || 0) + Math.max(0, pausedDur);
+      vc.paused_at_ms = null;
+      vc.status = "running";
+      vc.active_slot_started_elapsed = getVconElapsedSec(vc);
+      startVconTickLoop();
+    }
     saveVconActiveLocal();
     renderVconArena();
     renderVconContestPage();
     showToast(`オリジナル問題「${p.title}」を生成しました！`);
   } catch (err) {
+    if (wasRunning && vc.status === "paused") {
+      const pausedDur = Date.now() - (vc.paused_at_ms || Date.now());
+      vc.accumulated_pause_ms = (vc.accumulated_pause_ms || 0) + Math.max(0, pausedDur);
+      vc.paused_at_ms = null;
+      vc.status = "running";
+      vc.active_slot_started_elapsed = getVconElapsedSec(vc);
+      startVconTickLoop();
+      saveVconActiveLocal();
+    }
     showToast("生成エラー: " + err.message);
     if (btn) { btn.disabled = false; btn.textContent = "✨ この枠のオリジナル問題を生成する"; }
   }
@@ -7607,6 +7742,8 @@ function renderVconAll() {
 function bindVconEvents() {
   document.getElementById("btn-vcon-generate").addEventListener("click", generateVconSet);
   document.getElementById("btn-vcon-start").addEventListener("click", startVcon);
+  const pregenBtnEl = document.getElementById("btn-vcon-pregen-custom");
+  if (pregenBtnEl) pregenBtnEl.addEventListener("click", pregenAllVconCustomProblems);
   const openPageBtn = document.getElementById("btn-vcon-open-page");
   if (openPageBtn) openPageBtn.addEventListener("click", () => openVconContestPage("list"));
   const vcaBack = document.getElementById("vca-btn-back");
