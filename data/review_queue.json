@@ -208,6 +208,146 @@
     "feedback": null
   },
   {
+    "id": "rq-manual-abc488_d-1797094517",
+    "detected_at": "2026-12-13 01:55 JST",
+    "submitted_at": "2026-12-13 01:55 JST",
+    "submitted_epoch": 1797094517,
+    "problem_id": "abc488_d",
+    "title": "abc488_d",
+    "difficulty": null,
+    "color": "未設定",
+    "problem_url": "https://atcoder.jp/contests/abc488/tasks/abc488_d",
+    "category": "AC済",
+    "reasons": [
+      "サイト内コードレビュー"
+    ],
+    "wa_count": 0,
+    "elapsed_sec": 0,
+    "anchor_submission_id": null,
+    "latest_non_ac_submission_id": null,
+    "latest_non_ac_url": null,
+    "ac_submission_id": null,
+    "ac_url": null,
+    "status": "reviewed",
+    "reviewed_at": "2026-12-13 01:55 JST",
+    "user_comments": [],
+    "feedback": {
+      "cause_tags": [
+        "考察漏れ"
+      ],
+      "comment_reply": "Functional Graphの性質を活かし、ダブリングを用いて「十分大きなステップ数後の到達点」を計算するアプローチは非常に強力です。制約がN=2*10^5であるため、この手法は計算量O(N log N)で収まり、実装も簡潔で非常にスマートです。ただし、このアプローチには論理的な落とし穴があるため、その点を深掘りしましょう。",
+      "why_wa_tle": "現在のコードでは「ランダムなステップ数（ran）」後の到達点が同じであれば同じ部屋に集まれると判定していますが、これは不十分です。この問題の本質は「人xと人yが同じ部屋に集まれるか」であり、これは「ある時刻t1, t2が存在し、xのt1回移動後とyのt2回移動後の位置が一致するか」を問うています。Functional Graphにおいて、各連結成分には必ず1つの閉路が存在します。もし2人が同じ連結成分にいれば、閉路に到達した後は必ず同じ部屋に集まれます。逆に、異なる連結成分にいれば決して出会えません。つまり、この問題は単に「連結成分ごとの頂点数の二乗の和」を求める問題に帰着します。ダブリングでランダムなステップ数を見る必要はなく、Union-FindやDFSで連結成分を特定し、各成分のサイズをS_iとすると、答えは Σ(S_i * (S_i - 1) / 2) となります。",
+      "library_suggestion": "ACLのdsu（Union-Find）が最適です。各頂点iについて辺 i -> P_i を張った後、dsu.unite(i, P_i) を行うことで連結成分を簡単に管理できます。各成分のサイズは dsu.size(i) で取得できるため、成分ごとにサイズを集計するだけでO(N α(N))で解けます。",
+      "one_line_lesson": "Functional Graphの「同じ連結成分ならいつか必ず合流できる」という性質をまず疑い、ダブリングの前に連結成分分解を検討しよう。",
+      "similar_problems": []
+    }
+  },
+  {
+    "id": "rq-manual-abc488_c-1797094269",
+    "detected_at": "2026-12-13 01:51 JST",
+    "submitted_at": "2026-12-13 01:51 JST",
+    "submitted_epoch": 1797094269,
+    "problem_id": "abc488_c",
+    "title": "abc488_c",
+    "difficulty": null,
+    "color": "未設定",
+    "problem_url": "https://atcoder.jp/contests/abc488/tasks/abc488_c",
+    "category": "AC済",
+    "reasons": [
+      "サイト内コードレビュー"
+    ],
+    "wa_count": 0,
+    "elapsed_sec": 0,
+    "anchor_submission_id": null,
+    "latest_non_ac_submission_id": null,
+    "latest_non_ac_url": null,
+    "ac_submission_id": null,
+    "ac_url": null,
+    "status": "reviewed",
+    "reviewed_at": "2026-12-13 01:51 JST",
+    "user_comments": [],
+    "feedback": {
+      "cause_tags": [
+        "特に無し"
+      ],
+      "comment_reply": "任意位置の2文字をスワップできるという条件から、「最終的な1の配置区間を固定すれば、区間外の1と区間内の0を1対1で交換するだけで最小回数が決まる」という本質を的確に捉えられています。半開区間 [l, r) の累積和 sum[r] - sum[l] の添字管理もバグなく綺麗で、N<=5×10^5 に対して時間計算量 O(N) で理想的にACできる実装です。Sに1が1つ以上含まれる保証や、all == N（すべて1）のケースでも l=0 が正しく評価され、INFのまま残らない点も堅実に処理されています。",
+      "why_wa_tle": "本コードは計算量 O(N)・空間計算量 O(N) で完全正当（AC）です。さらに完成度を高める観点で、改善点と類題比較を整理します。\n\n・ループ境界の整理：`if(l + all > N) continue;` とする代わりに `for (ll l = 0; l <= N - all; l++)` と書くと分岐が減り意図がより明確になります（`all <= N` なので `N - all >= 0` が保証されます）。\n・空間 O(1) の別解：長さ `all` の固定長スライディングウィンドウでウィンドウ内の `'1'` の個数 `cur` の最大値 `max_in` を管理すれば、累積和配列を持たずに `all - max_in` で求まります。メモリ制限が厳しい問題でも有効な手札です。\n・問題構造の対比（任意スワップ vs 隣接スワップ）：今回は「任意スワップ」のため距離に依存せずハミング距離ベース（区間外の1の個数）が答えになりますが、もし操作が「隣接スワップ」だった場合（本問の無印版に相当）、移動距離の総和最小化となり、1のインデックス群の中央値へ寄せる考察（あるいはコスト変化の式変形）が必要になります。スワップの種類によるコスト関数の違いを常に意識できると類題での誤読を防げます。\n・出力：`endl` は今回1行出力のため影響ありませんが、普段から `'\n'` を使うと複数テストケース問題でのフラッシュTLEを未然に防げます。",
+      "library_suggestion": "今回は長さ固定の区間和（最大1回の構築と O(N) 回の参照）のみであり、標準配列による累積和またはスライディングウィンドウが最速・最簡潔です。ACLの fenwicktree や segtree、既存ライブラリは不要です（動的に文字列の1箇所を更新するクエリが付くなら segtree や fenwicktree が選択肢になります）。",
+      "one_line_lesson": "「任意スワップで特定の配置にする最小回数」は距離を無視して最終状態との不一致箇所（固定長ウィンドウ内の過不足）のカウントに帰着できる。",
+      "similar_problems": []
+    }
+  },
+  {
+    "id": "rq-manual-abc488_b-1797094224",
+    "detected_at": "2026-12-13 01:50 JST",
+    "submitted_at": "2026-12-13 01:50 JST",
+    "submitted_epoch": 1797094224,
+    "problem_id": "abc488_b",
+    "title": "abc488_b",
+    "difficulty": null,
+    "color": "未設定",
+    "problem_url": "https://atcoder.jp/contests/abc488/tasks/abc488_b",
+    "category": "AC済",
+    "reasons": [
+      "サイト内コードレビュー"
+    ],
+    "wa_count": 0,
+    "elapsed_sec": 0,
+    "anchor_submission_id": null,
+    "latest_non_ac_submission_id": null,
+    "latest_non_ac_url": null,
+    "ac_submission_id": null,
+    "ac_url": null,
+    "status": "reviewed",
+    "reviewed_at": "2026-12-13 01:50 JST",
+    "user_comments": [],
+    "feedback": {
+      "cause_tags": [
+        "特に無し"
+      ],
+      "comment_reply": "文字列 S に含まれる文字種を重複なく列挙し、順序不問の条件を活かして set<char> に格納・出力する堅実な実装です。入力長が最大 100 と小さい B 問題において、バグの入りようがないデータ構造を選択し、素早く書き切れている点が非常に良好です。重複除去に set を使う方針は確実性が高く、コンテスト序盤の安定感につながります。",
+      "why_wa_tle": "正当性は完全に保証されており、N=|S| として計算量 O(N log N)（実態は文字種数 σ=26 のため実質 O(N + σ log σ)）、空間計算量 O(σ) で余裕をもって AC できます。コーナーケース（N=1 や全文字同一など）も set により自然に処理できています。中上級者向けのブラッシュアップポイントは以下の通りです。\n\n・処理の重複：`set<char>` 自体が要素をソートしつつ重複を排除するため、直前の `sort(S.begin(), S.end())` は不要です。`sort` を使うなら `S.erase(unique(S.begin(), S.end()), S.end());` と繋げる方が動的メモリ確保がなく定数倍も高速です。\n・文字種数 σ=26 の活用：`vector<bool> seen(26)` や `int mask = 0`（ビットフラグ）で出現文字を記録すれば、ソート不要で厳密に O(N + σ) になります。制約が N ≦ 10^6 級に拡張された場合でも安全に通る書き方です。\n・出力の作法：今回は 1 行出力なので影響はありませんが、`endl` はフラッシュが発生するため、`cin.tie(nullptr)` と合わせるなら普段から `'\\n'` に統一しておくと多行出力時の事故を防げます。",
+      "library_suggestion": "今回の問題は制約・処理内容ともに標準ライブラリの `set<char>`、`sort` + `unique`、または長さ 26 の配列だけで完結するため、ACL や自作ライブラリ（RollingHash / rle 等）を持ち出す必要はありません。強いて言えば `sort` + `unique` の短縮マクロやラムダがあると今後の配列圧縮（座標圧縮）でも再利用できます。",
+      "one_line_lesson": "C++で重複除去するときは「setに突っ込む」か「sort + unique + erase」のどちらかに統一し、sortとsetの二重適用を避ける。",
+      "similar_problems": []
+    }
+  },
+  {
+    "id": "rq-manual-abc488_a-1797094128",
+    "detected_at": "2026-12-13 01:48 JST",
+    "submitted_at": "2026-12-13 01:48 JST",
+    "submitted_epoch": 1797094128,
+    "problem_id": "abc488_a",
+    "title": "abc488_a",
+    "difficulty": null,
+    "color": "未設定",
+    "problem_url": "https://atcoder.jp/contests/abc488/tasks/abc488_a",
+    "category": "AC済",
+    "reasons": [
+      "サイト内コードレビュー"
+    ],
+    "wa_count": 0,
+    "elapsed_sec": 0,
+    "anchor_submission_id": null,
+    "latest_non_ac_submission_id": null,
+    "latest_non_ac_url": null,
+    "ac_submission_id": null,
+    "ac_url": null,
+    "status": "reviewed",
+    "reviewed_at": "2026-12-13 01:48 JST",
+    "user_comments": [],
+    "feedback": {
+      "cause_tags": [
+        "特に無し"
+      ],
+      "comment_reply": "文字列長が2と極めて小さいため、条件式を手書きするのではなく二重ループで全探索し、生成した文字列U1をそのままUと比較する方針は非常に堅実です。インデックスの取り違えや条件漏れが起きにくく、A問題を最短時間でノーミスACする上で合理的な実装判断と言えます。また、一致した時点でYesを出力してreturn 0で抜ける構造も明快でバグの入り込む余地がありません。",
+      "why_wa_tle": "・正当性と計算量：|S|=|T|=2 のため二重ループはわずか4回の反復で終了し、O(|S||T|) でも実行時間・メモリともに全く問題ありません。同文字が絡むケース（例：FO, LD, OO）や文字順が逆になるケース（例：AB, CD, CA）も、必ず S[i]→T[j] の順で連結して比較しているため誤判定の余地がありません。\n・実装の簡潔化：ループ内で一時文字列 U1 を += で構築する代わりに、`if (S[i] == U[0] && T[j] == U[1])` と文字単位で直接比較するか、`string{S[i], T[j]} == U` と初期化リストを用いればコードがさらにすっきりします。\n・線形時間への別解：公式解説の通り、この条件は「U[0] が S に含まれ、かつ U[1] が T に含まれる」ことと同値です。したがって `S.find(U[0]) != string::npos && T.find(U[1]) != string::npos` と書けばループ不要・O(|S|+|T|) で判定でき、もし |S|, |T| <= 2×10^5 のような類題が出てもそのまま対応できます。\n・デバッグ出力の確認：`debug(U1);` が残っています。提出環境（ONLINE_JUDGE等）で無効化されるマクロであれば問題ありませんが、標準出力に流れない設定になっているかは念のため確認しておくと安心です。",
+      "library_suggestion": "文字数が極めて小さい基本的な文字列判定であるため、RollingHash や ACL などのライブラリ導入は不要です。標準ライブラリの `std::string::find` を用いるだけで十分に簡潔かつ高速に実装できます。",
+      "one_line_lesson": "小制約では全探索で実装バグを確実に防ぎつつ、一般制約への拡張も見据えて『各文字ごとの独立な存在判定（find）』への言い換えも同時に押さえておく。",
+      "similar_problems": []
+    }
+  },
+  {
     "id": "rq-live-abc485_f",
     "detected_at": "2026-12-12 23:29 JST",
     "submitted_at": "2026-11-21 22:40 JST",

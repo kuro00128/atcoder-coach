@@ -397,19 +397,31 @@
       "focus": "balanced",
       "focus_label": "バランス（通常）",
       "total_target_min": 135,
-      "generated_at_jst": "2026-12-13 00:18 JST",
+      "generated_at_jst": "2026-12-13 01:36 JST",
+      "practice_profile": {
+        "weak_tags": [
+          "DP",
+          "コーナーケース",
+          "考察漏れ",
+          "グラフ",
+          "二分探索"
+        ],
+        "diff_bias": 0,
+        "feedback_count": 1,
+        "summary_note": "弱点補強: DP・コーナーケース・考察漏れ"
+      },
       "items": [
         {
           "slot_id": "dm-0",
           "kind": "reac",
           "role": "有益な既AC復習（SR対象）",
-          "problem_id": "abc403_f",
-          "title": "F. Shortest One Formula",
-          "difficulty": 1733,
+          "problem_id": "abc383_f",
+          "title": "F. Diversity",
+          "difficulty": 1706,
           "color": "青",
           "band": "ABC-E/F",
-          "url": "https://atcoder.jp/contests/abc403/tasks/abc403_f",
-          "reason": "初回ACまで2WA / 初回AC所要26分 / 最終ACから44日経過",
+          "url": "https://atcoder.jp/contests/abc383/tasks/abc383_f",
+          "reason": "初回ACまで2WA / 初回AC所要40分 / 最終ACから213日経過",
           "tags": [],
           "target_min": 25,
           "done": false,
@@ -424,13 +436,13 @@
           "slot_id": "dm-1",
           "kind": "unsolved",
           "role": "ARC 考察トレーニング",
-          "problem_id": "arc195_c",
-          "title": "C. Hamiltonian Pieces",
-          "difficulty": 1777,
+          "problem_id": "arc108_d",
+          "title": "D. AB",
+          "difficulty": 1987,
           "color": "青",
           "band": "ARC-C/D",
-          "url": "https://atcoder.jp/contests/arc195/tasks/arc195_c",
-          "reason": "今日のテーマ『ARC 考察トレーニング』（Diff 1777 青）",
+          "url": "https://atcoder.jp/contests/arc108/tasks/arc108_d",
+          "reason": "Attempted未回収の優先消化（ARC 考察トレーニング）",
           "tags": [],
           "target_min": 40,
           "done": false,
@@ -450,12 +462,12 @@
           "slot_id": "dm-2",
           "kind": "unsolved",
           "role": "青上位〜黄入門チャレンジ",
-          "problem_id": "arc108_d",
-          "title": "D. AB",
-          "difficulty": 1987,
-          "color": "青",
-          "band": "ARC-C/D",
-          "url": "https://atcoder.jp/contests/arc108/tasks/arc108_d",
+          "problem_id": "arc074_d",
+          "title": "F. Lotus Leaves",
+          "difficulty": 2208,
+          "color": "黄",
+          "band": "ARC-E+",
+          "url": "https://atcoder.jp/contests/arc074/tasks/arc074_d",
           "reason": "Attempted未回収の優先消化（青上位〜黄入門チャレンジ）",
           "tags": [],
           "target_min": 45,
@@ -477,7 +489,7 @@
           "kind": "anti_overfit",
           "site": "自作初見",
           "role": "過学習防止・自作初見枠",
-          "problem_id": "ext_cf_703b",
+          "problem_id": "ext_cf_2271c",
           "title": "初見オリジナル演習（Diff 1012相当）",
           "difficulty": 1012,
           "diff_label": "AI査定 1012",
@@ -499,19 +511,7 @@
             "focus": "balanced"
           }
         }
-      ],
-      "practice_profile": {
-        "weak_tags": [
-          "DP",
-          "コーナーケース",
-          "グラフ",
-          "二分探索",
-          "考察漏れ"
-        ],
-        "diff_bias": 0,
-        "feedback_count": 0,
-        "summary_note": "弱点補強: DP・コーナーケース・グラフ"
-      }
+      ]
     }
   },
   "sr_schedule": {

@@ -762,6 +762,101 @@
     .cp-rate-box { margin-top: 14px; padding: 11px 12px; border-radius: 8px; background: rgba(15,23,42,0.72); border: 1px solid rgba(56,189,248,0.28); }
     .cp-rate-box.is-ac { border-color: rgba(34,197,94,0.45); background: rgba(20,83,45,0.16); }
 
+
+  .phase-card.completed { border-color: rgba(34,197,94,0.45); background: linear-gradient(180deg, rgba(34,197,94,0.08), rgba(15,23,42,0.55)); }
+  .phase-card.completed .phase-badge { background: rgba(34,197,94,0.22); color: #86efac; }
+  .phase-card.yellow-active { border-color: rgba(250,204,21,0.65); background: linear-gradient(180deg, rgba(250,204,21,0.11), rgba(15,23,42,0.65)); box-shadow: 0 0 0 1px rgba(250,204,21,0.25); }
+  .phase-card.yellow-active .phase-badge { background: rgba(250,204,21,0.24); color: #fde047; }
+
+  /* Dedicated AtCoder-Style Virtual Contest Page */
+  .vca-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 1200;
+    background: #0b1120;
+    color: #e2e8f0;
+    overflow-y: auto;
+    font-family: var(--font);
+  }
+  .vca-overlay.open { display: block; }
+  .vca-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: #0f172a;
+    border-bottom: 1px solid rgba(148,163,184,0.22);
+    padding: 10px 22px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+    box-shadow: 0 4px 18px rgba(0,0,0,0.4);
+  }
+  .vca-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .vca-badge {
+    font-size: 11px; font-weight: 800; letter-spacing: 0.08em;
+    padding: 3px 8px; border-radius: 5px;
+    background: linear-gradient(135deg, #2563eb, #06b6d4); color: #fff;
+  }
+  .vca-title { font-size: 15px; font-weight: 700; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vca-clock-wrap { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .vca-clock {
+    font-size: 26px; font-weight: 800; letter-spacing: 0.04em;
+    padding: 4px 12px; border-radius: 8px;
+    background: rgba(15,23,42,0.9); border: 1px solid rgba(56,189,248,0.35); color: #38bdf8;
+  }
+  .vca-clock.warning { color: #fbbf24; border-color: rgba(251,191,36,0.5); }
+  .vca-clock.danger { color: #f87171; border-color: rgba(248,113,113,0.65); }
+  .vca-clock.finished { color: #86efac; border-color: rgba(34,197,94,0.5); }
+  .vca-score-pill {
+    font-size: 13px; font-weight: 700; padding: 5px 10px; border-radius: 7px;
+    background: rgba(30,41,59,0.9); border: 1px solid rgba(148,163,184,0.22);
+  }
+  .vca-body { max-width: 1120px; margin: 0 auto; padding: 18px 20px 60px; }
+  .vca-nav-tabs {
+    display: flex; gap: 6px; flex-wrap: wrap;
+    border-bottom: 1px solid rgba(148,163,184,0.22);
+    padding-bottom: 10px; margin-bottom: 18px;
+  }
+  .vca-tab-btn {
+    padding: 7px 14px; border-radius: 8px; border: 1px solid rgba(148,163,184,0.22);
+    background: rgba(15,23,42,0.75); color: #cbd5e1; font-weight: 600; font-size: 13px;
+    cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: all 0.15s ease;
+  }
+  .vca-tab-btn:hover { border-color: #38bdf8; color: #f8fafc; }
+  .vca-tab-btn.active { background: rgba(37,99,235,0.28); border-color: #38bdf8; color: #fff; }
+  .vca-tab-btn.is-ac { border-color: rgba(34,197,94,0.55); }
+  .vca-tab-btn.is-wa { border-color: rgba(245,158,11,0.55); }
+  .vca-dot { width: 8px; height: 8px; border-radius: 999px; display: inline-block; background: #475569; }
+  .vca-dot.ac { background: #22c55e; }
+  .vca-dot.wa { background: #f59e0b; }
+  .vca-card {
+    background: #111827; border: 1px solid rgba(148,163,184,0.2);
+    border-radius: 12px; padding: 20px 22px; margin-bottom: 16px;
+  }
+  .vca-statement-sec { margin-top: 16px; }
+  .vca-statement-sec h3 {
+    font-size: 14.5px; font-weight: 700; color: #f8fafc;
+    border-left: 3px solid #38bdf8; padding-left: 10px; margin: 0 0 8px;
+  }
+  .vca-statement-body { font-size: 14px; line-height: 1.8; color: #e2e8f0; white-space: pre-wrap; }
+  .vca-sample-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 8px; }
+  @media (max-width: 720px) { .vca-sample-grid { grid-template-columns: 1fr; } }
+  .vca-sample-box {
+    background: #0b1120; border: 1px solid rgba(148,163,184,0.22);
+    border-radius: 8px; padding: 10px 12px;
+  }
+  .vca-sample-box pre { margin: 6px 0 0; font-family: var(--mono); font-size: 12.5px; white-space: pre-wrap; color: #e2e8f0; }
+
+  .cr-pr-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 10px; }
+  @media (max-width: 860px) { .cr-pr-grid { grid-template-columns: 1fr; } }
+  .cr-pr-card {
+    background: rgba(15,23,42,0.68); border: 1px solid rgba(148,163,184,0.22);
+    border-radius: 10px; padding: 12px 14px;
+  }
+
   </style>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous" onload="if(typeof renderCustomProblemsList==='function')renderCustomProblemsList()"></script>
@@ -953,11 +1048,15 @@
       <summary>
         <div class="collapse-title-wrap">
           <span class="collapse-chevron">▶</span>
-          <span class="card-title">入青（2027年3月末）→ 入黄（2027年12月末）ロードマップ</span>
+          <span class="card-title" id="roadmap-summary-title">入青（2027年3月末）→ 入黄（2027年12月末）ロードマップ</span>
         </div>
-        <span class="collapse-summary-meta">Phase 1〜4 · 週15〜20h</span>
+        <span class="collapse-summary-meta" id="roadmap-summary-meta">Phase 1〜4 · 青→黄 専用計画あり</span>
       </summary>
       <div class="collapse-body">
+        <div class="chip-row" style="margin-bottom:12px;" id="roadmap-mode-tabs">
+          <button type="button" class="chip" id="btn-rm-mode-all" data-action="set-roadmap-mode" data-mode="all">全体ロードマップ（水→青→黄）</button>
+          <button type="button" class="chip" id="btn-rm-mode-yellow" data-action="set-roadmap-mode" data-mode="yellow">🌟 青→黄 専用ロードマップ（1600 → 2000）</button>
+        </div>
         <div class="roadmap-grid" id="roadmap-grid"></div>
       </div>
     </details>
@@ -1101,7 +1200,7 @@
       <button class="subtab-btn active" type="button" data-action="switch-tab3-sub" data-sub="review">🔍 提出・レビュー履歴 <span class="tab-count" id="subcnt-rq">0</span></button>
       <button class="subtab-btn" type="button" data-action="switch-tab3-sub" data-sub="contest">🏆 コンテスト振り返り <span class="tab-count" id="subcnt-contest">0</span></button>
       <button class="subtab-btn" type="button" data-action="switch-tab3-sub" data-sub="knowledge">📖 弱点・典型図鑑 <span class="tab-count" id="subcnt-know">0</span></button>
-      <button class="subtab-btn" type="button" data-action="switch-tab3-sub" data-sub="diff_dojo">⚡ 難易度査定道場 <span class="tab-count" id="subcnt-dojo">0</span></button>
+      <button class="subtab-btn" type="button" data-action="switch-tab3-sub" data-sub="diff_dojo">🗳 難易度投票 <span class="tab-count" id="subcnt-dojo">0</span></button>
       <button class="btn btn-sm btn-ghost server-only" type="button" id="btn-reset-review-patterns" style="margin-left:auto;color:#fca5a5;" title="振り返り（弱点ログ・レビューキュー）と典型図鑑を初期化します（自動バックアップ付）">🗑 振り返り・図鑑を初期化</button>
     </div>
 
@@ -1202,9 +1301,18 @@
             <span class="card-sub" id="cr-save-meta">保存先: <code>data/contest_reviews.json</code></span>
             <div class="chip-row">
               <button class="btn btn-primary server-only" type="button" id="btn-cr-save" data-action="cr-save">💾 振り返りを保存</button>
+              <button class="btn server-only" type="button" id="btn-cr-auto-review-all" data-action="cr-auto-review-all" style="border-color:rgba(56,189,248,0.55);color:#7dd3fc;">🔍 全問コードを自動レビュー</button>
               <button class="btn server-only" type="button" id="btn-cr-ai" data-action="cr-ai-summary" style="border-color:rgba(168,85,247,0.5);color:#d8b4fe;">🤖 AIコンテスト総評を生成</button>
             </div>
           </div>
+        </div>
+
+        <div id="cr-problem-reviews-box" style="display:none;margin-top:14px;padding:14px 16px;border-radius:10px;background:rgba(56,189,248,0.06);border:1px solid rgba(56,189,248,0.28);">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+            <strong style="color:#7dd3fc;font-size:13.5px;">🔍 問題ごとのAI自動コードレビュー</strong>
+            <span class="card-sub" id="cr-pr-meta">コンテスト取り込み後に自動生成されます</span>
+          </div>
+          <div class="cr-pr-grid" id="cr-problem-reviews-grid"></div>
         </div>
 
         <div id="cr-ai-box" style="display:none;margin-top:14px;padding:14px 16px;border-radius:10px;background:rgba(168,85,247,0.08);border:1px solid rgba(168,85,247,0.32);">
@@ -1217,28 +1325,42 @@
       </div>
     </div>
 
-    <!-- Sub 1.9: Diff Assessment Dojo (Quick Tap Rating) -->
+    <!-- Sub 1.9: Novisteps-style Difficulty Voting -->
     <div class="subtab-panel" id="tab3-sub-diff_dojo">
       <div class="card section-gap">
         <div class="card-header">
           <div>
-            <h2 class="card-title">⚡ 難易度査定道場（ポチポチ連続体感査定）</h2>
-            <div class="card-sub">暇なときに1問数秒で体感Diffを連続記録できます。入力した値はベイズ更新・モデル評価に即時反映されます。</div>
+            <h2 class="card-title">🗳 難易度投票（AtCoder-Novisteps風・全問題対応）</h2>
+            <div class="card-sub">既存問題すべて（査定済み・未査定・既AC・未AC問わず）にワンクリックで体感Diffを投票・再投票できます。投票値はベイズ更新され、今後の推薦にも反映されます。</div>
           </div>
           <div class="chip-row">
-            <select class="select" id="dojo-filter" style="min-width:210px;">
-              <option value="ac_unrated">AC済み・未査定（新しい順）</option>
-              <option value="ai_deflated">AI暴落検知問題（未査定優先）</option>
-              <option value="recent_abc_arc">最近のABC350+/ARC175+（未査定優先）</option>
-              <option value="all_unrated">未AC含むすべて（未査定）</option>
-            </select>
-            <label class="card-sub" style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;">
-              <input type="checkbox" id="dojo-blind" checked /> 公式/ML Diffを隠して査定
-            </label>
-            <label class="card-sub" style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;">
-              <input type="checkbox" id="dojo-exact" /> ベイズ補間せず完全上書き
-            </label>
+            <button type="button" class="chip active" id="dojo-mode-list" data-action="dojo-mode" data-mode="list">📋 一覧投票</button>
+            <button type="button" class="chip" id="dojo-mode-card" data-action="dojo-mode" data-mode="card">🃏 1問集中</button>
           </div>
+        </div>
+        <div class="chip-row" style="margin-bottom:12px;gap:8px;flex-wrap:wrap;align-items:center;">
+          <input type="text" class="input" id="dojo-search" placeholder="コンテストID・問題ID・問題名で検索（例: abc488, arc230）" style="min-width:240px;flex:1;" />
+          <select class="select" id="dojo-series" style="min-width:110px;">
+            <option value="all">全シリーズ</option>
+            <option value="abc">ABC</option>
+            <option value="arc">ARC</option>
+            <option value="agc">AGC</option>
+            <option value="other">その他</option>
+          </select>
+          <select class="select" id="dojo-filter" style="min-width:210px;">
+            <option value="all">すべて（査定済み・未査定問わず）</option>
+            <option value="ac_all">AC済みすべて（再投票可）</option>
+            <option value="ac_unrated">AC済み・未投票のみ</option>
+            <option value="voted">投票済みのみ（見直し・変更）</option>
+            <option value="ai_deflated">AI暴落検知問題</option>
+            <option value="unrated">未投票すべて</option>
+          </select>
+          <label class="card-sub" style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;">
+            <input type="checkbox" id="dojo-blind" /> 公式/ML Diffを隠す
+          </label>
+          <label class="card-sub" style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;">
+            <input type="checkbox" id="dojo-exact" /> ベイズ補間せず完全上書き
+          </label>
         </div>
         <div id="dojo-stage"></div>
         <div id="dojo-history" style="margin-top:14px;"></div>
@@ -1528,6 +1650,20 @@
           <option value="special">文字列・ビット・幾何特化</option>
         </select>
 
+        <label class="card-sub">既出(既AC):</label>
+        <select class="select" id="vcon-ac-mode">
+          <option value="mix" selected>既ACも混ぜる（復習・モチベ）</option>
+          <option value="all">既AC・未ACすべて対象</option>
+          <option value="unsolved">未ACのみ</option>
+        </select>
+
+        <label class="card-sub">自作初見:</label>
+        <select class="select" id="vcon-custom-count">
+          <option value="0">なし（AtCoderのみ）</option>
+          <option value="1" selected>1問混ぜる ✨</option>
+          <option value="2">2問混ぜる ✨</option>
+        </select>
+
         <label class="card-sub">制限時間(分):</label>
         <input class="input" id="vcon-duration-min" type="number" style="width:82px;" value="75" min="5" max="300" step="5" />
 
@@ -1559,6 +1695,7 @@
         </div>
         <div class="chip-row">
           <button class="btn btn-primary" id="btn-vcon-start" type="button">▶ コンテスト開始</button>
+          <button class="btn" id="btn-vcon-open-page" type="button" style="border-color:rgba(56,189,248,0.55);color:#7dd3fc;">🏟 専用競技ページを開く</button>
           <button class="btn" id="btn-vcon-pause" type="button" disabled>⏸ 一時停止</button>
           <button class="btn" id="btn-vcon-finish" type="button" disabled>■ 終了・Diff公開</button>
           <button class="btn btn-ghost" id="btn-vcon-reset" type="button">↺ リセット</button>
@@ -1724,6 +1861,35 @@
     </div>
   </section>
 </main>
+
+<!-- DEDICATED ATCODER-STYLE VIRTUAL CONTEST PAGE -->
+<div class="vca-overlay" id="vcon-contest-page" role="dialog" aria-modal="true" aria-label="バーチャルコンテスト専用競技ページ">
+  <div class="vca-topbar">
+    <div class="vca-brand">
+      <span class="vca-badge">VIRTUAL CONTEST</span>
+      <span class="vca-title" id="vca-title">バーチャルコンテスト</span>
+      <span class="pill pill-live" id="vca-status-pill">実施中</span>
+    </div>
+    <div class="vca-clock-wrap">
+      <span class="vca-score-pill mono" id="vca-score-pill">AC: 0/0 · WA: 0</span>
+      <div class="vca-clock mono" id="vca-clock">75:00</div>
+      <div class="chip-row">
+        <button class="btn btn-sm btn-warn server-only" type="button" id="vca-btn-sync">🔄 Sync Check</button>
+        <button class="btn btn-sm" type="button" id="vca-btn-pause">⏸ 一時停止</button>
+        <button class="btn btn-sm" type="button" id="vca-btn-finish" style="border-color:rgba(248,113,113,0.5);color:#fca5a5;">■ 終了・Diff公開</button>
+        <button class="btn btn-sm btn-ghost" type="button" id="vca-btn-back">← ダッシュボード</button>
+      </div>
+    </div>
+  </div>
+  <div class="vca-body">
+    <div class="progress-track" style="height:6px;margin-bottom:14px;">
+      <div class="progress-fill" id="vca-progress-fill" style="width:0%;background:linear-gradient(90deg,#06b6d4,#3b82f6);"></div>
+    </div>
+    <div class="vca-nav-tabs" id="vca-nav-tabs"></div>
+    <div id="vca-content"></div>
+  </div>
+</div>
+
 
 <!-- In-Site Code Review & Comment Analysis Modal -->
 <div class="modal-backdrop" id="review-modal">
@@ -2628,7 +2794,11 @@ function renderOverview() {
   const sum = APP.data.summary;
   const statsMeta = document.getElementById("overview-stats-meta");
   if (statsMeta) {
-    statsMeta.textContent = `Rate ${prof.current_rating} · 累計AC ${sum.total_ac_unique || 0}`;
+    const latestDelta = (typeof prof.latest_rating_delta === "number")
+      ? ` (${prof.latest_rating_delta >= 0 ? "+" : ""}${prof.latest_rating_delta})`
+      : "";
+    const latestTag = prof.latest_contest_name ? ` · 最新反映: ${prof.latest_contest_name}${latestDelta}` : "";
+    statsMeta.textContent = `Rate ${prof.current_rating} · 累計AC ${sum.total_ac_unique || 0}${latestTag}`;
   }
 
   // Goal gauges (baseline = 1200 Cyan entry for meaningful progress display)
@@ -2646,7 +2816,7 @@ function renderOverview() {
       <div class="goal-top">
         <div>
           <div class="goal-label">Goal 1 · 2027年3月末（年度内）</div>
-          <div class="goal-target" style="color:var(--c-blue);">青色到達（Rate ${prof.goal_blue_rating}）</div>
+          <div class="goal-target" style="color:var(--c-blue);">青色到達（Rate ${prof.goal_blue_rating}）${prof.highest_rating >= prof.goal_blue_rating ? ' <span class="pill pill-live" style="font-size:11px;vertical-align:middle;">🎉 達成済！</span>' : ''}</div>
         </div>
         <div class="goal-days">
           <div class="goal-days-num">残り ${blueDays}日</div>
@@ -2735,12 +2905,95 @@ function renderOverview() {
   renderWeeklyPanel();
   renderLibraryChecklist();
 
-  // Roadmap
-  const roadmap = APP.data.state.roadmap || [];
-  document.getElementById("roadmap-grid").innerHTML = roadmap.map(p => `
-    <div class="phase-card ${p.status === "active" ? "active" : ""}">
+  // Roadmap (auto-defaults to Blue->Yellow once Rate >= 1600, switchable anytime)
+  renderRoadmapPanel();
+}
+
+
+function getDefaultYellowRoadmapClient(curRate, highRate) {
+  const r = Number(curRate || 0);
+  const h = Math.max(r, Number(highRate || 0));
+  return [
+    {
+      id: "y-stage-1", phase: "Stage 1", period: "Rate 1600 〜 1700",
+      title: "青定着 & A〜E 30分ノーペナ安定化",
+      target: "下限 Perf 1600+ / ABC-Eまで30分以内・青下位(1600–1750)即解",
+      status: r >= 1700 ? "completed" : (h >= 1600 ? "active" : "upcoming"),
+      items: [
+        "A〜Eの実装ミス・コーナーケースWAをゼロにし、F/Gに65分以上残す時間配分を定着",
+        "青下位Diff（1600〜1750）の典型（遅延セグ木・木DP・最短路拡張・二部探索×判定）を15〜25分で完答",
+        "ARC-A/Bの貪欲・構築・偶奇/不変量考察を週2〜3問こなし、初見考察の初速を上げる",
+      ],
+    },
+    {
+      id: "y-stage-2", phase: "Stage 2", period: "Rate 1700 〜 1850",
+      title: "青上位（1750〜1999）複合典型とARC-B/C突破",
+      target: "安定 Perf 1750〜1900 / ABC-F 再現率70%+",
+      status: r >= 1850 ? "completed" : (h >= 1600 && r >= 1700 ? "active" : "upcoming"),
+      items: [
+        "青上位Diff（1750〜1999）を主戦場に、データ構造×DP・グラフ縮約（SCC/2-SAT）・オイラーツアーを自在に運用",
+        "全方位木DP・行列累乗・包除原理・寄与分解（主客転倒）をノーヒントで立てる訓練",
+        "バチャ模擬戦（入青〜入黄セット＋自作初見問題）で初見の複合問題への対応力を鍛える",
+      ],
+    },
+    {
+      id: "y-stage-3", phase: "Stage 3", period: "Rate 1850 〜 1950",
+      title: "黄入門（2000〜2150）& ABC-G / ARC-C 攻略",
+      target: "Perf 1950〜2100 連発 / ABC-G下位・ARC-C完答",
+      status: r >= 1950 ? "completed" : (h >= 1600 && r >= 1850 ? "active" : "upcoming"),
+      items: [
+        "ABC-G下位（1900〜2150）とARC-Cを重点演習し、状態削減・単調性・フロー/燃やす埋める帰着を習得",
+        "HLD（重軽分解）・Convex Hull Trick・Z-algorithm/Suffix Array・Mo's Algorithm を実戦投入",
+        "本番で「15分詰まったら別アプローチへ切り替える」撤退・言い換え判断を徹底",
+      ],
+    },
+    {
+      id: "y-stage-4", phase: "Stage 4", period: "Rate 1950 〜 2000+",
+      title: "入黄（Rate 2000）達成 & 黄コーダー定着",
+      target: "Rate 2000（黄色）到達 / 安定 Perf 2000+",
+      status: r >= 2000 ? "completed" : (h >= 1600 && r >= 1950 ? "active" : "upcoming"),
+      items: [
+        "黄Diff（2000〜2300）の演習＋FPS/NTT・Alien DP・連結成分DPなど上級典型をカバー",
+        "ABC 6完早解き（〜55分）＋G問題45分集中で安定して黄Perf（2000〜2200）を出す型を完成",
+        "全コンテスト振り返り＆自作初見バチャで弱点ジャンルを完全にゼロ化",
+      ],
+    },
+  ];
+}
+
+function renderRoadmapPanel() {
+  const prof = APP.data?.state?.profile || {};
+  const isBlue = Number(prof.current_rating || 0) >= 1600 || Number(prof.highest_rating || 0) >= 1600;
+  if (!APP.roadmapMode) {
+    APP.roadmapMode = isBlue ? "yellow" : "all";
+  }
+  const mode = APP.roadmapMode;
+  const btnAll = document.getElementById("btn-rm-mode-all");
+  const btnYel = document.getElementById("btn-rm-mode-yellow");
+  if (btnAll) btnAll.classList.toggle("active", mode === "all");
+  if (btnYel) btnYel.classList.toggle("active", mode === "yellow");
+  const titleEl = document.getElementById("roadmap-summary-title");
+  if (titleEl) {
+    titleEl.textContent = mode === "yellow"
+      ? "🌟 青（1600）→ 黄色（2000）専用ロードマップ"
+      : "入青（2027年3月末）→ 入黄（2027年12月末）ロードマップ";
+  }
+  const list = mode === "yellow"
+    ? ((APP.data?.state?.roadmap_yellow && APP.data.state.roadmap_yellow.length)
+        ? APP.data.state.roadmap_yellow
+        : getDefaultYellowRoadmapClient(prof.current_rating, prof.highest_rating))
+    : (APP.data?.state?.roadmap || []);
+  const grid = document.getElementById("roadmap-grid");
+  if (!grid) return;
+  grid.innerHTML = list.map(p => {
+    const cls = p.status === "completed"
+      ? "completed"
+      : (p.status === "active" ? (mode === "yellow" ? "yellow-active" : "active") : "");
+    const statusSuffix = p.status === "completed" ? " · ✓ 達成" : (p.status === "active" ? " · 現在" : "");
+    return `
+    <div class="phase-card ${cls}">
       <div class="phase-head">
-        <span class="phase-badge">${escapeHtml(p.phase)}${p.status === "active" ? " · 現在" : ""}</span>
+        <span class="phase-badge">${escapeHtml(p.phase)}${statusSuffix}</span>
         <span class="phase-period">${escapeHtml(p.period)}</span>
       </div>
       <div class="phase-title">${escapeHtml(p.title)}</div>
@@ -2748,8 +3001,8 @@ function renderOverview() {
       <ul class="phase-list">
         ${(p.items || []).map(it => `<li>${escapeHtml(it)}</li>`).join("")}
       </ul>
-    </div>
-  `).join("");
+    </div>`;
+  }).join("");
 }
 
 function renderWeeklyPanel() {
@@ -4020,6 +4273,36 @@ function bindDelegatedActions() {
     else if (act === "adjust-vcon-wa") adjustVconWa(Number(el.dataset.idx), Number(el.dataset.delta));
     else if (act === "toggle-vcon-ac") toggleVconAc(Number(el.dataset.idx));
     else if (act === "reroll-vcon-slot") rerollVconSlot(Number(el.dataset.idx));
+    else if (act === "vca-open-slot") { e.preventDefault(); openVconContestPage(Number(el.dataset.idx)); }
+    else if (act === "vca-tab") {
+      e.preventDefault();
+      const t = el.dataset.tab;
+      APP.vconPageTab = (t === "list") ? "list" : Number(t);
+      if (typeof APP.vconPageTab === "number" && APP.vconActive && APP.vconActive.status === "running") {
+        focusVconSlot(APP.vconPageTab);
+      }
+      renderVconContestPage();
+    }
+    else if (act === "vca-generate-custom") generateVconCustomProblem(Number(el.dataset.idx));
+    else if (act === "vca-judge-custom") judgeVconCustomProblem(Number(el.dataset.idx));
+    else if (act === "vca-copy-sample") {
+      const vc = APP.vconActive;
+      const p = vc && vc.problems[Number(el.dataset.idx)];
+      const cp = p && (APP.data?.custom_problems || []).find(x => x.id === p.custom_problem_id);
+      const sm = cp && (cp.samples || [])[Number(el.dataset.sidx)];
+      const txt = sm ? (el.dataset.kind === "out" ? sm.output : sm.input) : "";
+      if (txt && navigator.clipboard) navigator.clipboard.writeText(txt).then(() => showToast("サンプルをコピーしました"));
+    }
+    else if (act === "vca-save-result") {
+      const refIn = document.getElementById("vca-reflection-input");
+      if (refIn && APP.vconActive) {
+        APP.vconActive.reflection = refIn.value;
+        const mainRef = document.getElementById("vcon-reflection");
+        if (mainRef) mainRef.value = refIn.value;
+      }
+      saveVconResult();
+    }
+    else if (act === "vca-close") closeVconContestPage();
     else if (act === "delete-vcon-history") deleteVconHistory(el.dataset.id);
     else if (act === "prefill-weakness") prefillWeakness(el.dataset.pid);
     else if (act === "set-daily-mode") setDailyMode(el.dataset.mode);
@@ -4028,12 +4311,23 @@ function bindDelegatedActions() {
     else if (act === "toggle-daily-done") toggleDailyDone(el.dataset.slot, el.dataset.done === "1");
     else if (act === "switch-tab3-sub") switchTab3Sub(el.dataset.sub);
     else if (act === "cr-select") { APP.crSelectedContestId = el.dataset.cid || ""; renderContestRetrospectives(); }
+    else if (act === "set-roadmap-mode") { APP.roadmapMode = el.dataset.mode || "all"; renderRoadmapPanel(); }
+    else if (act === "cr-auto-review-all") runContestAutoReviewAll();
     else if (act === "cr-step") stepContestRetrospective(el.dataset.dir);
     else if (act === "cr-save") saveContestRetrospective();
     else if (act === "cr-ai-summary") generateContestAiSummary();
     else if (act === "cr-queue-prob") queueContestProblemForReview(el.dataset.pid, el.dataset.cid, el.dataset.title, el.dataset.diff, el.dataset.wa);
-    else if (act === "dojo-rate") submitDojoRating(Number(el.dataset.diff));
+    else if (act === "dojo-rate") submitDojoRating(Number(el.dataset.diff), el.dataset.pid || "");
+    else if (act === "dojo-rate-custom") {
+      const pid = el.dataset.pid || "";
+      const inp = el.parentElement?.querySelector("input[data-dojo-custom]");
+      const v = Number(inp?.value);
+      if (pid && !Number.isNaN(v)) submitDojoRating(v, pid);
+    }
     else if (act === "dojo-skip") skipDojoProblem();
+    else if (act === "dojo-mode") setDojoViewMode(el.dataset.mode || "list");
+    else if (act === "dojo-page") { APP.dojoPage = Math.max(0, Number(el.dataset.page || 0)); renderDiffDojo(); }
+    else if (act === "jump-dojo-vote") jumpToDojoVote(el.dataset.query || "");
     else if (act === "set-pat-tag") { APP.patFilterTag = el.dataset.tag; renderPatternBook(); }
     else if (act === "delete-pattern") deletePatternEntry(el.dataset.id);
     else if (act === "set-drill-dur") setDrillDuration(Number(el.dataset.sec || 180));
@@ -4419,26 +4713,44 @@ async function loadLocalCodeForModal(silent = false) {
     if (!silent) showToast("先に問題IDを入力してください");
     return;
   }
-  if (!APP.serverMode) return;
+  if (!APP.serverMode) {
+    if (!silent) showToast("ローカル自動読込は server.py 起動中に利用できます");
+    return;
+  }
+  statusEl.textContent = "ローカルコード / AtCoder提出コードを確認中...";
   try {
-    const res = await fetch(apiUrl(`/api/local_code?problem=${encodeURIComponent(pid)}`), {
+    const res = await fetch(apiUrl(`/api/local_code?problem_id=${encodeURIComponent(pid)}`), {
       headers: { "X-Coach-Request": "1" },
     });
     const json = await res.json();
-    if (res.ok && json.found) {
+    if (res.ok && json.found && String(json.code || "").trim()) {
       document.getElementById("rm-code").value = json.code;
-      statusEl.textContent = `✓ ローカルファイルを自動読込しました: ${json.path}`;
-      if (!silent) showToast("WSLのローカルコードを読み込みました");
-    } else if (silent && (RM.acUrl || RM.nonAcUrl)) {
-      const targetUrl = RM.acUrl || RM.nonAcUrl;
-      const targetLabel = RM.acUrl ? "AC提出" : "非AC提出";
-      await fetchSubmissionIntoModal(targetUrl, targetLabel);
-    } else {
-      statusEl.textContent = "ローカルに該当 .cpp が見つかりませんでした。コードを直接貼り付けるか、上の提出読込ボタンを押してください。";
-      if (!silent) showToast("該当するローカル .cpp が見つかりませんでした");
+      statusEl.textContent = `✓ ローカルから自動読込: ${json.path || pid}`;
+      if (!silent) showToast("ローカルC++コードを読み込みました");
+      return;
     }
+  } catch (_) {}
+
+  // Fallback: automatically fetch the user's submitted code from AtCoder!
+  try {
+    const subUrl = RM.acUrl || RM.nonAcUrl || "";
+    const endpoint = subUrl
+      ? `/api/fetch_submission?url=${encodeURIComponent(subUrl)}`
+      : `/api/submission_code_by_problem?problem_id=${encodeURIComponent(pid)}`;
+    const res2 = await fetch(apiUrl(endpoint), {
+      headers: { "X-Coach-Request": "1" },
+    });
+    const json2 = await res2.json();
+    if (res2.ok && json2.found && String(json2.code || "").trim()) {
+      document.getElementById("rm-code").value = json2.code;
+      const vTag = json2.verdict ? ` [${json2.verdict}]` : "";
+      statusEl.textContent = `✓ AtCoder提出コードを自動取得しました${vTag} (${json2.url || subUrl})`;
+      if (!silent) showToast("AtCoderから提出コードを自動取得しました");
+      return;
+    }
+    statusEl.textContent = json2.error || "ローカル・AtCoder提出コードが見つかりませんでした（手動貼付も可能です）";
   } catch (err) {
-    if (!silent) showToast("ローカル読込エラー: " + err.message);
+    statusEl.textContent = "提出コード自動取得エラー: " + err.message;
   }
 }
 
@@ -4944,6 +5256,30 @@ function stepContestRetrospective(dir) {
   renderContestRetrospectives();
 }
 
+
+async function runContestAutoReviewAll() {
+  const list = _getContestRetros();
+  const cur = list.find(c => c.contest_id === APP.crSelectedContestId) || list[0];
+  if (!cur) return;
+  const btn = document.getElementById("btn-cr-auto-review-all");
+  if (btn) { btn.disabled = true; btn.textContent = "🔍 各問題のコードを自動レビュー中..."; }
+  try {
+    const res = await apiPostJson("/api/contest_review/auto_review_problems", {
+      contest_id: cur.contest_id,
+      force: false,
+    });
+    if (Array.isArray(res.contest_retrospectives)) {
+      APP.data.contest_retrospectives = res.contest_retrospectives;
+    }
+    renderContestRetrospectives();
+    showToast(`問題ごとの自動コードレビュー完了（新規 ${res.reviewed_count || 0} 問）`);
+  } catch (err) {
+    showToast("自動コードレビュー失敗: " + err.message);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = "🔍 全問コードを自動レビュー"; }
+  }
+}
+
 function renderContestRetrospectives() {
   const list = _getContestRetros();
   const cntEl = document.getElementById("subcnt-contest");
@@ -5004,23 +5340,25 @@ function renderContestRetrospectives() {
   tbody.innerHTML = (cur.problems || []).map(p => {
     let badge = `<span class="pill" style="opacity:0.65;">未提出</span>`;
     if (p.status === "AC") badge = `<span class="pill pill-live">本番AC</span>`;
-    else if (p.status === "UPSOLVE") badge = `<span class="pill pill-cyan">Upsolve済</span>`;
-    else if (p.status === "WA") badge = `<span class="pill" style="background:rgba(239,68,68,0.18);color:#fca5a5;border-color:rgba(239,68,68,0.4);">本番未AC</span>`;
+    else if (p.status === "UPSOLVE") badge = `<span class="pill pill-cyan">${p.wa_live > 0 ? `Upsolve済 (本番${p.wa_live}WA)` : "Upsolve済"}</span>`;
+    else if (p.status === "WA") badge = `<span class="pill" style="background:rgba(239,68,68,0.18);color:#fca5a5;border-color:rgba(239,68,68,0.4);">本番未AC (${p.wa_live > 0 ? p.wa_live + "WA" : "提出有"})</span>`;
+    else if (p.status === "UPSOLVE_WA") badge = `<span class="pill" style="background:rgba(245,158,11,0.18);color:#fcd34d;border-color:rgba(245,158,11,0.4);">Upsolve未AC (${p.after_wa || 1}WA)</span>`;
 
     const diffVal = p.official_diff;
     let diffHtml = diffVal !== null && diffVal !== undefined ? `<span class="mono">${diffVal}</span>` : `<span class="card-sub">-</span>`;
     if (p.deflated_diff) {
       diffHtml += ` <span class="pill" style="font-size:10.5px;background:rgba(245,158,11,0.16);color:#fcd34d;" title="AI暴落補正推定">補正:${p.deflated_diff}</span>`;
     }
-    const acTxt = p.ac_min !== null && p.ac_min !== undefined ? `${p.ac_min}分` : "-";
+    const acTxt = p.ac_min !== null && p.ac_min !== undefined ? `${p.ac_min}分` : (p.first_sub_min !== null && p.first_sub_min !== undefined ? `初提 ${p.first_sub_min}分` : "-");
     const lapTxt = p.lap_min !== null && p.lap_min !== undefined
       ? `<span style="${p.lap_min >= 25 ? "color:#fbbf24;font-weight:700;" : ""}">+${p.lap_min}分</span>`
       : "-";
     const waTxt = p.wa_live > 0 ? `<span style="color:#fca5a5;font-weight:700;">${p.wa_live}WA</span>` : "0";
-    const queueBtn = (p.status === "WA" || p.status === "UNATTEMPTED")
+    const queueBtn = (p.status === "WA" || p.status === "UPSOLVE_WA" || p.status === "UNATTEMPTED")
       ? `<button class="btn btn-sm btn-ghost server-only" type="button" data-action="cr-queue-prob" data-pid="${escapeHtml(p.id)}" data-cid="${escapeHtml(cur.contest_id)}" data-title="${escapeHtml(p.title)}" data-diff="${diffVal ?? ""}" data-wa="${p.wa_live || 0}">＋復習</button>`
       : "";
     const revBtn = `<button class="btn btn-sm btn-ghost server-only" type="button" data-action="open-review-modal" data-pid="${escapeHtml(p.id)}">🔍 レビュー</button>`;
+    const voteBtn = `<button class="btn btn-sm btn-ghost server-only" type="button" data-action="jump-dojo-vote" data-query="${escapeHtml(p.id)}">🗳 投票</button>`;
 
     return `<tr>
       <td><strong>${escapeHtml(p.index)}</strong></td>
@@ -5030,7 +5368,7 @@ function renderContestRetrospectives() {
       <td class="mono">${acTxt}</td>
       <td class="mono">${lapTxt}</td>
       <td class="mono">${waTxt}</td>
-      <td><div style="display:flex;gap:4px;flex-wrap:wrap;">${revBtn}${queueBtn}</div></td>
+      <td><div style="display:flex;gap:4px;flex-wrap:wrap;">${revBtn}${voteBtn}${queueBtn}</div></td>
     </tr>`;
   }).join("");
 
@@ -5051,6 +5389,41 @@ function renderContestRetrospectives() {
       ? `最終保存: <code>${escapeHtml(rev.updated_at)}</code>`
       : `保存先: <code>data/contest_reviews.json</code>`;
   }
+  const prBox = document.getElementById("cr-problem-reviews-box");
+  const prGrid = document.getElementById("cr-problem-reviews-grid");
+  const prMeta = document.getElementById("cr-pr-meta");
+  const prMap = rev.problem_reviews || {};
+  const prKeys = Object.keys(prMap).sort();
+  if (prBox && prGrid) {
+    if (prKeys.length) {
+      prBox.style.display = "block";
+      if (prMeta) prMeta.textContent = `${prKeys.length}問レビュー済`;
+      prGrid.innerHTML = prKeys.map(pid => {
+        const r = prMap[pid] || {};
+        const vColor = r.verdict === "AC" ? "#86efac" : "#fca5a5";
+        const tagsHtml = (r.cause_tags || []).map(t => `<span class="pill" style="font-size:10.5px;">${escapeHtml(t)}</span>`).join(" ");
+        const subLink = r.submission_url
+          ? `<a href="${safeHref(r.submission_url)}" target="_blank" rel="noopener" style="font-size:11.5px;">提出コード ↗</a>`
+          : "";
+        return `<div class="cr-pr-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+            <div>
+              <strong style="color:#f8fafc;">${escapeHtml(r.title || pid)}</strong>
+              <span class="mono" style="margin-left:6px;font-weight:700;color:${vColor};">${escapeHtml(r.verdict || "-")}</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;">${tagsHtml}${subLink}</div>
+          </div>
+          ${r.summary_good ? `<div style="font-size:12.5px;color:#cbd5e1;margin-bottom:6px;"><strong style="color:#86efac;">◎ 良かった点:</strong> ${escapeHtml(r.summary_good)}</div>` : ""}
+          ${r.improvements ? `<div style="font-size:12.5px;color:#e2e8f0;line-height:1.6;white-space:pre-wrap;margin-bottom:6px;"><strong style="color:#7dd3fc;">🔧 改善・別解:</strong> ${escapeHtml(r.improvements)}</div>` : ""}
+          ${r.one_line_lesson ? `<div style="font-size:12px;color:#fde68a;border-top:1px solid rgba(148,163,184,0.16);padding-top:5px;">💡 <strong>1行教訓:</strong> ${escapeHtml(r.one_line_lesson)}</div>` : ""}
+        </div>`;
+      }).join("");
+    } else {
+      prBox.style.display = "none";
+      prGrid.innerHTML = "";
+    }
+  }
+
   if (aiBox && aiText) {
     if (rev.ai_summary) {
       aiBox.style.display = "block";
@@ -5115,98 +5488,162 @@ async function generateContestAiSummary() {
   }
 }
 
-// --- Diff Assessment Dojo (Quick Tap Rating) ---
+// --- Novisteps-style Difficulty Voting & Quick Card Mode ---
 APP.dojoQueue = [];
 APP.dojoIdx = 0;
+APP.dojoPage = 0;
+APP.dojoViewMode = "list";
 APP.dojoSessionLogs = [];
 APP.dojoInitBound = false;
 
-function _buildDojoQueue() {
-  const filterMode = document.getElementById("dojo-filter")?.value || "ac_unrated";
-  const idxMap = APP.data?.problem_index || {};
-  const allProbs = Object.entries(idxMap).map(([pid, p]) => ({
-    id: pid,
-    contest_id: p.c || "",
-    title: p.t || pid,
-    difficulty: p.d ?? null,
-    modern_diff: p.md ?? null,
-    modern_diff_kind: p.mdk || "none",
-    url: p.u || "",
-    ac: Boolean(p.ac),
-    ai_deflated: Boolean(p.aid),
-  }));
-  const isRated = (p) => p.modern_diff_kind === "fb";
+const DOJO_PRESETS = [
+  { label: "灰 200", short: "灰", val: 200, col: "#94a3b8" },
+  { label: "茶 600", short: "茶", val: 600, col: "#b45309" },
+  { label: "緑 1000", short: "緑", val: 1000, col: "#22c55e" },
+  { label: "水 1400", short: "水", val: 1400, col: "#06b6d4" },
+  { label: "青 1800", short: "青", val: 1800, col: "#3b82f6" },
+  { label: "黄 2200", short: "黄", val: 2200, col: "#eab308" },
+  { label: "橙 2600", short: "橙", val: 2600, col: "#f97316" },
+  { label: "赤 3000", short: "赤", val: 3000, col: "#ef4444" },
+];
 
-  let list = [];
-  if (filterMode === "ac_unrated") {
-    list = allProbs.filter(p => p.ac && !isRated(p));
-  } else if (filterMode === "ai_deflated") {
-    list = allProbs.filter(p => p.ai_deflated && !isRated(p));
-  } else if (filterMode === "recent_abc_arc") {
-    list = allProbs.filter(p => {
-      const m = String(p.contest_id || "").match(/^(abc|arc)(\d+)$/i);
-      if (!m) return false;
-      const num = Number(m[2]);
-      return ((m[1].toLowerCase() === "abc" && num >= 350) || (m[1].toLowerCase() === "arc" && num >= 175)) && !isRated(p);
-    });
-  } else {
-    list = allProbs.filter(p => !isRated(p));
+function _getDojoFeedback(pid) {
+  const map = APP.data?.diff_feedbacks || {};
+  return map[pid] || map[String(pid || "").toLowerCase()] || null;
+}
+
+function _nearestPresetVal(diffVal) {
+  if (diffVal === null || diffVal === undefined || Number.isNaN(Number(diffVal))) return null;
+  let best = DOJO_PRESETS[0].val;
+  let bestD = Infinity;
+  for (const pr of DOJO_PRESETS) {
+    const d = Math.abs(Number(diffVal) - pr.val);
+    if (d < bestD) { bestD = d; best = pr.val; }
   }
+  return best;
+}
+
+function _buildDojoQueue() {
+  const filterMode = document.getElementById("dojo-filter")?.value || "all";
+  const seriesMode = document.getElementById("dojo-series")?.value || "all";
+  const query = (document.getElementById("dojo-search")?.value || "").trim().toLowerCase();
+  const idxMap = APP.data?.problem_index || {};
+  const allProbs = Object.entries(idxMap).map(([pid, p]) => {
+    const fb = _getDojoFeedback(pid);
+    return {
+      id: pid,
+      contest_id: p.c || "",
+      series: String(p.s || "other").toLowerCase(),
+      contest_num: Number(p.n || 0),
+      title: p.t || pid,
+      difficulty: p.d ?? null,
+      modern_diff: p.md ?? null,
+      modern_diff_kind: p.mdk || "none",
+      url: p.u || "",
+      ac: Boolean(p.ac),
+      ai_deflated: Boolean(p.aid),
+      voted: Boolean(fb) || p.mdk === "fb",
+      felt_diff: fb ? fb.felt_diff : (p.mdk === "fb" ? p.md : null),
+      posterior_diff: fb ? (fb.posterior_diff ?? p.md) : p.md,
+    };
+  });
+
+  let list = allProbs.filter(p => {
+    if (seriesMode !== "all") {
+      if (seriesMode === "other") {
+        if (["abc", "arc", "agc"].includes(p.series)) return false;
+      } else if (p.series !== seriesMode) {
+        return false;
+      }
+    }
+    if (filterMode === "ac_all" && !p.ac) return false;
+    if (filterMode === "ac_unrated" && (!p.ac || p.voted)) return false;
+    if (filterMode === "voted" && !p.voted) return false;
+    if (filterMode === "ai_deflated" && !p.ai_deflated) return false;
+    if (filterMode === "unrated" && p.voted) return false;
+    if (query) {
+      const hay = `${p.id} ${p.contest_id} ${p.title}`.toLowerCase();
+      if (!hay.includes(query)) return false;
+    }
+    return true;
+  });
 
   list.sort((a, b) => {
+    if (a.contest_num !== b.contest_num) return b.contest_num - a.contest_num;
     const ca = String(a.contest_id || "");
     const cb = String(b.contest_id || "");
     if (ca !== cb) return cb.localeCompare(ca);
     return String(a.id || "").localeCompare(String(b.id || ""));
   });
-  return list.slice(0, 200);
+  return list;
+}
+
+function setDojoViewMode(mode) {
+  APP.dojoViewMode = mode === "card" ? "card" : "list";
+  document.getElementById("dojo-mode-list")?.classList.toggle("active", APP.dojoViewMode === "list");
+  document.getElementById("dojo-mode-card")?.classList.toggle("active", APP.dojoViewMode === "card");
+  renderDiffDojo();
+}
+
+function jumpToDojoVote(queryStr) {
+  switchTab3Sub("diff_dojo");
+  const inp = document.getElementById("dojo-search");
+  const flt = document.getElementById("dojo-filter");
+  const ser = document.getElementById("dojo-series");
+  if (flt) flt.value = "all";
+  if (ser) ser.value = "all";
+  if (inp) inp.value = queryStr || "";
+  APP.dojoViewMode = "list";
+  APP.dojoPage = 0;
+  APP.dojoIdx = 0;
+  APP.dojoQueue = _buildDojoQueue();
+  setDojoViewMode("list");
 }
 
 function renderDiffDojo() {
   if (!APP.dojoInitBound) {
     APP.dojoInitBound = true;
-    document.getElementById("dojo-filter")?.addEventListener("change", () => {
+    const refresh = () => {
       APP.dojoQueue = _buildDojoQueue();
+      APP.dojoPage = 0;
       APP.dojoIdx = 0;
       renderDiffDojo();
-    });
+    };
+    document.getElementById("dojo-filter")?.addEventListener("change", refresh);
+    document.getElementById("dojo-series")?.addEventListener("change", refresh);
+    document.getElementById("dojo-search")?.addEventListener("input", refresh);
     document.getElementById("dojo-blind")?.addEventListener("change", () => renderDiffDojo());
   }
-  if (!APP.dojoQueue.length) {
-    APP.dojoQueue = _buildDojoQueue();
-    APP.dojoIdx = 0;
-  }
+  APP.dojoQueue = _buildDojoQueue();
+
   const cntEl = document.getElementById("subcnt-dojo");
-  if (cntEl) cntEl.textContent = String(APP.dojoQueue.length);
+  if (cntEl) cntEl.textContent = String(Object.keys(APP.data?.diff_feedbacks || {}).length);
 
   const stage = document.getElementById("dojo-stage");
   const histEl = document.getElementById("dojo-history");
   if (!stage) return;
 
-  if (APP.dojoIdx >= APP.dojoQueue.length) {
-    stage.innerHTML = `<div class="empty-state">対象の未査定問題をすべて確認しました！（今回査定: ${APP.dojoSessionLogs.length}問）</div>`;
-  } else {
+  const blind = Boolean(document.getElementById("dojo-blind")?.checked);
+
+  if (!APP.dojoQueue.length) {
+    stage.innerHTML = `<div class="empty-state">条件に一致する問題が見つかりませんでした。検索ワードやフィルタを変更してください。</div>`;
+  } else if (APP.dojoViewMode === "card") {
+    if (APP.dojoIdx >= APP.dojoQueue.length) APP.dojoIdx = 0;
     const cur = APP.dojoQueue[APP.dojoIdx];
-    const blind = Boolean(document.getElementById("dojo-blind")?.checked);
     const solvedBadge = cur.ac
       ? `<span class="pill pill-live">AC済み</span>`
       : `<span class="pill" style="opacity:0.7;">未AC</span>`;
     const curDiff = cur.modern_diff ?? cur.difficulty;
     const diffBadge = blind
       ? `<span class="pill" style="background:rgba(148,163,184,0.16);color:#cbd5e1;">🙈 Diff非表示中</span>`
-      : `<span class="pill pill-cyan">現在Diff: ${curDiff !== null && curDiff !== undefined ? curDiff : "不明"}</span>`;
-
-    const presets = [
-      { label: "灰 200", val: 200, col: "#94a3b8" },
-      { label: "茶 600", val: 600, col: "#b45309" },
-      { label: "緑 1000", val: 1000, col: "#22c55e" },
-      { label: "水 1400", val: 1400, col: "#06b6d4" },
-      { label: "青 1800", val: 1800, col: "#3b82f6" },
-      { label: "黄 2200", val: 2200, col: "#eab308" },
-      { label: "橙 2600", val: 2600, col: "#f97316" },
-      { label: "赤 3000", val: 3000, col: "#ef4444" },
-    ];
-    const initVal = curDiff !== null && curDiff !== undefined ? Math.max(0, Math.min(3800, Math.round(curDiff))) : 1400;
+      : `<span class="pill pill-cyan">公式: ${cur.difficulty ?? "-"} / 現在: ${curDiff ?? "不明"}</span>`;
+    const votedBadge = cur.voted
+      ? `<span class="pill" style="background:rgba(168,85,247,0.22);color:#e9d5ff;">🗳 投票済: ${cur.felt_diff ?? "-"}</span>`
+      : "";
+    const initVal = cur.felt_diff !== null && cur.felt_diff !== undefined
+      ? Math.max(0, Math.min(3800, Math.round(cur.felt_diff)))
+      : (curDiff !== null && curDiff !== undefined ? Math.max(0, Math.min(3800, Math.round(curDiff))) : 1400);
+    const activePreset = cur.voted ? _nearestPresetVal(cur.felt_diff) : null;
 
     stage.innerHTML = `
       <div style="padding:16px;border-radius:12px;background:rgba(15,23,42,0.65);border:1px solid var(--border);">
@@ -5214,21 +5651,27 @@ function renderDiffDojo() {
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <span class="mono" style="font-size:12.5px;color:var(--muted);">${APP.dojoIdx + 1} / ${APP.dojoQueue.length}</span>
             <strong style="font-size:16px;">${escapeHtml(cur.title || cur.id)}</strong>
+            <span class="mono" style="font-size:12px;color:var(--muted);">(${escapeHtml(cur.id)})</span>
             ${solvedBadge}
             ${diffBadge}
+            ${votedBadge}
           </div>
           <a class="btn btn-sm" href="${escapeHtml(cur.url || ("https://atcoder.jp/contests/" + cur.contest_id + "/tasks/" + cur.id))}" target="_blank" rel="noopener">問題を開く ↗</a>
         </div>
 
-        <div class="card-sub" style="margin-bottom:10px;">色ボタンを1クリックするだけで即保存して次へ進みます（微調整は下のスライダーから）</div>
+        <div class="card-sub" style="margin-bottom:10px;">色ボタンを1クリックするだけで投票・再投票して次へ進みます（微調整は下のスライダーから）</div>
         <div class="chip-row" style="gap:8px;margin-bottom:14px;">
-          ${presets.map(b => `<button type="button" class="btn server-only" data-action="dojo-rate" data-diff="${b.val}" style="border-color:${b.col};color:#f8fafc;font-weight:700;">${b.label}</button>`).join("")}
+          ${DOJO_PRESETS.map(b => {
+            const isAct = activePreset === b.val;
+            const bg = isAct ? `background:${b.col};color:#0f172a;` : `border-color:${b.col};color:#f8fafc;`;
+            return `<button type="button" class="btn server-only" data-action="dojo-rate" data-pid="${escapeHtml(cur.id)}" data-diff="${b.val}" style="${bg}font-weight:700;">${b.label}</button>`;
+          }).join("")}
         </div>
 
         <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-top:10px;border-top:1px solid var(--border);">
           <input id="dojo-slider" type="range" min="0" max="3800" step="25" value="${initVal}" style="flex:1;min-width:180px;" />
           <input id="dojo-num" class="input mono" type="number" min="0" max="3800" value="${initVal}" style="width:92px;" />
-          <button type="button" class="btn btn-primary server-only" id="btn-dojo-submit">💾 この値で決定して次へ</button>
+          <button type="button" class="btn btn-primary server-only" id="btn-dojo-submit">💾 この値で投票して次へ</button>
           <button type="button" class="btn btn-ghost" data-action="dojo-skip">⏭ スキップ</button>
         </div>
       </div>
@@ -5245,21 +5688,87 @@ function renderDiffDojo() {
     }
     document.getElementById("btn-dojo-submit")?.addEventListener("click", () => {
       const v = Number(document.getElementById("dojo-num")?.value);
-      if (!Number.isNaN(v)) submitDojoRating(v);
+      if (!Number.isNaN(v)) submitDojoRating(v, cur.id);
     });
+  } else {
+    // List Voting Mode (Novisteps-style)
+    const pageSize = 50;
+    const total = APP.dojoQueue.length;
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    if (APP.dojoPage >= totalPages) APP.dojoPage = totalPages - 1;
+    const start = APP.dojoPage * pageSize;
+    const slice = APP.dojoQueue.slice(start, start + pageSize);
+
+    const rowsHtml = slice.map(p => {
+      const solvedBadge = p.ac
+        ? `<span class="pill pill-live" style="font-size:10.5px;">AC</span>`
+        : `<span class="pill" style="font-size:10.5px;opacity:0.65;">未AC</span>`;
+      const aidBadge = p.ai_deflated ? `<span class="pill" style="font-size:10.5px;background:rgba(245,158,11,0.2);color:#fcd34d;">🚨暴落</span>` : "";
+      const curD = p.modern_diff ?? p.difficulty;
+      const diffTxt = blind
+        ? `<span class="mono" style="color:var(--muted);">🙈</span>`
+        : `<span class="mono" style="font-size:12px;">公式:${p.difficulty ?? "-"} / 現:<strong>${curD ?? "-"}</strong></span>`;
+      const voteTxt = p.voted
+        ? `<div class="mono" style="font-size:11.5px;color:#c4b5fd;">🗳 投票:${p.felt_diff ?? "-"}${p.posterior_diff && p.posterior_diff !== p.felt_diff ? ` → ${p.posterior_diff}` : ""}</div>`
+        : `<div class="mono" style="font-size:11px;color:var(--muted);">未投票</div>`;
+      const activePreset = p.voted ? _nearestPresetVal(p.felt_diff) : null;
+      const curInputVal = p.felt_diff ?? curD ?? "";
+      const btnsHtml = DOJO_PRESETS.map(b => {
+        const isAct = activePreset === b.val;
+        const st = isAct
+          ? `background:${b.col};color:#0f172a;border-color:${b.col};font-weight:800;`
+          : `border-color:${b.col};color:#e2e8f0;padding:3px 7px;`;
+        return `<button type="button" class="btn btn-sm server-only" data-action="dojo-rate" data-pid="${escapeHtml(p.id)}" data-diff="${b.val}" title="${b.label}" style="min-width:34px;padding:3px 6px;font-size:11.5px;${st}">${b.short}</button>`;
+      }).join("");
+
+      return `<tr>
+        <td style="min-width:210px;">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            ${solvedBadge}${aidBadge}
+            <a href="${escapeHtml(p.url || ("https://atcoder.jp/contests/" + p.contest_id + "/tasks/" + p.id))}" target="_blank" rel="noopener" style="font-weight:600;">${escapeHtml(p.title || p.id)}</a>
+          </div>
+          <div class="mono" style="font-size:11px;color:var(--muted);">${escapeHtml(p.contest_id.toUpperCase())} · ${escapeHtml(p.id)}</div>
+        </td>
+        <td style="white-space:nowrap;">${diffTxt}${voteTxt}</td>
+        <td>
+          <div style="display:flex;align-items:center;gap:4px;flex-wrap:wrap;">
+            ${btnsHtml}
+            <input type="number" data-dojo-custom="1" min="0" max="3800" step="50" value="${escapeHtml(String(curInputVal))}" placeholder="数値" class="input mono" style="width:68px;padding:3px 6px;font-size:11.5px;" />
+            <button type="button" class="btn btn-sm btn-ghost server-only" data-action="dojo-rate-custom" data-pid="${escapeHtml(p.id)}" style="padding:3px 7px;font-size:11.5px;">保存</button>
+          </div>
+        </td>
+      </tr>`;
+    }).join("");
+
+    stage.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+        <div class="card-sub">該当 <strong>${total.toLocaleString()}</strong> 問中 ${start + 1}〜${Math.min(total, start + pageSize)} 問を表示（灰200 / 茶600 / 緑1000 / 水1400 / 青1800 / 黄2200 / 橙2600 / 赤3000）</div>
+        <div class="chip-row" style="gap:6px;">
+          <button type="button" class="btn btn-sm btn-ghost" data-action="dojo-page" data-page="${Math.max(0, APP.dojoPage - 1)}" ${APP.dojoPage <= 0 ? "disabled" : ""}>← 前へ</button>
+          <span class="mono" style="font-size:12px;">${APP.dojoPage + 1} / ${totalPages}</span>
+          <button type="button" class="btn btn-sm btn-ghost" data-action="dojo-page" data-page="${Math.min(totalPages - 1, APP.dojoPage + 1)}" ${APP.dojoPage >= totalPages - 1 ? "disabled" : ""}>次へ →</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead><tr><th>問題</th><th>公式 / 現在 / 投票</th><th>ワンクリック投票（再投票可）</th></tr></thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>
+    `;
   }
 
   if (histEl) {
     if (!APP.dojoSessionLogs.length) {
-      histEl.innerHTML = `<div class="card-sub">今回査定した履歴はまだありません。上の色ボタンをポチッと押すと自動で記録されます。</div>`;
+      histEl.innerHTML = `<div class="card-sub">このセッションでの投票履歴はまだありません。各問題の色ボタンまたは数値入力からいつでも投票・変更できます。</div>`;
     } else {
       histEl.innerHTML = `
-        <div class="card-sub" style="margin-bottom:6px;">直近の査定履歴（今回 ${APP.dojoSessionLogs.length}問）</div>
+        <div class="card-sub" style="margin-bottom:6px;">直近の投票履歴（今回 ${APP.dojoSessionLogs.length}問）</div>
         <div style="display:flex;flex-direction:column;gap:6px;">
           ${APP.dojoSessionLogs.slice(0, 8).map(l => `
             <div style="display:flex;justify-content:space-between;align-items:center;padding:7px 10px;border-radius:8px;background:rgba(30,41,59,0.55);font-size:12.5px;">
               <span><strong>${escapeHtml(l.title)}</strong> <span class="mono" style="color:var(--muted);">(${escapeHtml(l.id)})</span></span>
-              <span class="mono">体感: <strong>${l.felt}</strong>${l.post && l.post !== l.felt ? ` → 更新: <strong>${l.post}</strong>` : ""} / 従来: ${l.prev ?? "-"}</span>
+              <span class="mono">投票: <strong>${l.felt}</strong>${l.post && l.post !== l.felt ? ` → ベイズ後: <strong>${l.post}</strong>` : ""} / 従来: ${l.prev ?? "-"}</span>
             </div>
           `).join("")}
         </div>
@@ -5268,13 +5777,15 @@ function renderDiffDojo() {
   }
 }
 
-async function submitDojoRating(feltVal) {
+async function submitDojoRating(feltVal, targetPid) {
   if (!APP.serverMode) {
-    showToast("査定の保存はローカルサーバー起動中に利用できます");
+    showToast("投票の保存はローカルサーバー起動中に利用できます");
     return;
   }
-  const cur = APP.dojoQueue[APP.dojoIdx];
-  if (!cur) return;
+  const cur = targetPid
+    ? (APP.dojoQueue.find(x => x.id === targetPid) || { id: targetPid, title: targetPid })
+    : APP.dojoQueue[APP.dojoIdx];
+  if (!cur || !cur.id) return;
   const val = Math.max(0, Math.min(3800, Math.round(Number(feltVal))));
   try {
     const exactMode = Boolean(document.getElementById("dojo-exact")?.checked);
@@ -5282,22 +5793,29 @@ async function submitDojoRating(feltVal) {
       problem_id: cur.id,
       felt_diff: val,
       mode: exactMode ? "exact" : "bayes",
-      note: "難易度査定道場からクイック査定",
+      note: "難易度投票（Novisteps風）から投票",
       fast: true,
     });
     const prevD = cur.modern_diff ?? cur.difficulty;
     const finalDiff = res.posterior_diff ?? res.felt_diff;
-    cur.modern_diff = finalDiff;
-    cur.modern_diff_kind = "fb";
     if (APP.data?.problem_index?.[cur.id]) {
       APP.data.problem_index[cur.id].md = finalDiff;
       APP.data.problem_index[cur.id].mdk = "fb";
     }
+    if (!APP.data.diff_feedbacks) APP.data.diff_feedbacks = {};
+    APP.data.diff_feedbacks[cur.id] = {
+      felt_diff: res.felt_diff,
+      posterior_diff: finalDiff,
+      mode: exactMode ? "exact" : "bayes",
+      updated_at: new Date().toISOString(),
+    };
     APP.dojoSessionLogs.unshift({ id: cur.id, title: cur.title || cur.id, felt: res.felt_diff, post: finalDiff, prev: prevD });
-    APP.dojoIdx += 1;
+    if (APP.dojoViewMode === "card") {
+      APP.dojoIdx += 1;
+    }
     renderDiffDojo();
-    const bayesMsg = res.bayes ? ` → ベイズ更新 ${finalDiff}` : "";
-    showToast(`${cur.id}: 体感 ${res.felt_diff}${bayesMsg} を保存しました`);
+    const bayesMsg = res.bayes ? ` → ベイズ後 ${finalDiff}` : "";
+    showToast(`${cur.id}: 投票 ${res.felt_diff}${bayesMsg} を保存しました`);
   } catch (err) {
     showToast("保存エラー: " + err.message);
   }
@@ -5888,6 +6406,8 @@ async function generateVconSet() {
   const presetId = APP.vconSelectedPreset;
   const attemptedMode = document.getElementById("vcon-attempted-mode").value;
   const contestScope = document.getElementById("vcon-scope").value;
+  const acMode = document.getElementById("vcon-ac-mode")?.value || "mix";
+  const customCount = Number(document.getElementById("vcon-custom-count")?.value || 0);
   const focus = document.getElementById("vcon-focus")?.value || "balanced";
   const customMin = Math.max(5, Number(document.getElementById("vcon-duration-min").value || 75));
   const preset = getVconPresets().find(x => x.id === presetId) || getVconPresets()[1];
@@ -5899,6 +6419,8 @@ async function generateVconSet() {
         preset_id: presetId,
         attempted_mode: attemptedMode,
         contest_scope: contestScope,
+        ac_mode: acMode,
+        custom_count: customCount,
         focus,
       });
       const json = await res.json();
@@ -5940,6 +6462,8 @@ async function generateVconSet() {
     duration_sec: customMin * 60,
     attempted_mode: attemptedMode,
     contest_scope: contestScope,
+    ac_mode: generated.ac_mode || acMode,
+    custom_count: generated.custom_count ?? customCount,
     focus: generated.focus || focus,
     focus_label: generated.focus_label || (FOCUS_MODES_DEFAULT[focus]?.label || "バランス（通常）"),
     status: "ready",
@@ -5976,6 +6500,8 @@ window.rerollVconSlot = async function(slotIdx) {
         slot_index: slotIdx,
         attempted_mode: vc.attempted_mode || "prefer",
         contest_scope: vc.contest_scope || "abc_arc",
+        ac_mode: vc.ac_mode || "mix",
+        is_custom: Boolean(vc.problems[slotIdx]?.is_custom),
         focus: vc.focus || "balanced",
         exclude_ids: excludeIds,
       });
@@ -6044,6 +6570,7 @@ function startVcon() {
   saveVconActiveLocal();
   startVconTickLoop();
   renderVconArena();
+  openVconContestPage("list");
   showToast(`バーチャルコンテスト開始！（制限時間 ${durMin}分）`);
 }
 
@@ -6217,6 +6744,7 @@ function updateVconTimerTick() {
     alertEl.classList.remove("show");
   }
 
+  syncVconContestPageClock(vc, elapsed, remaining);
   if (vc.status === "running" && remaining <= 0) {
     finishVcon(true);
   }
@@ -6468,9 +6996,11 @@ function renderVconArena() {
           <div class="card-sub mono" style="font-size:10.5px;color:#67e8f9;" data-vcon-slot-timer="${idx}"></div>
         </td>
         <td>
-          <div><a class="mono" href="${safeHref(p.url)}" target="_blank" rel="noopener" style="font-weight:700;">${escapeHtml(p.id)}</a>
-          <span style="margin-left:8px;"><a href="${safeHref(p.url)}" target="_blank" rel="noopener">${escapeHtml(p.title)} ↗</a></span></div>
-          <div class="card-sub">${escapeHtml(p.band || "")}${p.status === "Attempted" ? " · 以前Attempted" : ""}</div>
+          <div>${p.is_custom
+            ? `<span class="pill" style="background:rgba(56,189,248,0.18);color:#7dd3fc;border-color:rgba(56,189,248,0.45);font-size:11px;margin-right:6px;">✨ 自作初見</span><a href="#" data-action="vca-open-slot" data-idx="${idx}" style="font-weight:700;color:#e0f2fe;">${escapeHtml(p.title)}</a>`
+            : `<a class="mono" href="${safeHref(p.url)}" target="_blank" rel="noopener" style="font-weight:700;">${escapeHtml(p.id)}</a><span style="margin-left:8px;"><a href="${safeHref(p.url)}" target="_blank" rel="noopener">${escapeHtml(p.title)} ↗</a></span>`
+          }</div>
+          <div class="card-sub">${escapeHtml(p.band || "")}${p.status === "Attempted" ? " · 以前Attempted" : ""}${p.was_already_ac ? " · 既AC復習" : ""}</div>
         </td>
         <td>${diffCell}</td>
         <td>${resCell}</td>
@@ -6491,6 +7021,436 @@ function renderVconArena() {
   }).join("");
 
   updateVconTimerTick();
+  if (APP.vconPageOpen) renderVconContestPage();
+}
+
+const VCA_CODE_DRAFTS = {};
+const VCA_JUDGE_RESULTS = {};
+
+function renderVconMathText(raw) {
+  let s = String(raw || "")
+    .replace(/\x0c(rac|loor|orall)\b/g, "\\f$1")
+    .replace(/\x08(mod|inom|ig|igl|igr|egin|f)\b/g, "\\b$1");
+  const tokens = [];
+  function renderTex(tex, disp) {
+    const src = String(tex || "").trim();
+    if (!src) return "";
+    if (window.katex && typeof window.katex.renderToString === "function") {
+      try { return window.katex.renderToString(src, { displayMode: disp, throwOnError: false }); } catch (_) {}
+    }
+    return `<code>${escapeHtml(src)}</code>`;
+  }
+  s = s.replace(/\$\$([\s\S]+?)\$\$/g, (_, m) => {
+    const i = tokens.length; tokens.push(renderTex(m, true)); return `@@VCA_M_${i}@@`;
+  });
+  s = s.replace(/\$([^\$\n]+?)\$/g, (_, m) => {
+    const i = tokens.length; tokens.push(renderTex(m, false)); return `@@VCA_M_${i}@@`;
+  });
+  let out = escapeHtml(s);
+  out = out.replace(/@@VCA_M_(\d+)@@/g, (_, idx) => tokens[Number(idx)] || "");
+  return out;
+}
+
+function openVconContestPage(tab = "list") {
+  const vc = APP.vconActive;
+  if (!vc || !vc.problems || !vc.problems.length) {
+    showToast("先に「セットを自動編成」で問題セットを作成してください");
+    return;
+  }
+  APP.vconPageOpen = true;
+  APP.vconPageTab = tab;
+  const ov = document.getElementById("vcon-contest-page");
+  if (ov) ov.classList.add("open");
+  document.body.style.overflow = "hidden";
+  renderVconContestPage();
+}
+
+function closeVconContestPage() {
+  APP.vconPageOpen = false;
+  const ov = document.getElementById("vcon-contest-page");
+  if (ov) ov.classList.remove("open");
+  document.body.style.overflow = "";
+}
+
+function syncVconContestPageClock(vc, elapsed, remaining) {
+  if (!APP.vconPageOpen || !vc) return;
+  const clk = document.getElementById("vca-clock");
+  if (clk) {
+    clk.textContent = formatSecClock(remaining);
+    clk.className = "vca-clock mono " + (
+      vc.status === "finished" ? "finished"
+      : vc.status === "running" ? (remaining <= 300 ? "danger" : remaining <= 900 ? "warning" : "")
+      : ""
+    );
+  }
+  const fill = document.getElementById("vca-progress-fill");
+  if (fill) {
+    const pct = vc.duration_sec > 0 ? Math.min(100, (elapsed / vc.duration_sec) * 100) : 0;
+    fill.style.width = `${pct.toFixed(1)}%`;
+  }
+}
+
+function renderVconContestPage() {
+  const vc = APP.vconActive;
+  if (!vc || !APP.vconPageOpen) return;
+  const elapsed = getVconElapsedSec(vc);
+  const remaining = Math.max(0, vc.duration_sec - elapsed);
+
+  const titleEl = document.getElementById("vca-title");
+  if (titleEl) titleEl.textContent = `${vc.preset_name}（${vc.duration_min}分）`;
+  const stPill = document.getElementById("vca-status-pill");
+  const stMap = { ready: "待機中", running: "実施中", paused: "一時停止中", finished: "終了" };
+  if (stPill) {
+    stPill.textContent = stMap[vc.status] || vc.status;
+    stPill.className = "pill " + (vc.status === "running" ? "pill-live" : vc.status === "paused" ? "pill-offline" : "pill-cyan");
+  }
+  const acCnt = vc.problems.filter(p => p.result === "AC").length;
+  const waCnt = vc.problems.reduce((a, b) => a + Number(b.wa || 0), 0);
+  const scEl = document.getElementById("vca-score-pill");
+  if (scEl) scEl.textContent = `AC: ${acCnt} / ${vc.problems.length} · WA: ${waCnt}`;
+
+  const pauseBtn = document.getElementById("vca-btn-pause");
+  if (pauseBtn) {
+    pauseBtn.disabled = !(vc.status === "running" || vc.status === "paused");
+    pauseBtn.textContent = vc.status === "paused" ? "▶ 再開" : "⏸ 一時停止";
+  }
+  const finBtn = document.getElementById("vca-btn-finish");
+  if (finBtn) finBtn.disabled = vc.status === "ready" || vc.status === "finished";
+
+  syncVconContestPageClock(vc, elapsed, remaining);
+
+  const curTab = APP.vconPageTab ?? "list";
+  const navEl = document.getElementById("vca-nav-tabs");
+  if (navEl) {
+    const listBtn = `<button type="button" class="vca-tab-btn ${curTab === "list" ? "active" : ""}" data-action="vca-tab" data-tab="list">📋 問題一覧</button>`;
+    const probBtns = vc.problems.map((p, idx) => {
+      const dotCls = p.result === "AC" ? "ac" : (p.result === "WA" ? "wa" : "");
+      const stCls = p.result === "AC" ? "is-ac" : (p.result === "WA" ? "is-wa" : "");
+      const icon = p.is_custom ? "✨ " : "";
+      return `<button type="button" class="vca-tab-btn ${curTab === idx ? "active" : ""} ${stCls}" data-action="vca-tab" data-tab="${idx}">
+        <span class="vca-dot ${dotCls}"></span>${icon}${escapeHtml(p.slot)}
+      </button>`;
+    }).join("");
+    navEl.innerHTML = listBtn + probBtns;
+  }
+
+  const contentEl = document.getElementById("vca-content");
+  if (!contentEl) return;
+
+  if (curTab === "list") {
+    const rowsHtml = vc.problems.map((p, idx) => {
+      const diffHtml = vc.reveal_diff ? diffBadgeHtml(p.difficulty) : `<span class="diff-masked">???</span>`;
+      const typeHtml = p.is_custom
+        ? `<span class="pill" style="background:rgba(56,189,248,0.18);color:#7dd3fc;border-color:rgba(56,189,248,0.45);font-size:11px;">✨ 自作オリジナル</span>`
+        : (p.was_already_ac ? `<span class="pill" style="font-size:11px;">AtCoder · 既AC復習</span>` : `<span class="pill" style="font-size:11px;">AtCoder</span>`);
+      const resHtml = p.result === "AC"
+        ? `${statusBadgeHtml("AC済")} <span class="mono" style="margin-left:6px;color:#86efac;font-weight:700;">${p.lap_sec !== null ? formatSecClock(p.lap_sec) : "--:--"}</span>`
+        : p.result === "WA"
+          ? `<span class="pill" style="background:rgba(245,158,11,0.18);color:#fcd34d;border-color:rgba(245,158,11,0.45);">WA (${p.wa})</span>`
+          : `<span class="pill" style="opacity:0.65;">未着手</span>`;
+      return `<tr>
+        <td><button type="button" class="btn btn-sm btn-primary" data-action="vca-tab" data-tab="${idx}" style="min-width:44px;font-weight:800;">${escapeHtml(p.slot)}</button></td>
+        <td>
+          <a href="#" data-action="vca-tab" data-tab="${idx}" style="font-weight:700;color:#f8fafc;font-size:14px;">${escapeHtml(p.title)}</a>
+          ${!p.is_custom ? `<div class="card-sub mono" style="font-size:11.5px;">${escapeHtml(p.id)}</div>` : `<div class="card-sub" style="font-size:11.5px;">この競技ページ内で問題閲覧・C++ローカルジャッジ提出が可能</div>`}
+        </td>
+        <td>${typeHtml}</td>
+        <td>${diffHtml}</td>
+        <td>${resHtml}</td>
+        <td style="white-space:nowrap;">
+          <button type="button" class="btn btn-sm" data-action="vca-tab" data-tab="${idx}">問題を開く</button>
+          ${!p.is_custom ? `<a class="btn btn-sm btn-ghost" href="${safeHref(p.url)}" target="_blank" rel="noopener">AtCoder ↗</a>` : ""}
+          <button type="button" class="btn btn-sm ${p.result === "AC" ? "btn-ac-on" : "btn-primary"}" data-action="toggle-vcon-ac" data-idx="${idx}">${p.result === "AC" ? "✓ AC" : "AC記録"}</button>
+          <button type="button" class="btn btn-sm btn-warn" data-action="adjust-vcon-wa" data-idx="${idx}" data-delta="1">WA +1</button>
+        </td>
+      </tr>`;
+    }).join("");
+
+    const finishCard = vc.status === "finished" ? `
+      <div class="vca-card" style="border-color:rgba(34,197,94,0.45);">
+        <h3 style="margin:0 0 8px;color:#86efac;">🏁 コンテスト終了！Diffを公開しました（AC: ${acCnt}/${vc.problems.length} · WA: ${waCnt}）</h3>
+        <div class="field" style="margin-bottom:10px;">
+          <label for="vca-reflection-input">振り返りメモ</label>
+          <textarea class="textarea" id="vca-reflection-input" rows="3" placeholder="詰まった箇所や時間配分の反省を入力...">${escapeHtml(vc.reflection || "")}</textarea>
+        </div>
+        <div class="chip-row">
+          <button type="button" class="btn btn-primary" data-action="vca-save-result">💾 結果を履歴に保存</button>
+          <button type="button" class="btn btn-ghost" data-action="vca-close">ダッシュボードへ戻る</button>
+        </div>
+      </div>` : "";
+
+    contentEl.innerHTML = `
+      <div class="vca-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:8px;">
+          <h2 style="margin:0;font-size:17px;">問題一覧（Tasks）</h2>
+          <span class="card-sub">各問題タブをクリックして解答を進めましょう（AtCoder問題は外部リンク、自作初見問題はページ内ジャッジ対応）</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>枠</th><th>問題名</th><th>種別</th><th>Diff</th><th>結果 / ラップ</th><th>操作</th></tr>
+            </thead>
+            <tbody>${rowsHtml}</tbody>
+          </table>
+        </div>
+      </div>
+      ${finishCard}
+    `;
+    return;
+  }
+
+  const idx = Number(curTab);
+  const p = vc.problems[idx];
+  if (!p) { APP.vconPageTab = "list"; renderVconContestPage(); return; }
+
+  const prevBtn = idx > 0 ? `<button type="button" class="btn btn-sm" data-action="vca-tab" data-tab="${idx - 1}">← ${escapeHtml(vc.problems[idx - 1].slot)}</button>` : "";
+  const nextBtn = idx + 1 < vc.problems.length ? `<button type="button" class="btn btn-sm" data-action="vca-tab" data-tab="${idx + 1}">${escapeHtml(vc.problems[idx + 1].slot)} →</button>` : "";
+  const diffDisplay = vc.reveal_diff ? diffBadgeHtml(p.difficulty) : `<span class="diff-masked">Diff ???</span>`;
+
+  if (!p.is_custom) {
+    contentEl.innerHTML = `
+      <div class="vca-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+          <div>
+            <span class="vcon-slot-badge" style="font-size:14px;margin-right:8px;">${escapeHtml(p.slot)}</span>
+            <strong style="font-size:20px;color:#f8fafc;">${escapeHtml(p.title)}</strong>
+            <span style="margin-left:10px;">${diffDisplay}</span>
+          </div>
+          <div class="chip-row">${prevBtn}<button type="button" class="btn btn-sm" data-action="vca-tab" data-tab="list">問題一覧</button>${nextBtn}</div>
+        </div>
+        <div class="card-sub" style="margin-bottom:18px;">
+          問題ID: <code class="mono">${escapeHtml(p.id)}</code> · ${escapeHtml(p.band || "")}${p.was_already_ac ? " · 既AC復習問題" : ""}
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:18px;">
+          <a class="btn btn-primary" href="${safeHref(p.url)}" target="_blank" rel="noopener" style="font-size:14px;padding:10px 18px;">AtCoderで問題を開く ↗</a>
+          <button type="button" class="btn ${p.result === "AC" ? "btn-ac-on" : ""}" data-action="toggle-vcon-ac" data-idx="${idx}">${p.result === "AC" ? "✓ AC済（取消）" : "✓ ACを記録"}</button>
+          <button type="button" class="btn btn-warn" data-action="adjust-vcon-wa" data-idx="${idx}" data-delta="1">WA +1（現在 ${p.wa}）</button>
+          ${p.wa > 0 ? `<button type="button" class="btn btn-sm btn-ghost" data-action="adjust-vcon-wa" data-idx="${idx}" data-delta="-1">WA -1</button>` : ""}
+        </div>
+        <div class="card-sub">
+          AtCoder上で提出したら、右上の「🔄 Sync Check」を押すと自動でAC・ラップタイム・WA数が反映されます。
+        </div>
+      </div>
+    `;
+    return;
+  }
+
+  // Custom Original Problem inside the Dedicated Contest Page!
+  const cpList = APP.data?.custom_problems || [];
+  const cpObj = p.custom_problem_id ? cpList.find(x => x.id === p.custom_problem_id) : null;
+
+  if (!cpObj) {
+    contentEl.innerHTML = `
+      <div class="vca-card" style="text-align:center;padding:34px 24px;">
+        <div style="display:flex;justify-content:flex-end;gap:6px;margin-bottom:12px;">${prevBtn}<button type="button" class="btn btn-sm" data-action="vca-tab" data-tab="list">問題一覧</button>${nextBtn}</div>
+        <div style="font-size:28px;margin-bottom:10px;">✨</div>
+        <h2 style="margin:0 0 8px;">${escapeHtml(p.slot)}枠：オリジナル初見問題</h2>
+        <p class="card-sub" style="max-width:560px;margin:0 auto 20px;line-height:1.7;">
+          海外・外部良問のエッセンスをベースに、このバチャ専用の日本語オリジナル問題とテストケース（約10ケース）をAIが生成します。<br/>
+          生成後はこのページ内で問題文を読んで、そのままローカルC++20ジャッジに提出できます！
+        </p>
+        <button type="button" class="btn btn-primary server-only" id="vca-btn-gen-custom" data-action="vca-generate-custom" data-idx="${idx}" style="font-size:14.5px;padding:11px 22px;">
+          ✨ この枠のオリジナル問題を生成する
+        </button>
+        ${!APP.serverMode ? `<div class="card-sub" style="margin-top:12px;color:#fca5a5;">※ オリジナル問題の生成・ローカルC++ジャッジにはローカルサーバー起動が必要です。</div>` : ""}
+      </div>
+    `;
+    return;
+  }
+
+  const samplesHtml = (cpObj.samples || []).map((sm, si) => `
+    <div style="margin-top:12px;">
+      <div class="vca-sample-grid">
+        <div class="vca-sample-box">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong style="font-size:12.5px;color:#93c5fd;">入力例 ${si + 1}</strong>
+            <button type="button" class="btn btn-sm btn-ghost" data-action="vca-copy-sample" data-idx="${idx}" data-sidx="${si}" data-kind="in">Copy</button>
+          </div>
+          <pre>${escapeHtml(sm.input || "")}</pre>
+        </div>
+        <div class="vca-sample-box">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong style="font-size:12.5px;color:#86efac;">出力例 ${si + 1}</strong>
+            <button type="button" class="btn btn-sm btn-ghost" data-action="vca-copy-sample" data-idx="${idx}" data-sidx="${si}" data-kind="out">Copy</button>
+          </div>
+          <pre>${escapeHtml(sm.output || "")}</pre>
+        </div>
+      </div>
+      ${sm.explanation ? `<div class="card-sub" style="margin-top:6px;line-height:1.65;">${renderVconMathText(sm.explanation)}</div>` : ""}
+    </div>
+  `).join("");
+
+  const draftCode = VCA_CODE_DRAFTS[p.id] ?? cpObj.last_ac_code ?? `#include <bits/stdc++.h>
+using namespace std;
+
+int main() {
+    ios::sync_with_stdio(false);
+    cin.tie(nullptr);
+    
+    return 0;
+}
+`;
+  const jRes = VCA_JUDGE_RESULTS[p.id];
+  let judgeHtml = "";
+  if (jRes) {
+    const vCol = jRes.verdict === "AC" ? "#86efac" : "#fca5a5";
+    const casesRows = (jRes.cases || []).map(c => `
+      <tr>
+        <td class="mono">${escapeHtml(c.name || "")}</td>
+        <td class="mono" style="font-weight:700;color:${c.status === "AC" ? "#86efac" : "#fca5a5"};">${escapeHtml(c.status || "")}</td>
+        <td class="mono">${c.time_ms != null ? c.time_ms + " ms" : "-"}</td>
+        <td class="card-sub" style="font-size:11.5px;">${escapeHtml(c.detail || "")}</td>
+      </tr>`).join("");
+    judgeHtml = `
+      <div style="margin-top:12px;padding:12px 14px;border-radius:8px;background:#0b1120;border:1px solid ${jRes.verdict === "AC" ? "rgba(34,197,94,0.5)" : "rgba(248,113,113,0.45)"};">
+        <div style="font-size:15px;font-weight:800;color:${vCol};margin-bottom:6px;">ジャッジ結果: ${escapeHtml(jRes.verdict || "ERR")} ${jRes.max_time_ms != null ? `(${jRes.max_time_ms} ms)` : ""}</div>
+        ${jRes.compile_error ? `<pre style="color:#fca5a5;font-size:12px;white-space:pre-wrap;margin:6px 0;">${escapeHtml(jRes.compile_error)}</pre>` : ""}
+        ${casesRows ? `<div class="table-wrap"><table><thead><tr><th>ケース</th><th>結果</th><th>時間</th><th>詳細</th></tr></thead><tbody>${casesRows}</tbody></table></div>` : ""}
+      </div>`;
+  }
+
+  const showSpoiler = p.result === "AC" || vc.reveal_diff || vc.status === "finished";
+  const spoilerHtml = showSpoiler ? `
+    <details class="vca-card" style="border-color:rgba(168,85,247,0.35);">
+      <summary style="cursor:pointer;font-weight:700;color:#d8b4fe;">💡 解説・着想元・想定解を見る（AC/終了後に解禁）</summary>
+      <div style="margin-top:12px;font-size:13.5px;line-height:1.75;white-space:pre-wrap;">
+        ${cpObj.inspiration_note ? `<div style="margin-bottom:10px;color:#fcd34d;"><strong>着想元アレンジ:</strong> ${escapeHtml(cpObj.inspiration_note)}</div>` : ""}
+        ${cpObj.editorial ? `<div style="margin-bottom:10px;">${renderVconMathText(cpObj.editorial)}</div>` : ""}
+        ${cpObj.reference_cpp ? `<pre style="background:#0b1120;padding:12px;border-radius:8px;overflow-x:auto;font-size:12px;">${escapeHtml(cpObj.reference_cpp)}</pre>` : ""}
+      </div>
+    </details>` : "";
+
+  contentEl.innerHTML = `
+    <div class="vca-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;border-bottom:1px solid rgba(148,163,184,0.2);padding-bottom:12px;">
+        <div>
+          <span class="vcon-slot-badge" style="font-size:14px;margin-right:8px;">${escapeHtml(p.slot)}</span>
+          <strong style="font-size:20px;color:#f8fafc;">${escapeHtml(cpObj.title || p.title)}</strong>
+          <span class="pill" style="margin-left:8px;background:rgba(56,189,248,0.18);color:#7dd3fc;border-color:rgba(56,189,248,0.45);font-size:11px;">✨ 自作オリジナル</span>
+          <span style="margin-left:8px;">${diffDisplay}</span>
+        </div>
+        <div class="chip-row">${prevBtn}<button type="button" class="btn btn-sm" data-action="vca-tab" data-tab="list">問題一覧</button>${nextBtn}</div>
+      </div>
+      <div class="card-sub" style="margin-top:8px;">
+        実行時間制限: ${(Number(cpObj.time_limit_ms || 2000) / 1000).toFixed(1)} sec / テストケース: ${(cpObj.samples || []).length + (cpObj.hidden_tests || []).length}件${cpObj.verified_by_ref ? " (想定解検証済)" : ""}
+      </div>
+
+      <div class="vca-statement-sec">
+        <h3>問題文</h3>
+        <div class="vca-statement-body">${renderVconMathText(cpObj.statement || "")}</div>
+      </div>
+      <div class="vca-statement-sec">
+        <h3>制約</h3>
+        <div class="vca-statement-body">${renderVconMathText(cpObj.constraints || "")}</div>
+      </div>
+      <div class="vca-statement-sec">
+        <h3>入力</h3>
+        <div class="vca-statement-body">${renderVconMathText(cpObj.input_format || "")}</div>
+      </div>
+      <div class="vca-statement-sec">
+        <h3>出力</h3>
+        <div class="vca-statement-body">${renderVconMathText(cpObj.output_format || "")}</div>
+      </div>
+      <div class="vca-statement-sec">
+        <h3>入力例・出力例</h3>
+        ${samplesHtml}
+      </div>
+    </div>
+
+    <div class="vca-card">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px;">
+        <h3 style="margin:0;font-size:15px;">💻 提出（C++20 ローカルジャッジ）</h3>
+        <span class="card-sub">ACするとバチャのスコアとラップタイムが自動記録されます</span>
+      </div>
+      <textarea class="textarea mono" id="vca-cpp-editor" data-pid="${escapeHtml(p.id)}" rows="14" style="font-size:12.5px;line-height:1.5;tab-size:4;">${escapeHtml(draftCode)}</textarea>
+      <div class="chip-row" style="margin-top:10px;">
+        <button type="button" class="btn btn-primary server-only" id="vca-btn-judge" data-action="vca-judge-custom" data-idx="${idx}">▶ 提出してローカルC++ジャッジ</button>
+        <button type="button" class="btn ${p.result === "AC" ? "btn-ac-on" : ""}" data-action="toggle-vcon-ac" data-idx="${idx}">${p.result === "AC" ? "✓ AC済（取消）" : "手動でAC記録"}</button>
+      </div>
+      ${judgeHtml}
+    </div>
+    ${spoilerHtml}
+  `;
+
+  const ed = document.getElementById("vca-cpp-editor");
+  if (ed) {
+    ed.addEventListener("input", () => { VCA_CODE_DRAFTS[p.id] = ed.value; });
+  }
+}
+
+async function generateVconCustomProblem(idx) {
+  const vc = APP.vconActive;
+  if (!vc || !vc.problems[idx]) return;
+  const p = vc.problems[idx];
+  const btn = document.getElementById("vca-btn-gen-custom");
+  if (btn) { btn.disabled = true; btn.textContent = "✨ AIが問題文とテストケースを生成・検算中... (約15〜30秒)"; }
+  try {
+    const json = await apiPostJson("/api/custom_problem/generate", {
+      source_item_id: p.seed_id || "",
+      difficulty: p.difficulty || 1600,
+      topic: "外部良問アレンジ",
+    });
+    const prob = json.problem;
+    if (!prob || !prob.id) throw new Error("問題データの生成に失敗しました");
+    if (Array.isArray(json.custom_problems)) {
+      APP.data.custom_problems = json.custom_problems;
+    } else {
+      APP.data.custom_problems = [prob, ...(APP.data.custom_problems || [])];
+    }
+    p.custom_generated = true;
+    p.custom_problem_id = prob.id;
+    p.id = prob.id;
+    p.title = prob.title || p.title;
+    p.difficulty = prob.difficulty ?? p.difficulty;
+    p.status = "自作初見";
+    saveVconActiveLocal();
+    renderVconArena();
+    renderVconContestPage();
+    showToast(`オリジナル問題「${p.title}」を生成しました！`);
+  } catch (err) {
+    showToast("生成エラー: " + err.message);
+    if (btn) { btn.disabled = false; btn.textContent = "✨ この枠のオリジナル問題を生成する"; }
+  }
+}
+
+async function judgeVconCustomProblem(idx) {
+  const vc = APP.vconActive;
+  if (!vc || !vc.problems[idx]) return;
+  const p = vc.problems[idx];
+  const ed = document.getElementById("vca-cpp-editor");
+  const code = ed ? ed.value : (VCA_CODE_DRAFTS[p.id] || "");
+  VCA_CODE_DRAFTS[p.id] = code;
+  if (!code.trim()) { showToast("提出するC++コードを入力してください"); return; }
+  const btn = document.getElementById("vca-btn-judge");
+  if (btn) { btn.disabled = true; btn.textContent = "⚙ コンパイル & ジャッジ中..."; }
+  try {
+    const json = await apiPostJson("/api/custom_problem/judge", {
+      problem_id: p.custom_problem_id || p.id,
+      code,
+    });
+    VCA_JUDGE_RESULTS[p.id] = json;
+    if (json.verdict === "AC") {
+      if (p.result !== "AC") {
+        const el = getVconElapsedSec(vc);
+        p.result = "AC";
+        p.lap_sec = vc.status === "ready" ? 0 : el;
+      }
+      if (Array.isArray(json.custom_problems)) APP.data.custom_problems = json.custom_problems;
+      showToast(`🎉 ${p.slot}枠 AC！ラップタイム ${formatSecClock(p.lap_sec || 0)} を記録しました！`);
+    } else if (json.verdict && json.verdict !== "CE") {
+      p.wa = Number(p.wa || 0) + 1;
+      if (p.result !== "AC") p.result = "WA";
+      showToast(`${p.slot}枠: ${json.verdict} (WA +1)`);
+    } else {
+      showToast(`${p.slot}枠: ${json.verdict || "判定エラー"}`);
+    }
+    saveVconActiveLocal();
+    renderVconArena();
+    renderVconContestPage();
+  } catch (err) {
+    showToast("ジャッジエラー: " + err.message);
+    if (btn) { btn.disabled = false; btn.textContent = "▶ 提出してローカルC++ジャッジ"; }
+  }
 }
 
 function renderVconHistory() {
@@ -6647,6 +7607,16 @@ function renderVconAll() {
 function bindVconEvents() {
   document.getElementById("btn-vcon-generate").addEventListener("click", generateVconSet);
   document.getElementById("btn-vcon-start").addEventListener("click", startVcon);
+  const openPageBtn = document.getElementById("btn-vcon-open-page");
+  if (openPageBtn) openPageBtn.addEventListener("click", () => openVconContestPage("list"));
+  const vcaBack = document.getElementById("vca-btn-back");
+  if (vcaBack) vcaBack.addEventListener("click", closeVconContestPage);
+  const vcaPause = document.getElementById("vca-btn-pause");
+  if (vcaPause) vcaPause.addEventListener("click", togglePauseVcon);
+  const vcaFinish = document.getElementById("vca-btn-finish");
+  if (vcaFinish) vcaFinish.addEventListener("click", () => finishVcon(false));
+  const vcaSync = document.getElementById("vca-btn-sync");
+  if (vcaSync) vcaSync.addEventListener("click", runVconSyncCheck);
   document.getElementById("btn-vcon-pause").addEventListener("click", togglePauseVcon);
   document.getElementById("btn-vcon-finish").addEventListener("click", () => finishVcon(false));
   document.getElementById("btn-vcon-reset").addEventListener("click", resetVcon);

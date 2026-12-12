@@ -1,5 +1,5 @@
 # AtCoder Sync Report (`kurooo`)
-- **同期日時**: 2026-12-13 01:16:44 JST
+- **同期日時**: 2026-12-13 02:00:12 JST
 - **Unique AC**: `3655` 問 / **総AC提出**: `6993` 件 / **総提出**: `8860` 件（今回差分 `+0` 件）
 - **Attempted（未AC挑戦中）**: `31` 問
 - **Streak**: 現在 `1` 日 / 最長 `50` 日 / 累計活動 `700` 日（最終AC: `2026-12-12`）
@@ -16,7 +16,7 @@
 | 黄 (2000-2399) | 53 | 435 | 4 | 488 | 10.9% |
 | 橙 (2400-2799) | 1 | 380 | 0 | 381 | 0.3% |
 | 赤 (2800+) | 0 | 728 | 0 | 728 | 0.0% |
-| 未設定/その他 | 815 | 4350 | 10 | 5165 | 15.8% |
+| 未設定/その他 | 815 | 4352 | 10 | 5167 | 15.8% |
 
 ## 直近の精進ペース
 | 期間 | 活動日数 | AC提出数 | AC問題数(期間内重複除去) | 新規Unique AC |
@@ -25,9 +25,10 @@
 | 直近30日 | 26日 | 148 | 143 | +70 |
 | 直近90日 | 76日 | 763 | 651 | +243 |
 
-## 直近ABC（ABC463–ABC487）の未AC問題（D〜F）
+## 直近ABC（ABC464–ABC488）の未AC問題（D〜F）
 | 問題ID | タイトル | Diff | 状態 | URL |
 |---|---|---:|---|---|
+| `abc488_f` | F. Visible Numbers | 未設定 | Unsolved | https://atcoder.jp/contests/abc488/tasks/abc488_f |
 | `abc487_d` | D. Two stamps | 1200 (水) | Unsolved | https://atcoder.jp/contests/abc487/tasks/abc487_d |
 | `abc487_f` | F. Uninchet | 1723 (青) | Attempted | https://atcoder.jp/contests/abc487/tasks/abc487_f |
 | `abc485_f` | F. Big Bridge | 2004 (黄) | Unsolved | https://atcoder.jp/contests/abc485/tasks/abc485_f |
@@ -46,4 +47,3 @@
 | `abc467_f` | F. Email Scheduling Optimization | 2052 (黄) | Unsolved | https://atcoder.jp/contests/abc467/tasks/abc467_f |
 | `abc466_f` | F. Many Mod Calculation | 1887 (青) | Unsolved | https://atcoder.jp/contests/abc466/tasks/abc466_f |
 | `abc464_f` | F. Random Vault Heist | 2225 (黄) | Unsolved | https://atcoder.jp/contests/abc464/tasks/abc464_f |
-| `abc463_f` | F. Senshuraku | 2127 (黄) | Unsolved | https://atcoder.jp/contests/abc463/tasks/abc463_f |
