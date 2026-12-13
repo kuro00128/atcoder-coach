@@ -886,7 +886,7 @@
     </div>
     <div class="header-actions">
       <span class="sync-meta" id="hdr-synced" title="最終同期日時">同期: -</span>
-      <button class="btn btn-sm" id="btn-open-closing" type="button" title="今日の振り返り（最大2件）と3分フラッシュ復習で1日を締める" style="border-color:rgba(168,85,247,0.45);color:#d8b4fe;">
+      <button class="btn btn-sm" id="btn-open-closing" type="button" title="今日のMission振り返り・3分フラッシュ復習で1日を締める" style="border-color:rgba(168,85,247,0.45);color:#d8b4fe;">
         <span>🌙 今日の締め</span>
       </button>
       <button class="btn btn-sm btn-warn" id="btn-precontest" type="button" title="本番15分前チェックカード（バグDNA・5分脳慣らし・目標タイムライン）">
@@ -1214,36 +1214,32 @@
       <button class="btn btn-sm btn-ghost server-only" type="button" id="btn-reset-review-patterns" style="margin-left:auto;color:#fca5a5;" title="振り返り（弱点ログ・レビューキュー）と典型図鑑を初期化します（自動バックアップ付）">🗑 振り返り・図鑑を初期化</button>
     </div>
 
-    <!-- Sub 1: Review Queue & AI Feedback (simplified, no noisy categories) -->
+    <!-- Sub 1: Unified Submission & Review History (AtCoder Extension + Contest Batch Reviews + Recent AC) -->
     <div class="subtab-panel" id="tab3-sub-review">
       <div class="card">
-        <div class="card-header">
+        <div class="card-header" style="gap:10px;">
           <div>
-            <h2 class="card-title">📋 提出履歴・振り返りログ</h2>
-            <div class="card-sub">AtCoder側の拡張機能で行ったAIレビュー・10秒振り返りや、直近の提出履歴を閲覧・整理できます（新規コードレビューはAtCoder内の拡張パネルから実行できます）。</div>
+            <h2 class="card-title">📋 提出履歴・レビュー一覧</h2>
+            <div class="card-sub">直近AC・AtCoder拡張レビュー・コンテスト全問レビューを1つの見やすい一覧に統合しています</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <input type="text" class="input" id="rq-search-input" placeholder="問題ID・タイトル・コンテスト..." style="width:210px;padding:5px 10px;font-size:12px;" />
+            <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;color:#cbd5e1;cursor:pointer;padding:4px 9px;border-radius:7px;border:1px solid rgba(148,163,184,0.28);background:rgba(15,23,42,0.45);">
+              <input type="checkbox" id="rq-only-reviewed" style="accent-color:#38bdf8;" />
+              <span>レビュー済のみ</span>
+            </label>
+            <button class="btn btn-sm btn-ghost" type="button" id="btn-rac-toggle-limit">全件表示</button>
           </div>
         </div>
-        <div class="chip-row" id="rq-status-chips" style="margin-bottom:10px;"></div>
-        <div class="chip-row" id="rq-cat-chips" style="display:none;"></div>
-        <div class="wl-grid" id="rq-cards"></div>
+        <div id="rq-status-chips" style="display:none;"></div>
+        <div id="rq-cat-chips" style="display:none;"></div>
+        <div id="rq-cards" style="display:grid;gap:8px;"></div>
       </div>
     </div>
 
-    <!-- Sub 1.5: Recent AC History (Self-solved 20-30 problems) -->
-    <div class="subtab-panel" id="tab3-sub-recent_ac">
-      <div class="card">
-        <div class="card-header">
-          <div>
-            <h2 class="card-title">✅ 直近で自分が解いた問題（AC履歴・最新20〜30件）</h2>
-            <div class="card-sub">1発ACした問題も含め、直近に解いた問題を新しい順に表示します。どの問題もそのまま「🔍 AIレビュー」で詳細振り返りできます。</div>
-          </div>
-          <div class="chip-row">
-            <button class="btn btn-sm btn-ghost" type="button" id="btn-rac-toggle-limit">30件まで表示</button>
-          </div>
-        </div>
-        <div class="chip-row" id="rac-status-chips" style="margin-bottom:12px;"></div>
-        <div class="wl-grid" id="rac-cards"></div>
-      </div>
+    <div class="subtab-panel" id="tab3-sub-recent_ac" style="display:none;">
+      <div id="rac-status-chips"></div>
+      <div id="rac-cards"></div>
     </div>
 
 
@@ -1867,8 +1863,8 @@
           <option value="2950">赤 2950相当</option>
         </select>
         <input class="input mono" id="cp-diff-custom" type="number" min="50" max="3600" step="1" value="1750" style="width:92px;" title="目標Diffを直接指定（50〜3600、1の位まで自由指定）" />
-        <button type="button" class="btn btn-sm btn-ghost server-only" id="btn-cp-generate" title="予備：Gemini APIキー経由で直接生成">🧪 APIで生成 (予備)</button>
-        <button type="button" class="btn btn-sm server-only" id="btn-ext-catalog-sync" title="Codeforces公式API・Library Checker公式リポジトリから数千問の良問シードをローカル取得します">🌐 外部プール拡充 (公式API)</button>
+        <button type="button" class="btn btn-sm btn-ghost server-only" id="btn-cp-generate" title="予備：Gemini APIキー経由で直接生成">🧪 API生成(予備)</button>
+        <button type="button" class="btn btn-sm btn-ghost server-only" id="btn-ext-catalog-sync" title="Codeforces公式API・Library Checker公式リポジトリから外部良問シードを更新します">🌐 外部シード更新</button>
         <span id="cp-gen-status" class="card-sub"></span>
       </div>
       <div id="cp-agy-panel" class="server-only" style="margin-bottom:12px;padding:11px 12px;border-radius:10px;border:1px solid rgba(168,85,247,0.38);background:linear-gradient(135deg,rgba(88,28,135,0.18),rgba(15,23,42,0.72));">
@@ -1891,12 +1887,23 @@
           </div>
         </div>
         <div id="cp-agy-status-detail" class="card-sub mono" style="font-size:11px;color:#cbd5e1;"></div>
+        <div id="cp-stock-bar" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;padding:7px 10px;border-radius:8px;border:1px solid rgba(56,189,248,0.28);background:rgba(15,23,42,0.52);">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:11.5px;">
+            <strong style="color:#7dd3fc;">📦 ストック庫</strong>
+            <span id="cp-stock-summary" class="mono" style="color:#e2e8f0;">0問</span>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+            <button type="button" class="btn btn-sm btn-primary" id="btn-cp-stock-draw" style="background:linear-gradient(135deg,#0284c7,#0ea5e9);border-color:rgba(125,211,252,0.5);" title="現在の目標Diff(±150)とトピック/カリキュラムに合う問題をストック庫から0秒で出題します">⚡ ストックから0秒出題</button>
+            <button type="button" class="btn btn-sm btn-ghost" id="btn-cp-stock-refill" title="現在の目標Diffとトピックで1問生成し、問題文を見ずにストック庫へ自動保存します">📦 ストック補充 (+1問)</button>
+          </div>
+        </div>
         <div id="cp-agy-job-box" style="display:none;margin-top:8px;padding:8px 10px;border-radius:8px;border:1px solid rgba(167,139,250,0.35);background:rgba(2,6,23,0.6);">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
             <span id="cp-agy-job-text" class="mono" style="font-size:12px;font-weight:700;color:#e9d5ff;"></span>
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
               <span id="cp-agy-job-meta" class="card-sub mono" style="font-size:11px;"></span>
               <button type="button" class="btn btn-sm" id="btn-cp-agy-cancel" style="display:none;border-color:rgba(248,113,113,0.6);background:rgba(239,68,68,0.18);color:#fecaca;font-weight:700;padding:2px 9px;" title="実行中のagyプロセスを即座に終了し、クォータ消費を止めます">⏹ 停止</button>
+              <button type="button" class="btn btn-sm btn-ghost" id="btn-cp-agy-dismiss" style="display:none;padding:2px 7px;" title="この通知を閉じる">✕</button>
             </div>
           </div>
           <div style="margin-top:6px;width:100%;height:5px;background:rgba(148,163,184,0.18);border-radius:999px;overflow:hidden;">
@@ -3666,239 +3673,270 @@ function rqCategoryBadge(cat) {
 }
 
 let RAC_SHOW_ALL = false;
+function _extractFirstLineSnippet(text, maxLen = 110) {
+  const lines = String(text || "")
+    .replace(/\r/g, "")
+    .split("\n")
+    .map(l => l.replace(/^#+\s*/, "").replace(/^[-*•]\s*/, "").replace(/\*\*/g, "").trim())
+    .filter(l => l.length >= 4);
+  const first = lines[0] || "";
+  return first.length > maxLen ? first.slice(0, maxLen) + "…" : first;
+}
+
 function renderRecentAcHistory() {
-  const all = APP.data.recent_ac_problems || [];
-  const sc = document.getElementById("subcnt-rac");
-  if (sc) sc.textContent = String(all.length);
-  const el = document.getElementById("rac-cards");
+  if (typeof renderReviewQueue === "function") renderReviewQueue();
+}
+
+function renderReviewQueue() {
+  const el = document.getElementById("rq-cards");
   if (!el) return;
+
+  const recentAc = Array.isArray(APP.data?.recent_ac_problems) ? APP.data.recent_ac_problems : [];
+  const wlogs = Array.isArray(APP.data?.state?.weakness_logs) ? APP.data.state.weakness_logs : [];
+  const retros = Array.isArray(APP.data?.contest_retrospectives) ? APP.data.contest_retrospectives : [];
+  const legacyRq = Array.isArray(APP.data?.review_queue) ? APP.data.review_queue : [];
+  const probIdx = APP.data?.problem_index || {};
+
+  const extRevByPid = {};
+  wlogs.forEach(w => {
+    if (!w || !w.problem_id) return;
+    const pid = String(w.problem_id).toLowerCase();
+    if (!w.ai_review || !String(w.ai_review).trim()) return;
+    if (!extRevByPid[pid]) extRevByPid[pid] = w;
+  });
+
+  const contestRevByPid = {};
+  retros.forEach(c => {
+    if (!c || !c.contest_id) return;
+    const prMap = (c.review || {}).problem_reviews || {};
+    Object.entries(prMap).forEach(([rawPid, pr]) => {
+      if (!pr || typeof pr !== "object") return;
+      const pid = String(rawPid).toLowerCase();
+      if (!contestRevByPid[pid]) {
+        contestRevByPid[pid] = {
+          ...pr,
+          contest_id: c.contest_id,
+          contest_date: c.date_jst || "",
+        };
+      }
+    });
+  });
+
+  const legacyByPid = {};
+  legacyRq.forEach(r => {
+    if (!r || !r.problem_id || r.status !== "reviewed" || !r.feedback) return;
+    const pid = String(r.problem_id).toLowerCase();
+    if (!legacyByPid[pid]) legacyByPid[pid] = r;
+  });
+
+  const unified = [];
+  const seen = new Set();
+
+  recentAc.forEach(item => {
+    const pid = String(item.problem_id || "").toLowerCase();
+    if (!pid || seen.has(pid)) return;
+    seen.add(pid);
+    const cid = String(item.contest_id || (probIdx[pid]?.c) || pid.split("_")[0] || "").toLowerCase();
+    unified.push({
+      pid,
+      cid,
+      title: item.title || probIdx[pid]?.t || pid,
+      difficulty: item.difficulty ?? probIdx[pid]?.d ?? probIdx[pid]?.md ?? null,
+      problem_url: item.problem_url || probIdx[pid]?.u || "",
+      ac_url: item.ac_url || "",
+      non_ac_url: item.latest_non_ac_url || "",
+      language: item.language || "",
+      wa_count: Number(item.wa_count || 0),
+      submitted_at: item.submitted_at || item.ac_at || "",
+      sort_ts: String(item.submitted_at || item.ac_at || ""),
+      is_ac: true,
+      ext_rev: extRevByPid[pid] || null,
+      contest_rev: contestRevByPid[pid] || null,
+      legacy_rev: legacyByPid[pid] || null,
+    });
+  });
+
+  Object.entries(extRevByPid).forEach(([pid, w]) => {
+    if (seen.has(pid)) return;
+    seen.add(pid);
+    const cid = String((probIdx[pid]?.c) || pid.split("_")[0] || "").toLowerCase();
+    unified.push({
+      pid,
+      cid,
+      title: w.title || probIdx[pid]?.t || pid,
+      difficulty: w.difficulty ?? probIdx[pid]?.d ?? probIdx[pid]?.md ?? null,
+      problem_url: w.problem_url || probIdx[pid]?.u || "",
+      ac_url: "",
+      non_ac_url: "",
+      language: "",
+      wa_count: 0,
+      submitted_at: w.ai_review_updated_at || w.created_at || w.date || "",
+      sort_ts: String(w.ai_review_updated_at || w.created_at || w.date || ""),
+      is_ac: w.symptom !== "giveup" && w.symptom !== "later",
+      ext_rev: w,
+      contest_rev: contestRevByPid[pid] || null,
+      legacy_rev: legacyByPid[pid] || null,
+    });
+  });
+
+  Object.entries(contestRevByPid).forEach(([pid, cr]) => {
+    if (seen.has(pid)) return;
+    seen.add(pid);
+    const cid = String(cr.contest_id || (probIdx[pid]?.c) || pid.split("_")[0] || "").toLowerCase();
+    unified.push({
+      pid,
+      cid,
+      title: cr.title || probIdx[pid]?.t || pid,
+      difficulty: probIdx[pid]?.d ?? probIdx[pid]?.md ?? null,
+      problem_url: probIdx[pid]?.u || (cid ? `https://atcoder.jp/contests/${cid}/tasks/${pid}` : ""),
+      ac_url: cr.verdict === "AC" ? (cr.submission_url || "") : "",
+      non_ac_url: cr.wa_submission_url || (cr.verdict !== "AC" ? (cr.submission_url || "") : ""),
+      language: "",
+      wa_count: Number(cr.wa_count || 0),
+      submitted_at: cr.contest_date || "",
+      sort_ts: String(cr.contest_date || ""),
+      is_ac: cr.verdict === "AC",
+      ext_rev: null,
+      contest_rev: cr,
+      legacy_rev: legacyByPid[pid] || null,
+    });
+  });
+
+  unified.sort((a, b) => b.sort_ts.localeCompare(a.sort_ts));
+
+  const subCnt = document.getElementById("subcnt-rq");
+  if (subCnt) subCnt.textContent = String(unified.length);
+
+  const q = (document.getElementById("rq-search-input")?.value || "").trim().toLowerCase();
+  const onlyRev = Boolean(document.getElementById("rq-only-reviewed")?.checked);
+
+  const filtered = unified.filter(item => {
+    const hasRev = Boolean(item.ext_rev || item.contest_rev || item.legacy_rev);
+    if (onlyRev && !hasRev) return false;
+    if (q) {
+      const hay = `${item.pid} ${item.cid} ${item.title}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
   const toggleBtn = document.getElementById("btn-rac-toggle-limit");
   if (toggleBtn) {
-    toggleBtn.style.display = all.length > 20 ? "" : "none";
-    toggleBtn.textContent = RAC_SHOW_ALL ? "最新20件に戻す" : `全${all.length}件を表示`;
+    toggleBtn.style.display = filtered.length > 25 ? "" : "none";
+    toggleBtn.textContent = RAC_SHOW_ALL ? "最新25件に戻す" : `全${filtered.length}件を表示`;
   }
-  if (!all.length) {
-    el.innerHTML = `<div class="empty-state" style="padding:20px;">直近のAC履歴がありません。「同期」を実行すると反映されます。</div>`;
+
+  const list = RAC_SHOW_ALL ? filtered : filtered.slice(0, 25);
+
+  if (!list.length) {
+    el.innerHTML = `<div class="empty-state" style="padding:22px;">条件に一致する提出・レビュー履歴はありません。AtCoder内の拡張パネルまたは「🏆 コンテスト振り返り」でレビューを実行するとここに自動反映されます。</div>`;
     return;
   }
-  const rqByPid = {};
-  (APP.data.review_queue || []).forEach(r => {
-    const pid = (r.problem_id || "").toLowerCase();
-    if (pid && (!rqByPid[pid] || r.status === "reviewed")) rqByPid[pid] = r;
-  });
-  const list = RAC_SHOW_ALL ? all : all.slice(0, 20);
-  el.innerHTML = list.map((item, idx) => {
-    const rq = rqByPid[(item.problem_id || "").toLowerCase()];
-    const isReviewed = rq && rq.status === "reviewed" && rq.feedback;
-    const badge = isReviewed
-      ? `<span class="status-badge st-ac">✓ AIレビュー済</span>`
-      : `<span class="status-badge st-unsolved">AC</span>`;
-    const lessonHtml = isReviewed && rq.feedback.one_line_lesson
-      ? `<div class="ai-fb-lesson" style="margin-top:6px;">💡 1行教訓: ${escapeHtml(rq.feedback.one_line_lesson)}</div>`
-      : "";
+
+  el.innerHTML = list.map(item => {
+    const hasExt = Boolean(item.ext_rev);
+    const hasCon = Boolean(item.contest_rev);
+    const hasLeg = Boolean(item.legacy_rev);
+    const hasAnyRev = hasExt || hasCon || hasLeg;
+
+    const badges = [];
+    if (hasExt) {
+      const isGiveup = item.ext_rev.ai_review_kind === "giveup" || item.ext_rev.symptom === "giveup";
+      badges.push(isGiveup
+        ? `<span class="pill" style="font-size:10.5px;padding:1px 7px;background:rgba(245,158,11,0.18);color:#fde047;border-color:rgba(245,158,11,0.45);">🧭 拡張診断済</span>`
+        : `<span class="pill" style="font-size:10.5px;padding:1px 7px;background:rgba(16,185,129,0.18);color:#6ee7b7;border-color:rgba(16,185,129,0.45);">✓ 拡張レビュー</span>`);
+    }
+    if (hasCon) {
+      const cidLbl = String(item.contest_rev.contest_id || item.cid || "").toUpperCase();
+      badges.push(`<span class="pill" style="font-size:10.5px;padding:1px 7px;background:rgba(168,85,247,0.18);color:#e9d5ff;border-color:rgba(168,85,247,0.45);">🏆 ${escapeHtml(cidLbl)} 一括レビュー</span>`);
+    }
+    if (!hasExt && !hasCon && hasLeg) {
+      badges.push(`<span class="pill" style="font-size:10.5px;padding:1px 7px;background:rgba(56,189,248,0.15);color:#7dd3fc;border-color:rgba(56,189,248,0.4);">✓ レビュー済</span>`);
+    }
+    if (!hasAnyRev) {
+      badges.push(`<span class="pill" style="font-size:10.5px;padding:1px 7px;color:#94a3b8;border-color:rgba(148,163,184,0.28);">${item.is_ac ? "AC" : "未AC"}</span>`);
+    }
+
+    const accentColor = hasExt ? "#10b981" : (hasCon ? "#a855f7" : (hasLeg ? "#38bdf8" : "rgba(148,163,184,0.28)"));
     const metaParts = [
       item.language || "",
-      item.wa_count > 0 ? `非AC ${item.wa_count}回` : "1発AC",
+      item.is_ac ? (item.wa_count > 0 ? `非AC ${item.wa_count}回` : "1発AC") : (item.wa_count > 0 ? `WA ${item.wa_count}回` : ""),
+      item.submitted_at ? String(item.submitted_at).replace(/^\d{4}-/, "") : "",
     ].filter(Boolean);
+
+    let previewLine = "";
+    if (hasCon && item.contest_rev.one_line_lesson) {
+      previewLine = `💡 ${item.contest_rev.one_line_lesson}`;
+    } else if (hasExt && item.ext_rev.ai_review) {
+      previewLine = `💬 ${_extractFirstLineSnippet(item.ext_rev.ai_review, 110)}`;
+    } else if (hasLeg && item.legacy_rev.feedback?.one_line_lesson) {
+      previewLine = `💡 ${item.legacy_rev.feedback.one_line_lesson}`;
+    }
+
+    const detailBlocks = [];
+    if (hasExt) {
+      const renderedExt = typeof renderAtCoderText === "function"
+        ? renderAtCoderText(String(item.ext_rev.ai_review || ""))
+        : escapeHtml(String(item.ext_rev.ai_review || ""));
+      detailBlocks.push(`
+        <div style="padding:10px 12px;border-radius:8px;background:rgba(15,23,42,0.72);border:1px solid rgba(16,185,129,0.28);margin-top:6px;">
+          <div style="font-size:11.5px;font-weight:700;color:#6ee7b7;margin-bottom:6px;">✨ AtCoder拡張 AIレビュー ${item.ext_rev.ai_review_model ? `<span class="mono" style="font-weight:400;color:#94a3b8;">(${escapeHtml(item.ext_rev.ai_review_model)})</span>` : ""}</div>
+          <div style="font-size:12.5px;line-height:1.7;color:#e2e8f0;">${renderedExt}</div>
+        </div>
+      `);
+    }
+    if (hasCon) {
+      const cr = item.contest_rev;
+      detailBlocks.push(`
+        <div style="padding:10px 12px;border-radius:8px;background:rgba(15,23,42,0.72);border:1px solid rgba(168,85,247,0.3);margin-top:6px;display:grid;gap:6px;">
+          <div style="font-size:11.5px;font-weight:700;color:#e9d5ff;">🏆 コンテスト一括レビュー (${escapeHtml(String(cr.contest_id || "").toUpperCase())})</div>
+          ${cr.wa_cause_analysis ? `<div style="font-size:12.5px;color:#fef3c7;background:rgba(245,158,11,0.1);border-left:3px solid #f59e0b;padding:6px 9px;border-radius:5px;white-space:pre-wrap;line-height:1.6;"><strong>🎯 WA原因・学び:</strong> ${escapeHtml(cr.wa_cause_analysis)}</div>` : ""}
+          ${cr.summary_good ? `<div style="font-size:12.5px;color:#cbd5e1;line-height:1.6;"><strong style="color:#86efac;">◎ 良かった点:</strong> ${escapeHtml(cr.summary_good)}</div>` : ""}
+          ${cr.improvements ? `<div style="font-size:12.5px;color:#e2e8f0;white-space:pre-wrap;line-height:1.6;"><strong style="color:#7dd3fc;">🔧 改善・別解:</strong> ${escapeHtml(cr.improvements)}</div>` : ""}
+          ${cr.one_line_lesson ? `<div style="font-size:12px;color:#fde68a;">💡 <strong>1行教訓:</strong> ${escapeHtml(cr.one_line_lesson)}</div>` : ""}
+        </div>
+      `);
+    }
+    if (!hasExt && !hasCon && hasLeg) {
+      const fb = item.legacy_rev.feedback || {};
+      detailBlocks.push(`
+        <div style="padding:10px 12px;border-radius:8px;background:rgba(15,23,42,0.72);border:1px solid rgba(56,189,248,0.28);margin-top:6px;display:grid;gap:5px;font-size:12.5px;line-height:1.6;color:#e2e8f0;">
+          ${fb.why_wa_tle ? `<div><strong>考察・WA原因:</strong> ${escapeHtml(fb.why_wa_tle)}</div>` : ""}
+          ${fb.library_suggestion ? `<div><strong>ライブラリ活用:</strong> ${escapeHtml(fb.library_suggestion)}</div>` : ""}
+          ${fb.one_line_lesson ? `<div style="color:#fde68a;">💡 <strong>1行教訓:</strong> ${escapeHtml(fb.one_line_lesson)}</div>` : ""}
+        </div>
+      `);
+    }
+
+    const detailsHtml = detailBlocks.length ? `
+      <details style="margin-top:6px;">
+        <summary style="cursor:pointer;font-size:12px;color:#7dd3fc;font-weight:600;user-select:none;">📖 レビュー詳細を開く</summary>
+        ${detailBlocks.join("")}
+      </details>
+    ` : "";
+
     return `
-      <div class="wl-card">
-        <div class="wl-card-top">
-          <div class="wl-title">
-            ${badge}
-            <a class="mono" href="${safeHref(item.problem_url)}" target="_blank" rel="noopener">${escapeHtml(item.problem_id)}</a>
-            <span>${escapeHtml(item.title)}</span>
+      <div class="wl-card" style="padding:10px 13px;border-left:3px solid ${accentColor};">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;min-width:0;">
+            ${badges.join("")}
+            <a class="mono" href="${safeHref(item.problem_url)}" target="_blank" rel="noopener" style="font-weight:700;">${escapeHtml(item.pid)}</a>
+            <span style="font-size:13px;color:#f1f5f9;">${escapeHtml(item.title)}</span>
             ${diffBadgeHtml(item.difficulty)}
           </div>
-          <span class="meta-inline">${escapeHtml(item.submitted_at || "")}</span>
-        </div>
-        <div class="meta-inline" style="margin-bottom:6px;">${escapeHtml(metaParts.join(" · "))}</div>
-        ${lessonHtml}
-        <div class="wl-foot">
-          <div style="display:flex;gap:4px;flex-wrap:wrap;">
-            <a class="btn btn-sm btn-ghost" href="${safeHref(item.problem_url)}" target="_blank" rel="noopener">問題 ↗</a>
-            ${item.ac_url ? `<a class="btn btn-sm btn-ghost" style="color:#86efac;" href="${safeHref(item.ac_url)}" target="_blank" rel="noopener">AC提出 ↗</a>` : ""}
-            ${item.latest_non_ac_url ? `<a class="btn btn-sm btn-ghost" style="color:#fde047;" href="${safeHref(item.latest_non_ac_url)}" target="_blank" rel="noopener">非AC提出 ↗</a>` : ""}
-          </div>
-          <div style="display:flex;gap:4px;flex-wrap:wrap;">
-            <button class="btn btn-sm btn-primary server-only" type="button" data-action="open-review-recent-ac" data-idx="${idx}">${isReviewed ? "🔍 レビューを見る/編集" : "🔍 AIレビュー"}</button>
-            <button class="btn btn-sm btn-ghost" type="button" data-action="open-similar" data-pid="${escapeHtml(item.problem_id)}">類題</button>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <span class="meta-inline mono" style="font-size:11px;">${escapeHtml(metaParts.join(" · "))}</span>
+            ${item.ac_url ? `<a class="btn btn-sm btn-ghost" style="color:#86efac;padding:2px 7px;" href="${safeHref(item.ac_url)}" target="_blank" rel="noopener">AC提出 ↗</a>` : ""}
+            ${item.non_ac_url ? `<a class="btn btn-sm btn-ghost" style="color:#fde047;padding:2px 7px;" href="${safeHref(item.non_ac_url)}" target="_blank" rel="noopener">非AC ↗</a>` : ""}
+            <button class="btn btn-sm btn-ghost" style="padding:2px 7px;" type="button" data-action="open-similar" data-pid="${escapeHtml(item.pid)}">類題</button>
           </div>
         </div>
+        ${previewLine ? `<div style="margin-top:5px;font-size:12px;color:#cbd5e1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(previewLine)}</div>` : ""}
+        ${detailsHtml}
       </div>
     `;
   }).join("");
 }
-
-function renderReviewQueue() {
-  const all = APP.data.review_queue || [];
-  const pendingCnt = all.filter(x => x.status === "pending").length;
-  const reviewedCnt = all.filter(x => x.status === "reviewed").length;
-
-  // Auto-switch to reviewed if pending is 0 and reviewed > 0 on first view
-  if (APP.rqStatusFilter === "pending" && pendingCnt === 0 && reviewedCnt > 0) {
-    APP.rqStatusFilter = "reviewed";
-  }
-
-  const racCnt = (APP.data.recent_ac_problems || []).length;
-  const chipsHtml = [
-    ["pending", `要レビュー (${pendingCnt})`],
-    ["recent_ac", `✅ 直近AC履歴 (${racCnt})`],
-    ["reviewed", `AIフィードバック済み (${reviewedCnt})`],
-    ["ALL", `すべて (${all.length})`],
-  ].map(([val, label]) => `
-    <button type="button" class="chip ${APP.rqStatusFilter === val ? "active" : ""}" data-action="set-rq-status" data-status="${escapeHtml(val)}">${escapeHtml(label)}</button>
-  `).join("");
-  document.getElementById("rq-status-chips").innerHTML = chipsHtml;
-  const racChipsEl = document.getElementById("rac-status-chips");
-  if (racChipsEl) racChipsEl.innerHTML = chipsHtml;
-
-  const statusFiltered = APP.rqStatusFilter === "ALL"
-    ? all
-    : all.filter(x => x.status === APP.rqStatusFilter);
-
-  const catCounts = { ALL: statusFiltered.length, 本番取りこぼし: 0, 苦戦AC: 0, 未AC: 0, 高難度AC: 0 };
-  statusFiltered.forEach(x => { if (catCounts[x.category] !== undefined) catCounts[x.category]++; });
-  document.getElementById("rq-cat-chips").innerHTML = `<span class="card-sub">検知種別:</span>` + Object.entries(catCounts).map(([cat, cnt]) => `
-    <button type="button" class="chip ${APP.rqCatFilter === cat ? "active" : ""}" data-action="set-rq-cat" data-cat="${escapeHtml(cat)}">
-      ${cat === "ALL" ? "すべて" : escapeHtml(cat)} (${cnt})
-    </button>
-  `).join("");
-
-  const allItems = APP.rqCatFilter === "ALL"
-    ? statusFiltered
-    : statusFiltered.filter(x => x.category === APP.rqCatFilter);
-  const rqLimitActive = APP.rqStatusFilter === "pending" && !APP.rqShowAllPending && allItems.length > 5;
-  const items = rqLimitActive ? allItems.slice(0, 5) : allItems;
-
-  const el = document.getElementById("rq-cards");
-  if (!allItems.length) {
-    const msg = APP.rqStatusFilter === "reviewed"
-      ? "まだAIフィードバック済みの記録はありません。AtCoderの提出ページ内の拡張パネルからレビューを実行するとここに反映されます。"
-      : "条件に一致する要レビュー問題はありません。";
-    el.innerHTML = `<div class="empty-state" style="padding:22px;">${msg}</div>`;
-    return;
-  }
-
-  el.innerHTML = items.map(item => {
-    const elapsedMin = Math.floor((item.elapsed_sec || 0) / 60);
-    const nonAcLink = item.latest_non_ac_url
-      ? `<a class="btn btn-sm btn-ghost" style="color:#fde047;" href="${safeHref(item.latest_non_ac_url)}" target="_blank" rel="noopener">非AC提出 ↗</a>`
-      : "";
-    const acLink = item.ac_url
-      ? `<a class="btn btn-sm btn-ghost" style="color:#86efac;" href="${safeHref(item.ac_url)}" target="_blank" rel="noopener">AC提出 ↗</a>`
-      : "";
-    const fb = item.feedback;
-    const rawComments = Array.isArray(item.user_comments) && item.user_comments.length
-      ? item.user_comments
-      : (fb && Array.isArray(fb.user_comments) ? fb.user_comments : []);
-    const userMemoHtml = rawComments.length ? `
-      <div class="user-memo-box">
-        <strong>📝 ユーザーメモ（提出コード内コメント）</strong>
-        <ul>
-          ${rawComments.map(c => `<li>${escapeHtml(typeof c === "string" ? c : (c.line ? `L${c.line}: ${c.text}` : c.text))}</li>`).join("")}
-        </ul>
-      </div>
-    ` : "";
-    const simProbs = fb && Array.isArray(fb.similar_problems) && fb.similar_problems.length ? `
-      <div class="ai-fb-row">
-        <strong>🎯 自動提案された類題</strong>
-        <div class="vcon-hist-probs" style="margin:4px 0 0;">
-          ${fb.similar_problems.map(sp => `
-            <a class="vcon-hist-chip" href="${safeHref(sp.url)}" target="_blank" rel="noopener">
-              <span class="mono">${escapeHtml(sp.id)}</span>
-              <span>${escapeHtml(sp.title || "")}</span>
-              ${sp.difficulty !== undefined ? diffBadgeHtml(sp.difficulty) : ""}
-            </a>
-          `).join("")}
-        </div>
-      </div>
-    ` : "";
-    const fbHtml = fb ? `
-      <div class="ai-fb-box">
-        ${Array.isArray(fb.cause_tags) && fb.cause_tags.length ? `<div class="wl-tags" style="margin:0;">${fb.cause_tags.map(t => `<span class="wl-tag ${tagClass(t)}">${escapeHtml(t)}</span>`).join("")}</div>` : ""}
-        ${fb.comment_reply ? `<div class="ai-fb-row"><strong>💬 ユーザーコメントへの回答</strong>${escapeHtml(fb.comment_reply)}</div>` : ""}
-        ${fb.why_wa_tle ? `<div class="ai-fb-row"><strong>なぜ WA/TLE になったか・考察ポイント</strong>${escapeHtml(fb.why_wa_tle)}</div>` : ""}
-        ${fb.library_suggestion ? `<div class="ai-fb-row"><strong>既存ライブラリ（template/main.cpp・ACL）活用案</strong>${escapeHtml(fb.library_suggestion)}</div>` : ""}
-        ${fb.one_line_lesson ? `<div class="ai-fb-lesson">💡 1行教訓: ${escapeHtml(fb.one_line_lesson)}</div>` : ""}
-        ${simProbs}
-      </div>
-    ` : "";
-
-    const statusLabelMap = {
-      reviewed: "AIレビュー済",
-      skipped: "スキップ済",
-      archived: "アーカイブ済",
-      pending: "要レビュー",
-    };
-    const metaParts = [
-      statusLabelMap[item.status] || "要レビュー",
-      `非AC ${item.wa_count || 0}回`,
-      `所要 ${elapsedMin}分`,
-    ];
-    if (Array.isArray(item.reasons) && item.reasons.length) {
-      metaParts.push(item.reasons.join(" / "));
-    }
-
-    return `
-      <div class="wl-card">
-        <div class="wl-card-top">
-          <div class="wl-title">
-            ${rqCategoryBadge(item.category)}
-            <a class="mono" href="${safeHref(item.problem_url)}" target="_blank" rel="noopener">${escapeHtml(item.problem_id)}</a>
-            <span>${escapeHtml(item.title)}</span>
-            ${diffBadgeHtml(item.difficulty)}
-          </div>
-          <span class="meta-inline">${escapeHtml(item.submitted_at || item.detected_at || "")}</span>
-        </div>
-        <div class="meta-inline" style="margin-bottom:8px;">${escapeHtml(metaParts.join(" · "))}</div>
-        ${userMemoHtml}
-        ${fbHtml}
-        <div class="wl-foot">
-          <div style="display:flex;gap:4px;flex-wrap:wrap;">
-            <a class="btn btn-sm btn-ghost" href="${safeHref(item.problem_url)}" target="_blank" rel="noopener">問題 ↗</a>
-            ${nonAcLink}
-            ${acLink}
-          </div>
-          <div style="display:flex;gap:4px;flex-wrap:wrap;">
-            <button class="btn btn-sm btn-primary server-only" type="button" data-action="open-review-by-id" data-id="${escapeHtml(item.id)}">🔍 レビュー</button>
-            ${item.status === "pending" ? `<button class="btn btn-sm btn-ghost server-only" type="button" data-action="skip-review-item" data-id="${escapeHtml(item.id)}" title="不要なレビューをスキップ">✕ スキップ</button>` : ""}
-            <button class="btn btn-sm btn-ghost" type="button" data-action="open-similar" data-pid="${escapeHtml(item.problem_id)}">類題</button>
-          </div>
-        </div>
-      </div>
-    `;
-  }).join("") + (rqLimitActive ? `
-    <div style="text-align:center;padding:8px 0;">
-      <button class="btn btn-sm btn-ghost" type="button" data-action="toggle-rq-show-all">残り ${allItems.length - 5} 件をすべて表示（14日超は自動アーカイブ）</button>
-    </div>
-  ` : (APP.rqStatusFilter === "pending" && APP.rqShowAllPending && allItems.length > 5 ? `
-    <div style="text-align:center;padding:8px 0;">
-      <button class="btn btn-sm btn-ghost" type="button" data-action="toggle-rq-show-all">優先上位5件に戻す</button>
-    </div>
-  ` : ""));
-}
-
-window.updateWlStatus = function(id, status) {
-  const item = (APP.data.state.weakness_logs || []).find(x => x.id === id);
-  if (!item) return;
-  item.status = status;
-  renderWeakness();
-  persistState(`ステータスを「${status}」に更新しました`);
-};
-
-window.deleteWlEntry = function(id) {
-  if (!confirm("このカルテ項目を削除しますか？")) return;
-  APP.data.state.weakness_logs = (APP.data.state.weakness_logs || []).filter(x => x.id !== id);
-  renderWeakness();
-  persistState("カルテ項目を削除しました");
-};
-
-window.prefillWeakness = function(pid) {
-  document.getElementById("wl-pid").value = pid;
-  updateWlPidPreview();
-  switchTab("weakness");
-  document.getElementById("wl-memo").focus();
-};
 
 function updateWlPidPreview() {
   const pid = document.getElementById("wl-pid").value.trim().toLowerCase();
@@ -5167,7 +5205,9 @@ function bindInSiteEvents() {
   });
   document.getElementById("btn-rm-load-local").addEventListener("click", () => loadLocalCodeForModal(false));
   document.getElementById("btn-rm-analyze").addEventListener("click", runInSiteAnalyze);
-  document.getElementById("btn-rac-toggle-limit")?.addEventListener("click", () => {
+  document.getElementById("rq-search-input")?.addEventListener("input", () => renderReviewQueue());
+document.getElementById("rq-only-reviewed")?.addEventListener("change", () => renderReviewQueue());
+document.getElementById("btn-rac-toggle-limit")?.addEventListener("click", () => {
     RAC_SHOW_ALL = !RAC_SHOW_ALL;
     renderRecentAcHistory();
   });
@@ -5447,13 +5487,25 @@ document.addEventListener("click", async (e) => {
       topic: "外部良問アレンジ (自動選出)",
       model,
       source_item_id: srcId,
+      prefer_stock: true,
     });
     document.querySelector('.tab-btn[data-tab="curriculum"]')?.click();
-    if (json.job && json.job.job_id) CP_AGY_TRACKED_JOB_ID = json.job.job_id;
-    renderAgyJobStatus(json.jobs || []);
-    startCpJobPolling();
-    document.getElementById("cp-agy-panel")?.scrollIntoView({ behavior: "smooth", block: "center" });
-    showToast(`🚀 Diff ${diff} の自作問題を agy でバックグラウンド生成開始しました`);
+    if (json.drawn_from_stock && json.problem) {
+      if (Array.isArray(json.custom_problems)) APP.data.custom_problems = json.custom_problems;
+      if (json.stock_summary && typeof renderCpStockSummary === "function") renderCpStockSummary(json.stock_summary);
+      ACTIVE_CUSTOM_PROBLEM_ID = json.problem.id;
+      renderCustomProblemsList();
+      if (typeof startCpTimerForProblem === "function") startCpTimerForProblem(json.problem.id, true);
+      if (typeof syncCpCoachPanelForActive === "function") syncCpCoachPanelForActive();
+      document.getElementById("cp-viewer")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      showToast(`⚡ ストック庫から Diff ${json.problem.difficulty || diff} の問題を0秒で出題しました！タイマー開始`);
+    } else {
+      if (json.job && json.job.job_id) CP_AGY_TRACKED_JOB_ID = json.job.job_id;
+      renderAgyJobStatus(json.jobs || []);
+      startCpJobPolling();
+      document.getElementById("cp-agy-panel")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      showToast(`🚀 Diff ${diff} の自作問題を agy でバックグラウンド生成開始しました`);
+    }
   } catch (err) {
     showToast(`⚠ agy 開始エラー: ${err.message}`);
   } finally {
@@ -5576,9 +5628,8 @@ function switchTab3Sub(sub) {
   pWl?.classList.remove("active");
   pPat?.classList.remove("active");
   if (norm === "review") {
-    const showRac = APP.rqStatusFilter === "recent_ac";
-    pRev?.classList.toggle("active", !showRac);
-    pRac?.classList.toggle("active", showRac);
+    pRev?.classList.add("active");
+    renderReviewQueue();
   } else if (norm === "contest") {
     pCon?.classList.add("active");
     renderContestRetrospectives();
@@ -5639,6 +5690,7 @@ async function runContestAutoReviewAll(force = false) {
       targetCur.review.problem_reviews = res.problem_reviews;
     }
     renderContestRetrospectives();
+    if (typeof renderReviewQueue === "function") renderReviewQueue();
     const errEntries = Object.entries(res.errors || {});
     const prBoxAfter = document.getElementById("cr-problem-reviews-box");
     const prGridAfter = document.getElementById("cr-problem-reviews-grid");
@@ -8838,7 +8890,7 @@ async function triggerCustomProblemGenerate(opts = {}) {
   const phaseForSec = (s) => {
     if (s < 10) return sourceItemId ? "Step 1/3: 外部良問エッセンスから問題文・強めサンプル・想定解C++を設計中..." : "Step 1/3: Geminiで問題文・強めサンプル・想定解C++を設計中...";
     if (s < 22) return "Step 2/3: 小規模・コーナー・中規模・最大制約の計15〜20ケースを生成中...";
-    return "Step 3/3: ローカルC++ (ACL対応) で想定解を全ケース検算中...";
+    return "Step 2/3: AI作問APIの応答＆C++検算を待機中（長引く場合は下の「⏹ キャンセル」で中断できます）";
   };
   const renderProgress = () => {
     const sec = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
@@ -8861,7 +8913,10 @@ async function triggerCustomProblemGenerate(opts = {}) {
           <div style="width:100%;height:6px;background:rgba(148,163,184,0.18);border-radius:999px;overflow:hidden;">
             <div style="width:${pct}%;height:100%;background:linear-gradient(90deg,#0284c7,#38bdf8,#10b981);transition:width .5s ease;"></div>
           </div>
-          <div style="font-size:11.5px;color:#94a3b8;">目標Diff: ${escapeHtml(String(diff))} · 通常 15〜40秒ほどかかります（タブは開いたままでOK）</div>
+          <div style="display:flex;align-items:center;justify-content:space-between;width:100%;gap:8px;flex-wrap:wrap;">
+            <span style="font-size:11.5px;color:#94a3b8;">目標Diff: ${escapeHtml(String(diff))} · API応答待ち（最大75秒でタイムアウト）</span>
+            <button type="button" class="btn btn-sm" id="btn-cp-api-cancel" style="border-color:rgba(248,113,113,0.6);background:rgba(239,68,68,0.18);color:#fecaca;font-weight:700;">⏹ キャンセル</button>
+          </div>
         </div>
         <style>@keyframes cpSpin{to{transform:rotate(360deg);}}</style>
       `;
@@ -8874,7 +8929,16 @@ async function triggerCustomProblemGenerate(opts = {}) {
   try {
     const payload = { topic, difficulty: diff };
     if (sourceItemId) payload.source_item_id = sourceItemId;
-    const json = await apiPostJson("/api/custom_problem/generate", payload);
+    const abortCtrl = new AbortController();
+    window._CP_API_ABORT = abortCtrl;
+    const resRaw = await fetch(apiUrl("/api/custom_problem/generate"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-AtCoder-Coach-Client": "web" },
+      body: JSON.stringify(payload),
+      signal: abortCtrl.signal,
+    });
+    const json = await resRaw.json().catch(() => ({}));
+    if (!resRaw.ok || !json.ok) throw new Error(json.error || `HTTP ${resRaw.status}`);
     if (CP_GEN_TIMER) { clearInterval(CP_GEN_TIMER); CP_GEN_TIMER = null; }
     const totalSec = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
     APP.data.custom_problems = json.custom_problems || [];
@@ -9154,12 +9218,16 @@ function renderAgyJobStatus(jobs) {
   if (meta) {
     meta.textContent = `Diff ${showJob.target_diff} · ${showJob.model_used || showJob.model_requested} · ${showJob.elapsed_sec || 0}秒`;
   }
+  const isRunning = ["queued", "drafting", "validating", "repairing"].includes(showJob.stage);
   const cancelBtn = document.getElementById("btn-cp-agy-cancel");
   if (cancelBtn) {
-    const isRunning = ["queued", "drafting", "validating", "repairing"].includes(showJob.stage);
     cancelBtn.style.display = isRunning ? "inline-flex" : "none";
     cancelBtn.dataset.jobId = showJob.job_id || "";
     cancelBtn.disabled = false;
+  }
+  const dismissBtn = document.getElementById("btn-cp-agy-dismiss");
+  if (dismissBtn) {
+    dismissBtn.style.display = isRunning ? "none" : "inline-flex";
   }
   if (bar) {
     bar.style.width = `${info.pct}%`;
@@ -9199,14 +9267,21 @@ async function pollCpJobs() {
       const tj = jobs.find(j => j.job_id === CP_AGY_TRACKED_JOB_ID);
       if (tj && tj.stage === "ready" && tj.problem_id) {
         const readyPid = tj.problem_id;
+        const isStockJob = !!tj.save_to_stock;
         CP_AGY_TRACKED_JOB_ID = "";
         if (CP_AGY_POLL_HANDLE) { clearInterval(CP_AGY_POLL_HANDLE); CP_AGY_POLL_HANDLE = null; }
         if (typeof playCpReadyChime === "function") playCpReadyChime();
+        if (isStockJob) {
+          refreshCpStockStatus();
+          showToast("🎉 ストック庫に1問補充しました（ネタバレ遮断保存）");
+          return;
+        }
         try {
           const dRes = await fetch(apiUrl("/api/data"), { cache: "no-store", headers: { "X-AtCoder-Coach-Client": "web" } });
           const dJson = await dRes.json();
           if (dJson && Array.isArray(dJson.custom_problems)) {
             APP.data.custom_problems = dJson.custom_problems;
+            if (dJson.custom_stock_summary) renderCpStockSummary(dJson.custom_stock_summary);
             ACTIVE_CUSTOM_PROBLEM_ID = readyPid;
             renderCustomProblemsList();
             if (typeof startCpTimerForProblem === "function") startCpTimerForProblem(readyPid, true);
@@ -9236,6 +9311,8 @@ function startCpJobPolling() {
 }
 
 document.getElementById("btn-cp-agy-cancel")?.addEventListener("click", (e) => cancelActiveAgyJob(e.currentTarget?.dataset?.jobId || ""));
+document.addEventListener("click", e => { if (e.target?.id === "btn-cp-api-cancel" && window._CP_API_ABORT) { window._CP_API_ABORT.abort(); window._CP_API_ABORT = null; showToast("⏹ 生成をキャンセルしました"); } });
+document.getElementById("btn-cp-agy-dismiss")?.addEventListener("click", () => { CP_AGY_TRACKED_JOB_ID = ""; const b = document.getElementById("cp-agy-job-box"); if (b) b.style.display = "none"; });
 document.getElementById("btn-cp-agy-refresh")?.addEventListener("click", () => {
   refreshAgyStatus(true);
   showToast("agy の利用枠・モデル一覧を更新中...");
@@ -9267,10 +9344,88 @@ document.getElementById("btn-cp-agy-enqueue")?.addEventListener("click", async (
   }
 });
 
+function renderCpStockSummary(summary) {
+  const el = document.getElementById("cp-stock-summary");
+  if (!el) return;
+  const s = summary || APP.data?.custom_stock_summary || { total: 0, by_band: {}, by_category: {} };
+  const total = Number(s.total || 0);
+  if (APP.data) APP.data.custom_stock_summary = s;
+  if (total === 0) {
+    el.textContent = "0問（空き時間に「ストック補充」しておくと0秒出題できます）";
+    return;
+  }
+  const bands = s.by_band || {};
+  const bandParts = Object.entries(bands).filter(([, c]) => Number(c) > 0).map(([k, c]) => `${k}:${c}`);
+  const labels = s.category_labels || { dp: "DP", graph: "木・グラフ", ds: "データ構造", math: "数学", adhoc: "考察", bug_dna: "BugDNA", external: "外部" };
+  const catParts = Object.entries(s.by_category || {}).filter(([, c]) => Number(c) > 0).map(([k, c]) => `${labels[k] || k}:${c}`);
+  el.textContent = `${total}問` + (bandParts.length ? ` [${bandParts.join(" / ")}]` : "") + (catParts.length ? ` · ${catParts.join(" · ")}` : "");
+}
+
+async function refreshCpStockStatus() {
+  if (!APP.serverMode) return;
+  try {
+    const res = await fetch(apiUrl("/api/custom_problem/stock_status"), { cache: "no-store", headers: { "X-AtCoder-Coach-Client": "web" } });
+    const json = await res.json();
+    if (json && json.ok && json.stock_summary) renderCpStockSummary(json.stock_summary);
+  } catch (_) {}
+}
+
+document.getElementById("btn-cp-stock-draw")?.addEventListener("click", async () => {
+  const diff = Number(document.getElementById("cp-diff-custom")?.value || 1700);
+  const topic = document.getElementById("cp-topic")?.value || "";
+  const btn = document.getElementById("btn-cp-stock-draw");
+  if (btn) btn.disabled = true;
+  try {
+    const json = await apiPostJson("/api/custom_problem/draw_stock", { difficulty: diff, topic, diff_tol: 150 });
+    if (json.stock_summary) renderCpStockSummary(json.stock_summary);
+    if (!json.hit || !json.problem) {
+      showToast(`📦 条件（Diff ${diff}±150）に合うストックがありません。「⚡ agyで自動生成」または「📦 ストック補充」をお試しください`);
+      return;
+    }
+    if (Array.isArray(json.custom_problems)) APP.data.custom_problems = json.custom_problems;
+    ACTIVE_CUSTOM_PROBLEM_ID = json.problem.id;
+    renderCustomProblemsList();
+    if (typeof startCpTimerForProblem === "function") startCpTimerForProblem(json.problem.id, true);
+    if (typeof syncCpCoachPanelForActive === "function") syncCpCoachPanelForActive();
+    document.getElementById("cp-viewer")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    showToast(`⚡ ストック庫から Diff ${json.problem.difficulty || diff} の問題を0秒で出題しました！`);
+  } catch (err) {
+    showToast(`⚠ ストック出題エラー: ${err.message}`);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+});
+
+document.getElementById("btn-cp-stock-refill")?.addEventListener("click", async () => {
+  const diff = Number(document.getElementById("cp-diff-custom")?.value || 1700);
+  const topic = document.getElementById("cp-topic")?.value || "";
+  const model = document.getElementById("cp-agy-model")?.value || "auto";
+  const btn = document.getElementById("btn-cp-stock-refill");
+  if (btn) btn.disabled = true;
+  try {
+    const json = await apiPostJson("/api/custom_problem/enqueue", {
+      difficulty: diff,
+      topic,
+      model,
+      save_to_stock: true,
+    });
+    if (json.job && json.job.job_id) CP_AGY_TRACKED_JOB_ID = json.job.job_id;
+    renderAgyJobStatus(json.jobs || []);
+    startCpJobPolling();
+    showToast(`📦 Diff ${diff} のストック補充を開始しました（完了するとネタバレ遮断で保存されます）`);
+  } catch (err) {
+    showToast(`⚠ ストック補充エラー: ${err.message}`);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+});
+
 // Trigger initial agy status check once serverMode is active
 setTimeout(() => {
+  if (APP.data?.custom_stock_summary) renderCpStockSummary(APP.data.custom_stock_summary);
   if (APP.serverMode) {
     refreshAgyStatus(false);
+    refreshCpStockStatus();
     pollCpJobs();
   }
 }, 900);
