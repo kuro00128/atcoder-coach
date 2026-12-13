@@ -5,7 +5,7 @@
     "highest_rating": 1562,
     "weekly_hours_target_min": 15,
     "weekly_hours_target_max": 20,
-    "weekly_hours_logged": 2.7,
+    "weekly_hours_logged": 3.1,
     "week_label": "2026-12-09 〜 2026-12-15",
     "goal_blue_date": "2027-03-31",
     "goal_blue_rating": 1600,
@@ -316,10 +316,11 @@
       "2026-12-13": [
         "abc230_d",
         "arc165_b",
+        "ext_yuki_3346",
         "nupc2024_k"
       ]
     },
-    "hours_logged": 2.7
+    "hours_logged": 3.1
   },
   "roadmap_yellow": [
     {

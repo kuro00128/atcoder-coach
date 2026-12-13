@@ -507,9 +507,9 @@
             "過学習防止"
           ],
           "target_min": 25,
-          "done": false,
-          "sr_rating": null,
-          "next_due_date": null,
+          "done": true,
+          "sr_rating": "easy",
+          "next_due_date": "2027-03-13",
           "slot_spec": {
             "kind": "anti_overfit",
             "focus": "balanced"
@@ -554,6 +554,14 @@
       "kind": "unsolved_stuck",
       "interval_days": 21,
       "next_due_date": "2027-01-03",
+      "review_count": 1
+    },
+    "ext_yuki_3346": {
+      "last_rated_date": "2026-12-13",
+      "rating": "easy",
+      "kind": "anti_overfit_sr",
+      "interval_days": 90,
+      "next_due_date": "2027-03-13",
       "review_count": 1
     }
   },

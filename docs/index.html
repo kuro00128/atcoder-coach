@@ -1862,8 +1862,28 @@
         </select>
         <input class="input mono" id="cp-diff-custom" type="number" min="50" max="3600" step="1" value="1750" style="width:92px;" title="目標Diffを直接指定（50〜3600、1の位まで自由指定）" />
         <button type="button" class="btn btn-primary server-only" id="btn-cp-generate">✨ 自作問題を生成</button>
+        <button type="button" class="btn server-only" id="btn-cp-copy-prompt" title="API上限(429)を回避：作問プロンプトをコピーしてWeb版Gemini Proに貼り付け、返ってきたJSONを下のパネルから取り込めます">📋 作問プロンプトコピー (API不要)</button>
+        <button type="button" class="btn btn-sm btn-ghost server-only" id="btn-cp-toggle-import">📥 JSON取込</button>
         <button type="button" class="btn btn-sm server-only" id="btn-ext-catalog-sync" title="Codeforces公式API・Library Checker公式リポジトリから数千問の良問シードをローカル取得します">🌐 外部プール拡充 (公式API)</button>
         <span id="cp-gen-status" class="card-sub"></span>
+      </div>
+      <div id="cp-import-panel" class="server-only" style="display:none;margin-bottom:14px;padding:12px;border-radius:10px;border:1px solid rgba(56,189,248,0.35);background:rgba(15,23,42,0.72);">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <strong style="font-size:13px;color:#7dd3fc;">📥 Web版Gemini JSON取込（API消費ゼロ・ローカルC++検算）</strong>
+            <span id="cp-import-mode-badge" class="badge" style="background:rgba(56,189,248,0.18);color:#7dd3fc;">新規問題として取込</span>
+            <button type="button" class="btn btn-sm btn-ghost" id="btn-cp-import-reset-mode" style="display:none;">新規モードに戻す</button>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="btn btn-sm btn-ghost" id="btn-cp-import-paste">📋 クリップボードから貼付</button>
+            <button type="button" class="btn btn-sm btn-ghost" id="btn-cp-import-close">✕ 閉じる</button>
+          </div>
+        </div>
+        <textarea class="textarea mono" id="cp-import-json" rows="6" placeholder="Web版Geminiから返ってきた ```json ... ```（そのまま貼り付けOK）をここに貼って「取り込んで検算」を押してください"></textarea>
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px;">
+          <button type="button" class="btn btn-primary" id="btn-cp-import-submit">📥 取り込んでローカルC++検算＆15〜20ケース生成</button>
+          <span id="cp-import-status" class="card-sub"></span>
+        </div>
       </div>
 
       <div class="grid grid-2" style="gap:14px;align-items:start;">
@@ -8375,7 +8395,7 @@ function renderCustomProblemsList() {
         <div class="atc-title">${escapeHtml(cur.title || cur.id)}</div>
         <div class="atc-meta" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
           <span>実行時間制限: ${((cur.time_limit_ms || 2000) / 1000).toFixed(1)} sec / テスト計 ${totalCases}件 (Sample ${(cur.samples || []).length} + Hidden ${(cur.hidden_tests || []).length})${cur.verified_by_ref ? " · ✓ 想定解検算済" : ""}${cur.model ? ` · Model: ${escapeHtml(cur.model)}` : ""}</span>
-          ${APP.serverMode ? `<button type="button" class="btn btn-sm btn-ghost" id="btn-cp-regen-tests" title="問題文はそのままで、Proモデルを使って強めサンプル＋15〜20件の検算済みテストケースを作り直します">🔄 テストケース再生成</button>` : ""}
+          ${APP.serverMode ? `<span style="display:inline-flex;gap:6px;flex-wrap:wrap;"><button type="button" class="btn btn-sm btn-ghost" id="btn-cp-copy-regen-prompt" title="API消費ゼロ：この問題のテストケース再生成プロンプトをコピーしてWeb版Gemini Proで作り直します">📋 テスト再生成プロンプトコピー</button><button type="button" class="btn btn-sm btn-ghost" id="btn-cp-regen-tests" title="問題文はそのままで、Proモデルを使って強めサンプル＋15〜20件の検算済みテストケースを作り直します">🔄 APIで再生成</button></span>` : ""}
         </div>
       </div>
       <div class="atc-sec">
@@ -8620,6 +8640,167 @@ document.getElementById("cp-diff")?.addEventListener("change", (e) => {
   const customEl = document.getElementById("cp-diff-custom");
   if (customEl && e.target?.value) customEl.value = e.target.value;
 });
+let CP_IMPORT_META = {};
+let CP_IMPORT_OVERWRITE_ID = "";
+
+function openCpImportPanel(overwritePid = "", overwriteTitle = "") {
+  CP_IMPORT_OVERWRITE_ID = overwritePid || "";
+  const panel = document.getElementById("cp-import-panel");
+  const badge = document.getElementById("cp-import-mode-badge");
+  const rstBtn = document.getElementById("btn-cp-import-reset-mode");
+  const subBtn = document.getElementById("btn-cp-import-submit");
+  const stEl = document.getElementById("cp-import-status");
+  if (panel) panel.style.display = "block";
+  if (stEl) stEl.textContent = "";
+  if (CP_IMPORT_OVERWRITE_ID) {
+    if (badge) {
+      badge.textContent = `既存問題のテスト上書き: ${overwriteTitle || CP_IMPORT_OVERWRITE_ID}`;
+      badge.style.background = "rgba(250,204,21,0.22)";
+      badge.style.color = "#fde047";
+    }
+    if (rstBtn) rstBtn.style.display = "inline-flex";
+    if (subBtn) subBtn.textContent = "📥 テストケースを上書き＆ローカルC++検算";
+  } else {
+    if (badge) {
+      badge.textContent = "新規問題として取込";
+      badge.style.background = "rgba(56,189,248,0.18)";
+      badge.style.color = "#7dd3fc";
+    }
+    if (rstBtn) rstBtn.style.display = "none";
+    if (subBtn) subBtn.textContent = "📥 取り込んでローカルC++検算＆15〜20ケース生成";
+  }
+}
+
+document.getElementById("btn-cp-toggle-import")?.addEventListener("click", () => {
+  const panel = document.getElementById("cp-import-panel");
+  if (!panel) return;
+  if (panel.style.display === "none" || !panel.style.display) {
+    openCpImportPanel("", "");
+  } else {
+    panel.style.display = "none";
+  }
+});
+
+document.getElementById("btn-cp-import-close")?.addEventListener("click", () => {
+  const panel = document.getElementById("cp-import-panel");
+  if (panel) panel.style.display = "none";
+});
+
+document.getElementById("btn-cp-import-reset-mode")?.addEventListener("click", () => {
+  openCpImportPanel("", "");
+});
+
+document.getElementById("btn-cp-import-paste")?.addEventListener("click", async () => {
+  try {
+    const txt = await navigator.clipboard.readText();
+    const ta = document.getElementById("cp-import-json");
+    if (ta && txt) {
+      ta.value = txt;
+      showToast("📋 クリップボードからJSONを貼り付けました");
+    }
+  } catch (_) {
+    showToast("⚠ クリップボード読取に失敗しました（Ctrl+Vで貼付してください）");
+  }
+});
+
+document.getElementById("btn-cp-copy-prompt")?.addEventListener("click", async () => {
+  const topic = document.getElementById("cp-topic")?.value || "Bug DNA: 境界・添字・二分探索";
+  const diff = Number(document.getElementById("cp-diff-custom")?.value || document.getElementById("cp-diff")?.value || 1750);
+  try {
+    const json = await apiPostJson("/api/custom_problem/build_prompt", { mode: "new", topic, difficulty: diff });
+    CP_IMPORT_META = json.meta || {};
+    await navigator.clipboard.writeText(json.prompt || "");
+    openCpImportPanel("", "");
+    const stEl = document.getElementById("cp-import-status");
+    if (stEl) {
+      stEl.style.color = "#7dd3fc";
+      stEl.textContent = "📋 作問プロンプトをコピーしました！Web版Gemini Proに貼り付け、返ってきたJSONを上に貼って取り込んでください。";
+    }
+    showToast("📋 作問プロンプトをコピーしました！Web版Gemini Proに貼り付けてください");
+  } catch (err) {
+    showToast(`⚠ プロンプトコピーエラー: ${err.message}`);
+  }
+});
+
+document.addEventListener("click", async (e) => {
+  const btn = e.target.closest("#btn-cp-copy-regen-prompt");
+  if (!btn || !ACTIVE_CUSTOM_PROBLEM_ID) return;
+  try {
+    const json = await apiPostJson("/api/custom_problem/build_prompt", { mode: "regen_tests", problem_id: ACTIVE_CUSTOM_PROBLEM_ID });
+    await navigator.clipboard.writeText(json.prompt || "");
+    openCpImportPanel(ACTIVE_CUSTOM_PROBLEM_ID, json.meta?.title || ACTIVE_CUSTOM_PROBLEM_ID);
+    const ta = document.getElementById("cp-import-json");
+    if (ta) ta.value = "";
+    const stEl = document.getElementById("cp-import-status");
+    if (stEl) {
+      stEl.style.color = "#fde047";
+      stEl.textContent = "📋 テスト再生成プロンプトをコピーしました！Web版Gemini Proの返答JSONを上に貼って「上書き＆検算」を押してください。";
+    }
+    document.getElementById("cp-import-panel")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    showToast("📋 テスト再生成プロンプトをコピーしました！Web版Gemini Proに貼り付けてください");
+  } catch (err) {
+    showToast(`⚠ プロンプトコピーエラー: ${err.message}`);
+  }
+});
+
+document.getElementById("btn-cp-import-submit")?.addEventListener("click", async () => {
+  const btn = document.getElementById("btn-cp-import-submit");
+  const ta = document.getElementById("cp-import-json");
+  const stEl = document.getElementById("cp-import-status");
+  const rawJson = ta?.value || "";
+  if (!rawJson.trim()) {
+    showToast("Web版Geminiから返ってきたJSONを貼り付けてください");
+    return;
+  }
+  btn.disabled = true;
+  if (stEl) {
+    stEl.style.color = "#7dd3fc";
+    stEl.textContent = "⏳ JSONを解析し、ローカルC++ (ACL対応) で全ケース生成＆検算中...";
+  }
+  try {
+    const json = await apiPostJson("/api/custom_problem/import_json", {
+      raw_json: rawJson,
+      overwrite_problem_id: CP_IMPORT_OVERWRITE_ID || "",
+      meta: CP_IMPORT_META || {},
+    });
+    if (json.custom_problems) {
+      APP.data.custom_problems = json.custom_problems;
+    }
+    const prob = json.problem || {};
+    if (prob.id) {
+      ACTIVE_CUSTOM_PROBLEM_ID = prob.id;
+      if (!CP_IMPORT_OVERWRITE_ID && typeof startCpTimerForProblem === "function") {
+        startCpTimerForProblem(prob.id, true);
+      }
+    }
+    renderCustomProblemsList();
+    if (ta) ta.value = "";
+    const totalCnt = (prob.samples || []).length + (prob.hidden_tests || []).length;
+    if (json.verify_warning) {
+      if (stEl) {
+        stEl.style.color = "#fde047";
+        stEl.textContent = `⚠ 取込完了（計 ${totalCnt}件）ですが検算警告あり: ${json.verify_warning}`;
+      }
+      showToast(`⚠ 取込完了（検算警告あり: ${json.verify_warning}）`, 7000);
+    } else {
+      if (stEl) {
+        stEl.style.color = "#4ade80";
+        stEl.textContent = `✓ 取込＆ローカルC++全ケース検算OK！（計 ${totalCnt}件）`;
+      }
+      showToast(`🎉 取込＆全 ${totalCnt}ケース検算OK！（API消費ゼロ）`);
+    }
+    CP_IMPORT_OVERWRITE_ID = "";
+  } catch (err) {
+    if (stEl) {
+      stEl.style.color = "#fca5a5";
+      stEl.textContent = `⚠ ${err.message}`;
+    }
+    showToast(`⚠ JSON取込エラー: ${err.message}`);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
 document.getElementById("btn-cp-generate")?.addEventListener("click", () => {
   triggerCustomProblemGenerate();
 });
