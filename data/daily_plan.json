@@ -449,9 +449,9 @@
             "考察"
           ],
           "target_min": 40,
-          "done": false,
-          "sr_rating": null,
-          "next_due_date": null,
+          "done": true,
+          "sr_rating": "unsolved",
+          "next_due_date": "2026-12-20",
           "slot_spec": {
             "kind": "unsolved",
             "focus": "balanced",
@@ -476,8 +476,8 @@
           "tags": [],
           "target_min": 45,
           "done": true,
-          "sr_rating": null,
-          "next_due_date": null,
+          "sr_rating": "slightly_stuck",
+          "next_due_date": "2027-01-03",
           "slot_spec": {
             "kind": "unsolved",
             "focus": "balanced",
@@ -539,6 +539,22 @@
       "interval_days": 90,
       "next_due_date": "2027-03-13",
       "review_count": 2
+    },
+    "arc165_b": {
+      "last_rated_date": "2026-12-13",
+      "rating": "unsolved",
+      "kind": "unsolved_retry",
+      "interval_days": 7,
+      "next_due_date": "2026-12-20",
+      "review_count": 2
+    },
+    "nupc2024_k": {
+      "last_rated_date": "2026-12-13",
+      "rating": "slightly_stuck",
+      "kind": "unsolved_stuck",
+      "interval_days": 21,
+      "next_due_date": "2027-01-03",
+      "review_count": 1
     }
   },
   "flash_drill_logs": [],

@@ -1414,14 +1414,20 @@
             </div>
 
             <div class="field">
-              <label>詰まった原因タグ（複数選択可）</label>
+              <label>状況・原因カテゴリ（複数選択可）</label>
               <div class="chip-row" id="wl-tag-selector">
-                <button type="button" class="chip" data-tag="特に無し">特に無し</button>
+                <button type="button" class="chip" data-tag="一発AC">一発AC</button>
+                <button type="button" class="chip" data-tag="WAあり">WAあり</button>
+                <button type="button" class="chip" data-tag="TLE/REあり">TLE/REあり</button>
+                <button type="button" class="chip" data-tag="時間が掛かった">時間が掛かった</button>
+                <button type="button" class="chip" data-tag="ヒント使用">ヒント使用</button>
                 <button type="button" class="chip" data-tag="考察漏れ">考察漏れ</button>
-                <button type="button" class="chip" data-tag="実装バグ">実装バグ</button>
+                <button type="button" class="chip" data-tag="考察が浮かばず">考察が浮かばず</button>
+                <button type="button" class="chip" data-tag="実装で詰まった">実装で詰まった</button>
+                <button type="button" class="chip" data-tag="WAが取れない">WAが取れない</button>
+                <button type="button" class="chip" data-tag="TLE/計算量">TLE/計算量</button>
                 <button type="button" class="chip" data-tag="コーナーケース">コーナーケース</button>
-                <button type="button" class="chip" data-tag="時間配分">時間配分</button>
-                <button type="button" class="chip" data-tag="典型不足">典型不足</button>
+                <button type="button" class="chip" data-tag="時間切れ">時間切れ</button>
               </div>
             </div>
 
@@ -3449,10 +3455,10 @@ function renderWeakness() {
       </div>
       <div class="wl-memo">${escapeHtml(l.memo)}</div>
       ${l.felt_diff !== undefined && l.felt_diff !== null ? `<div class="meta-inline" style="color:#c4b5fd;margin-bottom:4px;">🗳 体感Diff: ${escapeHtml(String(l.felt_diff))}</div>` : ""}
-      ${l.prevention ? `<div class="wl-prev"><strong>再発防止策:</strong> ${escapeHtml(l.prevention)}</div>` : ""}
+      ${(l.prevention && String(l.prevention).trim() !== String(l.memo || "").trim()) ? `<div class="wl-prev"><strong>再発防止策:</strong> ${escapeHtml(l.prevention)}</div>` : ""}
       ${l.ai_review ? `<details style="margin-top:8px;background:rgba(15,23,42,0.55);border:1px solid rgba(56,189,248,0.28);border-radius:8px;padding:7px 10px;"><summary style="cursor:pointer;font-size:12px;font-weight:600;color:#67e8f9;">${l.ai_review_kind === "giveup" ? "🏳 AI不足点診断を見る" : "🤖 AIコード講評を見る"}${l.ai_review_model ? ` (${escapeHtml(l.ai_review_model)}${/lite/i.test(String(l.ai_review_model)) ? " ※軽量" : ""})` : ""}${typeof l.ai_review_used_editorial === "boolean" ? (l.ai_review_used_editorial ? " · 📖 解説参照済" : " · ⚠ 解説なし") : ""}</summary><div style="margin-top:6px;font-size:12.5px;white-space:pre-wrap;line-height:1.55;color:#e2e8f0;">${escapeHtml(l.ai_review)}</div></details>` : ""}
       <div class="wl-foot">
-        <span class="meta-inline">記録日 ${escapeHtml(l.date || "-")}</span>
+        <span class="meta-inline">記録日 ${escapeHtml(l.date || "-")}${(() => { const sr = (APP.data?.daily_plan?.sr_schedule || {})[String(l.problem_id || "").toLowerCase()]; return (sr && sr.kind === "unsolved_retry" && sr.next_due_date && l.status !== "AC済" && l.status !== "解説AC") ? ` · 🔁 再挑戦予定 ${escapeHtml(sr.next_due_date)}` : ""; })()}</span>
         <div style="display:flex;gap:6px;">
           <button class="btn btn-sm btn-ghost" type="button" data-action="open-similar" data-pid="${escapeHtml(l.problem_id)}">類題を探す</button>
           <button class="btn btn-sm btn-ghost server-only" type="button" data-action="delete-wl-entry" data-id="${escapeHtml(l.id)}">削除</button>
@@ -5180,7 +5186,6 @@ function renderDailyMission() {
     const isReac = it.kind === "reac";
     const isAntiOverfit = it.kind === "anti_overfit";
     const isRetry = Boolean(it.is_retry);
-    const isUnsolvedRetryDone = !isReac && !isAntiOverfit && Boolean(it.done) && it.sr_rating === "unsolved";
     const kindBadge = isReac
       ? `<span class="status-badge badge-reac">既AC復習 (SR)</span>`
       : (isAntiOverfit
@@ -5194,26 +5199,23 @@ function renderDailyMission() {
     const itemTagsHtml = itemTags.length
       ? `<div>${itemTags.map(t => `<span class="tag-pill">${escapeHtml(t)}</span>`).join("")}</div>`
       : "";
-    const actionArea = isReac
-      ? `
-        <div class="sr-btn-row server-only">
-          <button type="button" class="btn btn-sm sr-btn-easy ${it.sr_rating === "easy" ? "sr-btn-active" : ""}" data-action="rate-daily-sr" data-slot="${escapeHtml(it.slot_id)}" data-rating="easy">余裕 +90日</button>
-          <button type="button" class="btn btn-sm sr-btn-mid ${it.sr_rating === "slightly_stuck" ? "sr-btn-active" : ""}" data-action="rate-daily-sr" data-slot="${escapeHtml(it.slot_id)}" data-rating="slightly_stuck">少し詰まった +21日</button>
-          <button type="button" class="btn btn-sm sr-btn-hard ${it.sr_rating === "unsolved" ? "sr-btn-active" : ""}" data-action="rate-daily-sr" data-slot="${escapeHtml(it.slot_id)}" data-rating="unsolved">解けず +7日</button>
-        </div>`
-      : (isAntiOverfit
-        ? `
-        <div class="sr-btn-row server-only">
-          <button type="button" class="btn btn-sm ${it.done ? "btn-ac-on" : "btn-primary"}" data-action="toggle-daily-done" data-slot="${escapeHtml(it.slot_id)}" data-done="${it.done ? "0" : "1"}">${it.done ? "✓ 完了済（戻す）" : "完了にする"}</button>
-          <button type="button" class="btn btn-sm btn-primary" data-action="open-custom-gen" data-source-item-id="${escapeHtml(it.problem_id || "")}" data-diff="${escapeHtml(String(it.difficulty || 1600))}" data-site="自作初見">🧪 問題を開いて解く</button>
-        </div>`
-        : `
-        <div class="sr-btn-row server-only">
-          <button type="button" class="btn btn-sm ${(it.done && !isUnsolvedRetryDone) ? "btn-ac-on" : "btn-primary"}" data-action="toggle-daily-done" data-slot="${escapeHtml(it.slot_id)}" data-done="${(it.done && !isUnsolvedRetryDone) ? "0" : "1"}">${(it.done && !isUnsolvedRetryDone) ? "✓ 完了済（戻す）" : "完了にする"}</button>
-          ${isUnsolvedRetryDone
-            ? `<button type="button" class="btn btn-sm sr-btn-hard sr-btn-active" data-action="toggle-daily-done" data-slot="${escapeHtml(it.slot_id)}" data-done="0" title="クリックで未完了に戻す">🏳 解けず (+7日再挑戦済)</button>`
-            : `<button type="button" class="btn btn-sm sr-btn-hard" data-action="rate-daily-sr" data-slot="${escapeHtml(it.slot_id)}" data-rating="unsolved" title="解けなかったとして記録し、7日後にToday's Missionへ再出題予約">🏳 解けなかった (+7日再挑戦)</button>`}
-        </div>`);
+    const curRating = it.sr_rating || (it.done && !isReac ? "easy" : null);
+    const easyLbl = isReac ? "余裕 +90日" : "✓ 解けた +90日";
+    const midLbl = isReac ? "少し詰まった +21日" : "⚡ 解けたけど詰まった +21日";
+    const hardLbl = isReac ? "解けず +7日" : "🏳 解けなかった +7日";
+    const mkSrBtn = (rating, cls, lbl) => {
+      const active = Boolean(it.done) && curRating === rating;
+      return active
+        ? `<button type="button" class="btn btn-sm ${cls} sr-btn-active" data-action="toggle-daily-done" data-slot="${escapeHtml(it.slot_id)}" data-done="0" title="クリックで未完了に戻す">${lbl}</button>`
+        : `<button type="button" class="btn btn-sm ${cls}" data-action="rate-daily-sr" data-slot="${escapeHtml(it.slot_id)}" data-rating="${rating}">${lbl}</button>`;
+    };
+    const actionArea = `
+      <div class="sr-btn-row server-only">
+        ${isAntiOverfit ? `<button type="button" class="btn btn-sm btn-primary" data-action="open-custom-gen" data-source-item-id="${escapeHtml(it.problem_id || "")}" data-diff="${escapeHtml(String(it.difficulty || 1600))}" data-site="自作初見">🧪 問題を開いて解く</button>` : ""}
+        ${mkSrBtn("easy", "sr-btn-easy", easyLbl)}
+        ${mkSrBtn("slightly_stuck", "sr-btn-mid", midLbl)}
+        ${mkSrBtn("unsolved", "sr-btn-hard", hardLbl)}
+      </div>`;
 
     return `
       <div class="mission-item ${it.done ? "done" : ""}">
@@ -5323,8 +5325,13 @@ async function rateDailySr(slotId, rating) {
     renderDailyMission();
     if (typeof renderOverview === "function") renderOverview();
     const targetSlot = (json.daily_plan?.today?.items || []).find(x => x.slot_id === slotId);
-    if (targetSlot && targetSlot.kind === "unsolved" && rating === "unsolved") {
-      showToast(`🏳 解けなかったとして記録しました（${targetSlot.next_due_date || "7日後"} に Today's Mission で再挑戦できます）`);
+    if (targetSlot && targetSlot.kind !== "reac") {
+      const msgMap = {
+        easy: `✓ 解けたとして記録しました（次回 ${targetSlot.next_due_date || "90日後"}）`,
+        slightly_stuck: `⚡ 解けたけど詰まったとして記録しました（${targetSlot.next_due_date || "21日後"} に復習予定）`,
+        unsolved: `🏳 解けなかったとして記録しました（${targetSlot.next_due_date || "7日後"} に再挑戦予定）`,
+      };
+      showToast(msgMap[rating] || `記録しました：${labelMap[rating] || rating}`);
     } else {
       showToast(`Spaced Repetition を記録しました：${labelMap[rating] || rating}`);
     }
