@@ -1874,16 +1874,26 @@
             <span id="cp-import-mode-badge" class="badge" style="background:rgba(56,189,248,0.18);color:#7dd3fc;">新規問題として取込</span>
             <button type="button" class="btn btn-sm btn-ghost" id="btn-cp-import-reset-mode" style="display:none;">新規モードに戻す</button>
           </div>
-          <div style="display:flex;gap:6px;">
-            <button type="button" class="btn btn-sm btn-ghost" id="btn-cp-import-paste">📋 クリップボードから貼付</button>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <label style="display:inline-flex;align-items:center;gap:4px;font-size:11.5px;color:#cbd5e1;cursor:pointer;" title="ONにするとコピーするプロンプトから元ネタ問題名・アルゴリズム名を完全に伏せます">
+              <input type="checkbox" id="cp-blind-mode" checked /> 🙈 ネタバレ防止プロンプト
+            </label>
+            <button type="button" class="btn btn-sm btn-ghost" id="btn-cp-import-paste">📋 貼付して確認</button>
             <button type="button" class="btn btn-sm btn-ghost" id="btn-cp-import-close">✕ 閉じる</button>
           </div>
         </div>
-        <textarea class="textarea mono" id="cp-import-json" rows="6" placeholder="Web版Geminiから返ってきた ```json ... ```（そのまま貼り付けOK）をここに貼って「取り込んで検算」を押してください"></textarea>
-        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px;">
-          <button type="button" class="btn btn-primary" id="btn-cp-import-submit">📥 取り込んでローカルC++検算＆15〜20ケース生成</button>
-          <span id="cp-import-status" class="card-sub"></span>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+          <button type="button" class="btn btn-primary" id="btn-cp-import-blind" title="Web版Geminiのコードブロック上部「コピー」を押した直後にこれを押すと、JSONの中身（解説・想定解）を画面に表示せずに直接取り込んで検算します">🙈 クリップボードから直接取込（中身を見ずに検算）</button>
+          <span class="card-sub" style="font-size:11.5px;">※ Web版Geminiのコードブロック右上「コピー」を押してスクロールせずここを押せばネタバレ完全ゼロ！</span>
         </div>
+        <details style="margin-bottom:4px;">
+          <summary class="card-sub" style="cursor:pointer;font-size:11.5px;">手動でJSONを貼り付ける場合（展開）</summary>
+          <textarea class="textarea mono" id="cp-import-json" rows="5" style="margin-top:6px;" placeholder="Web版Geminiから返ってきた ```json ... ```（そのまま貼り付けOK）をここに貼って「取り込んで検算」を押してください"></textarea>
+          <div style="margin-top:6px;">
+            <button type="button" class="btn btn-sm btn-primary" id="btn-cp-import-submit">📥 貼付JSONを取り込んで検算</button>
+          </div>
+        </details>
+        <div id="cp-import-status" class="card-sub" style="margin-top:4px;"></div>
       </div>
 
       <div class="grid grid-2" style="gap:14px;align-items:start;">
@@ -5302,7 +5312,7 @@ function renderDailyMission() {
     };
     const actionArea = `
       <div class="sr-btn-row server-only">
-        ${isAntiOverfit ? `<button type="button" class="btn btn-sm btn-primary" data-action="open-custom-gen" data-source-item-id="${escapeHtml(it.problem_id || "")}" data-diff="${escapeHtml(String(it.difficulty || 1600))}" data-site="自作初見">🧪 問題を開いて解く</button>` : ""}
+        ${isAntiOverfit ? `<button type="button" class="btn btn-sm btn-primary" data-action="copy-custom-prompt-mission" data-source-item-id="${escapeHtml(it.problem_id || "")}" data-diff="${escapeHtml(String(it.difficulty || 1600))}" data-title="${escapeHtml(it.title || "")}" title="API消費ゼロ：この枠のDiff(${escapeHtml(String(it.difficulty || 1600))})と出題テーマに合わせた作問プロンプトをコピーし、Web版Gemini ProのJSON取込画面を開きます">📋 作問プロンプトコピー (Diff ${escapeHtml(String(it.difficulty || 1600))})</button><button type="button" class="btn btn-sm btn-ghost" data-action="open-custom-gen" data-source-item-id="${escapeHtml(it.problem_id || "")}" data-diff="${escapeHtml(String(it.difficulty || 1600))}" data-site="自作初見" title="API経由で自動生成します">🧪 APIで生成</button>` : ""}
         ${mkSrBtn("easy", "sr-btn-easy", easyLbl)}
         ${mkSrBtn("slightly_stuck", "sr-btn-mid", midLbl)}
         ${mkSrBtn("unsolved", "sr-btn-hard", hardLbl)}
@@ -5345,6 +5355,8 @@ document.addEventListener("click", (e) => {
   const tabBtn = document.querySelector(".tab-btn[data-tab='curriculum']");
   if (tabBtn) tabBtn.click();
   setTimeout(() => {
+    const diffInput = document.getElementById("cp-diff-custom");
+    if (diffInput && diffVal > 0) diffInput.value = String(diffVal);
     const genBtn = document.getElementById("btn-cp-generate");
     if (genBtn) genBtn.scrollIntoView({ behavior: "smooth", block: "center" });
     if (sourceItemId && typeof triggerCustomProblemGenerate === "function") {
@@ -5355,6 +5367,42 @@ document.addEventListener("click", (e) => {
       });
     }
   }, 80);
+});
+
+document.addEventListener("click", async (e) => {
+  const btn = e.target.closest("[data-action='copy-custom-prompt-mission']");
+  if (!btn) return;
+  const sourceItemId = btn.dataset.sourceItemId || "";
+  const diffVal = Number(btn.dataset.diff || 1650);
+  const slotTitle = btn.dataset.title || "";
+  try {
+    const blindMode = document.getElementById("cp-blind-mode") ? document.getElementById("cp-blind-mode").checked : true;
+    const json = await apiPostJson("/api/custom_problem/build_prompt", {
+      mode: "new",
+      source_item_id: sourceItemId,
+      difficulty: diffVal,
+      topic: slotTitle ? `外部良問アレンジ (${slotTitle})` : "外部良問アレンジ (自作初見)",
+      blind_mode: blindMode,
+    });
+    CP_IMPORT_META = json.meta || { target_diff: diffVal, source_item_id: sourceItemId };
+    await navigator.clipboard.writeText(json.prompt || "");
+    const tabBtn = document.querySelector(".tab-btn[data-tab='curriculum']");
+    if (tabBtn) tabBtn.click();
+    setTimeout(() => {
+      const diffInput = document.getElementById("cp-diff-custom");
+      if (diffInput && diffVal > 0) diffInput.value = String(diffVal);
+      if (typeof openCpImportPanel === "function") openCpImportPanel("", "");
+      const stEl = document.getElementById("cp-import-status");
+      if (stEl) {
+        stEl.style.color = "#7dd3fc";
+        stEl.textContent = `📋 Today's Mission（目標 Diff ${diffVal}）用の作問プロンプトをコピーしました！Web版Gemini Proの返答JSONを上に貼って取り込んでください。`;
+      }
+      document.getElementById("cp-import-panel")?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 80);
+    showToast(`📋 Diff ${diffVal} 用の作問プロンプトをコピーしました！Web版Gemini Proに貼り付けてください`);
+  } catch (err) {
+    showToast(`⚠ プロンプトコピーエラー: ${err.message}`);
+  }
 });
 
 async function setDailyMode(mode, regenerate = false, focusOverride = null) {
@@ -8707,7 +8755,8 @@ document.getElementById("btn-cp-copy-prompt")?.addEventListener("click", async (
   const topic = document.getElementById("cp-topic")?.value || "Bug DNA: 境界・添字・二分探索";
   const diff = Number(document.getElementById("cp-diff-custom")?.value || document.getElementById("cp-diff")?.value || 1750);
   try {
-    const json = await apiPostJson("/api/custom_problem/build_prompt", { mode: "new", topic, difficulty: diff });
+    const blindMode = document.getElementById("cp-blind-mode") ? document.getElementById("cp-blind-mode").checked : true;
+    const json = await apiPostJson("/api/custom_problem/build_prompt", { mode: "new", topic, difficulty: diff, blind_mode: blindMode });
     CP_IMPORT_META = json.meta || {};
     await navigator.clipboard.writeText(json.prompt || "");
     openCpImportPanel("", "");
@@ -8743,16 +8792,14 @@ document.addEventListener("click", async (e) => {
   }
 });
 
-document.getElementById("btn-cp-import-submit")?.addEventListener("click", async () => {
-  const btn = document.getElementById("btn-cp-import-submit");
+async function runCpJsonImport(rawJson, triggerBtn) {
   const ta = document.getElementById("cp-import-json");
   const stEl = document.getElementById("cp-import-status");
-  const rawJson = ta?.value || "";
-  if (!rawJson.trim()) {
-    showToast("Web版Geminiから返ってきたJSONを貼り付けてください");
+  if (!String(rawJson || "").trim()) {
+    showToast("Web版Geminiから返ってきたJSONをコピーまたは貼り付けてください");
     return;
   }
-  btn.disabled = true;
+  if (triggerBtn) triggerBtn.disabled = true;
   if (stEl) {
     stEl.style.color = "#7dd3fc";
     stEl.textContent = "⏳ JSONを解析し、ローカルC++ (ACL対応) で全ケース生成＆検算中...";
@@ -8785,7 +8832,7 @@ document.getElementById("btn-cp-import-submit")?.addEventListener("click", async
     } else {
       if (stEl) {
         stEl.style.color = "#4ade80";
-        stEl.textContent = `✓ 取込＆ローカルC++全ケース検算OK！（計 ${totalCnt}件）`;
+        stEl.textContent = `✓ 取込＆ローカルC++全ケース検算OK！（計 ${totalCnt}件 · ネタバレゼロ）`;
       }
       showToast(`🎉 取込＆全 ${totalCnt}ケース検算OK！（API消費ゼロ）`);
     }
@@ -8797,8 +8844,28 @@ document.getElementById("btn-cp-import-submit")?.addEventListener("click", async
     }
     showToast(`⚠ JSON取込エラー: ${err.message}`);
   } finally {
-    btn.disabled = false;
+    if (triggerBtn) triggerBtn.disabled = false;
   }
+}
+
+document.getElementById("btn-cp-import-blind")?.addEventListener("click", async () => {
+  const btn = document.getElementById("btn-cp-import-blind");
+  try {
+    const txt = await navigator.clipboard.readText();
+    if (!txt || !txt.trim()) {
+      showToast("クリップボードが空です。Web版Geminiのコードブロック右上のコピーを押してください");
+      return;
+    }
+    await runCpJsonImport(txt, btn);
+  } catch (_) {
+    showToast("⚠ クリップボード読取に失敗しました。下の「手動でJSONを貼り付ける場合」を開いて貼付してください");
+  }
+});
+
+document.getElementById("btn-cp-import-submit")?.addEventListener("click", async () => {
+  const btn = document.getElementById("btn-cp-import-submit");
+  const ta = document.getElementById("cp-import-json");
+  await runCpJsonImport(ta?.value || "", btn);
 });
 
 document.getElementById("btn-cp-generate")?.addEventListener("click", () => {
