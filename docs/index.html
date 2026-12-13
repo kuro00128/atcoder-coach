@@ -8436,22 +8436,59 @@ document.getElementById("btn-cp-paste")?.addEventListener("click", async () => {
   }
 });
 
+let CP_GEN_TIMER = null;
 async function triggerCustomProblemGenerate(opts = {}) {
   const btn = document.getElementById("btn-cp-generate");
   const stEl = document.getElementById("cp-gen-status");
+  const viewerEl = document.getElementById("cp-viewer");
   const topic = opts.topic || document.getElementById("cp-topic")?.value || "Bug DNA: 境界・添字・二分探索";
   const diff = Number(opts.difficulty || document.getElementById("cp-diff-custom")?.value || document.getElementById("cp-diff")?.value || 1750);
   const sourceItemId = opts.sourceItemId || "";
+
+  if (CP_GEN_TIMER) { clearInterval(CP_GEN_TIMER); CP_GEN_TIMER = null; }
+  const startedAt = Date.now();
+  const phaseForSec = (s) => {
+    if (s < 8) return sourceItemId ? "Step 1/3: 外部良問エッセンスから問題文・制約を設計中..." : "Step 1/3: Geminiで問題文・制約・想定解C++を設計中...";
+    if (s < 18) return "Step 2/3: サンプル＆隠しテストケースを作成中...";
+    return "Step 3/3: ローカルC++コンパイラで想定解を全ケース検算中...";
+  };
+  const renderProgress = () => {
+    const sec = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
+    const phase = phaseForSec(sec);
+    if (btn) btn.textContent = `⏳ 生成中 (${sec}秒)...`;
+    if (stEl) {
+      stEl.style.color = "#7dd3fc";
+      stEl.style.fontWeight = "600";
+      stEl.textContent = `⏳ ${phase} (${sec}秒経過)`;
+    }
+    if (viewerEl) {
+      const pct = Math.min(92, Math.round(12 + sec * 3.2));
+      viewerEl.innerHTML = `
+        <div style="padding:18px 14px;display:flex;flex-direction:column;gap:10px;align-items:flex-start;">
+          <div style="display:flex;align-items:center;gap:8px;font-weight:700;color:#7dd3fc;font-size:13.5px;">
+            <span style="display:inline-block;width:14px;height:14px;border:2px solid rgba(125,211,252,0.28);border-top-color:#38bdf8;border-radius:50%;animation:cpSpin .8s linear infinite;"></span>
+            <span>自作オリジナル問題を生成しています... (${sec}秒)</span>
+          </div>
+          <div style="font-size:12.5px;color:#cbd5e1;">${escapeHtml(phase)}</div>
+          <div style="width:100%;height:6px;background:rgba(148,163,184,0.18);border-radius:999px;overflow:hidden;">
+            <div style="width:${pct}%;height:100%;background:linear-gradient(90deg,#0284c7,#38bdf8,#10b981);transition:width .5s ease;"></div>
+          </div>
+          <div style="font-size:11.5px;color:#94a3b8;">目標Diff: ${escapeHtml(String(diff))} · 通常 15〜40秒ほどかかります（タブは開いたままでOK）</div>
+        </div>
+        <style>@keyframes cpSpin{to{transform:rotate(360deg);}}</style>
+      `;
+    }
+  };
+
   if (btn) btn.disabled = true;
-  if (stEl) {
-    stEl.textContent = sourceItemId
-      ? "⏳ 外部良問エッセンスをアレンジしてオリジナル問題＆テストケースを生成・検算中..."
-      : "⏳ Geminiで問題＆テストケースを生成し、想定解で検算中...";
-  }
+  renderProgress();
+  CP_GEN_TIMER = setInterval(renderProgress, 1000);
   try {
     const payload = { topic, difficulty: diff };
     if (sourceItemId) payload.source_item_id = sourceItemId;
     const json = await apiPostJson("/api/custom_problem/generate", payload);
+    if (CP_GEN_TIMER) { clearInterval(CP_GEN_TIMER); CP_GEN_TIMER = null; }
+    const totalSec = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
     APP.data.custom_problems = json.custom_problems || [];
     if (json.problem?.id) ACTIVE_CUSTOM_PROBLEM_ID = json.problem.id;
     renderCustomProblemsList();
@@ -8461,13 +8498,35 @@ async function triggerCustomProblemGenerate(opts = {}) {
     if (rBox) rBox.style.display = "none";
     const rBtn = document.getElementById("btn-cp-ai-review");
     if (rBtn) rBtn.style.display = "none";
-    if (stEl) stEl.textContent = json.problem?.verified_by_ref ? "✓ 生成＆想定解C++による全ケース検算OK！" : "✓ 生成完了";
-    showToast("✨ 自作問題を生成しました！");
+    if (stEl) {
+      stEl.style.color = "#4ade80";
+      stEl.textContent = json.problem?.verified_by_ref
+        ? `✓ 生成＆想定解C++による全ケース検算OK！（${totalSec}秒）`
+        : `✓ 生成完了（${totalSec}秒）`;
+    }
+    showToast(`✨ 自作問題を生成しました！（${totalSec}秒）`);
   } catch (err) {
-    if (stEl) stEl.textContent = `⚠ ${err.message}`;
+    if (CP_GEN_TIMER) { clearInterval(CP_GEN_TIMER); CP_GEN_TIMER = null; }
+    if (stEl) {
+      stEl.style.color = "#fca5a5";
+      stEl.textContent = `⚠ ${err.message}`;
+    }
+    if (viewerEl) {
+      viewerEl.innerHTML = `
+        <div style="padding:14px;border:1px solid rgba(248,113,113,0.4);background:rgba(127,29,29,0.22);border-radius:10px;color:#fecaca;font-size:12.5px;line-height:1.55;">
+          <div style="font-weight:700;margin-bottom:6px;">⚠ 自作問題の生成に失敗しました</div>
+          <div class="mono" style="font-size:11.5px;margin-bottom:8px;">${escapeHtml(err.message)}</div>
+          <div style="font-size:11.5px;color:#cbd5e1;">もう一度「✨ 自作問題を生成」を押して再試行してください。</div>
+        </div>
+      `;
+    }
     showToast(`⚠ 生成失敗: ${err.message}`);
   } finally {
-    if (btn) btn.disabled = false;
+    if (CP_GEN_TIMER) { clearInterval(CP_GEN_TIMER); CP_GEN_TIMER = null; }
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "✨ 自作問題を生成";
+    }
   }
 }
 
