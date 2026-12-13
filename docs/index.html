@@ -1376,8 +1376,8 @@
       <div class="card" id="ext-logs-card" style="display:none;margin-bottom:14px;">
         <div class="card-header" style="margin-bottom:10px;">
           <div>
-            <h2 class="card-title">📦 拡張機能で記録した問題（未反映をまとめて更新）</h2>
-            <div class="card-sub">AtCoder のページで「✓ 解いた！」「📝 振り返り」「💡 AI相談」を押した履歴です</div>
+            <h2 class="card-title">📦 拡張機能で記録した未反映ログ</h2>
+            <div class="card-sub">AtCoder のページで「✓ AC・講評」「💡 ヒント」「⏭ また今度」を押した未同期の履歴です（同期後は下のカルテへ自動統合されます）</div>
           </div>
           <div style="display:flex;gap:6px;align-items:center;">
             <span class="pill" id="ext-logs-unsynced-pill" style="display:none;">未同期 0件</span>
@@ -1465,51 +1465,62 @@
       </div>
     </div>
 
-    <!-- Sub 3: Pattern Book (逆引き典型図鑑) -->
+    <!-- Sub 3: Pattern Book (逆引き典型図鑑・折りたたみでスッキリ表示) -->
     <div class="subtab-panel active" id="tab3-sub-patterns">
-      <div class="grid grid-weakness">
-        <div class="card">
-          <div class="card-header">
-            <div>
-              <h2 class="card-title">📖 逆引き典型図鑑（`data/pattern_book.json`）</h2>
-              <div class="card-sub">「問題文の制約・構造キーワード（Trigger）」→「使う解法・言い換え（Pattern）」を即検索</div>
+      <details class="card collapsible-card" id="tab3-patterns-details" style="margin-top:16px;">
+        <summary>
+          <div class="collapse-title-wrap">
+            <span class="collapse-chevron">▶</span>
+            <span class="card-title">📚 逆引き典型図鑑（Trigger → 解法パターン）</span>
+          </div>
+          <span class="collapse-summary-meta" id="pat-count-meta">0件 · クリックで展開・検索・追加</span>
+        </summary>
+        <div class="collapse-body">
+          <div class="grid grid-weakness">
+            <div class="card" style="margin:0;">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">📖 逆引き典型図鑑（`data/pattern_book.json`）</h2>
+                  <div class="card-sub">「問題文の制約・構造キーワード（Trigger）」→「使う解法・言い換え（Pattern）」を即検索</div>
+                </div>
+              </div>
+              <div class="chip-row" style="margin-bottom:12px;">
+                <input class="input" id="pat-search" style="flex:1;min-width:200px;" placeholder="キーワード検索（例: 中央値, 木, XOR, 逆順, 二分探索, abc127）" />
+              </div>
+              <div class="chip-row" id="pat-tag-chips" style="margin-bottom:14px;"></div>
+              <div class="wl-grid" id="pat-cards"></div>
             </div>
-          </div>
-          <div class="chip-row" style="margin-bottom:12px;">
-            <input class="input" id="pat-search" style="flex:1;min-width:200px;" placeholder="キーワード検索（例: 中央値, 木, XOR, 逆順, 二分探索, abc127）" />
-          </div>
-          <div class="chip-row" id="pat-tag-chips" style="margin-bottom:14px;"></div>
-          <div class="wl-grid" id="pat-cards"></div>
-        </div>
 
-        <div class="card server-only" style="position:sticky; top:112px;">
-          <div class="card-header">
-            <div>
-              <h2 class="card-title">典型パターンを追加</h2>
-              <div class="card-sub">1行で自分専用の逆引き辞書を育てる</div>
+            <div class="card server-only" style="position:sticky; top:112px; margin:0;">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">典型パターンを追加</h2>
+                  <div class="card-sub">1行で自分専用の逆引き辞書を育てる</div>
+                </div>
+              </div>
+              <form id="pat-form">
+                <div class="field">
+                  <label for="pat-trigger">Trigger（制約・構造・言い換えの引き金）</label>
+                  <input class="input" id="pat-trigger" required placeholder="例: 辺の削除クエリ / 最小値の最大化" />
+                </div>
+                <div class="field">
+                  <label for="pat-solution">Pattern（解法・使うデータ構造）</label>
+                  <textarea class="textarea" id="pat-solution" required placeholder="例: 操作を逆順に見てDSUで辺追加に変換する"></textarea>
+                </div>
+                <div class="field">
+                  <label for="pat-tags">タグ（カンマ区切り）</label>
+                  <input class="input" id="pat-tags" placeholder="例: グラフ, 逆順操作, UnionFind" />
+                </div>
+                <div class="field">
+                  <label for="pat-pids">関連問題ID（カンマ区切り・任意）</label>
+                  <input class="input mono" id="pat-pids" placeholder="例: abc487_d, abc202_e" />
+                </div>
+                <button class="btn btn-primary" type="submit" style="width:100%;">典型図鑑に登録する</button>
+              </form>
             </div>
           </div>
-          <form id="pat-form">
-            <div class="field">
-              <label for="pat-trigger">Trigger（制約・構造・言い換えの引き金）</label>
-              <input class="input" id="pat-trigger" required placeholder="例: 辺の削除クエリ / 最小値の最大化" />
-            </div>
-            <div class="field">
-              <label for="pat-solution">Pattern（解法・使うデータ構造）</label>
-              <textarea class="textarea" id="pat-solution" required placeholder="例: 操作を逆順に見てDSUで辺追加に変換する"></textarea>
-            </div>
-            <div class="field">
-              <label for="pat-tags">タグ（カンマ区切り）</label>
-              <input class="input" id="pat-tags" placeholder="例: グラフ, 逆順操作, UnionFind" />
-            </div>
-            <div class="field">
-              <label for="pat-pids">関連問題ID（カンマ区切り・任意）</label>
-              <input class="input mono" id="pat-pids" placeholder="例: abc487_d, abc202_e" />
-            </div>
-            <button class="btn btn-primary" type="submit" style="width:100%;">典型図鑑に登録する</button>
-          </form>
         </div>
-      </div>
+      </details>
     </div>
     <!-- Top Collapsible Analytics: Bug DNA + Live Contest Time-Loss Anatomy -->
     <details class="card collapsible-card" id="tab3-analytics-details" style="margin-top:16px;">
@@ -2432,9 +2443,10 @@ const APP = {
   unsolvedRecentAbc: false,
   unsolvedShowLimit: 60,
   wlFilterTag: "ALL",
-  rqStatusFilter: "pending",
+  wlSelectedDelta: null,
+  rqStatusFilter: "recent_ac",
   rqCatFilter: "ALL",
-  tab3Sub: "review",
+  tab3Sub: "knowledge",
   crSelectedContestId: "",
   patFilterTag: "ALL",
   selectedFormTags: new Set(["考察漏れ"]),
@@ -2672,13 +2684,17 @@ async function autoSyncOnStartup() {
               });
               if (r.ok) { item.syncedToServer = true; flushed++; }
             } else {
-              const r = await apiPost("/api/weakness", {
+              const wlPayload = {
                 id: item.id, problem_id: item.problem_id, title: item.title || item.problem_id,
                 url: item.problem_url, status: item.status || "AC済",
                 tags: Array.isArray(item.tags) ? item.tags : [],
                 memo: item.memo || "拡張機能から自動反映",
                 prevention: item.prevention || "", elapsed_sec: item.elapsed_sec || 0,
-              });
+              };
+              if (item.felt_delta !== undefined && item.felt_delta !== null && item.felt_delta !== "") wlPayload.felt_delta = Number(item.felt_delta);
+              if (item.felt_diff !== undefined && item.felt_diff !== null && item.felt_diff !== "") wlPayload.felt_diff = Number(item.felt_diff);
+              if (item.ai_review) wlPayload.ai_review = String(item.ai_review);
+              const r = await apiPost("/api/weakness", wlPayload);
               if (r.ok) { item.syncedToServer = true; flushed++; }
             }
           } catch (_) {}
@@ -2736,7 +2752,6 @@ function renderHeader() {
     modeEl.style.cursor = "pointer";
     modeEl.title = "ローカルサーバー(python scripts/server.py)に未接続です。サーバー起動後にクリックで再接続します";
     modeEl.onclick = () => location.reload();
-    modeEl.title = "閲覧専用モード (GitHub Pages / 静的HTML)";
     modeEl.className = "pill pill-offline";
   }
   const syncEl = document.getElementById("hdr-synced");
@@ -3424,7 +3439,7 @@ function renderWeakness() {
           ${statusBadgeHtml(l.status)}
         </div>
         <select class="select server-only" style="padding:4px 8px;font-size:12px;" data-action="update-wl-status" data-id="${escapeHtml(l.id)}">
-          ${["ギブアップ", "未回収", "復習中", "解説AC", "AC済"].map(st =>
+          ${["ギブアップ", "Attempted", "未回収", "復習中", "解説AC", "AC済"].map(st =>
             `<option value="${st}" ${l.status === st ? "selected" : ""}>${st}</option>`
           ).join("")}
         </select>
@@ -3724,9 +3739,16 @@ function updateWlPidPreview() {
   const idx = APP.data.problem_index || {};
   const found = idx[pid];
   if (found) {
-    prev.innerHTML = `${escapeHtml(found.t)} · ${diffBadgeHtml(found.d)} · 帯: ${escapeHtml(found.b)}`;
+    prev.innerHTML = `${escapeHtml(found.t)} · ${diffBadgeHtml(found.md ?? found.d)} · 帯: ${escapeHtml(found.b)}`;
   } else {
     prev.textContent = pid ? "ローカルキャッシュに未登録の問題IDです（そのまま登録できます）" : "問題IDを入力するとタイトル・Diffを自動補完します";
+  }
+  if (APP.wlSelectedDelta !== null && APP.wlSelectedDelta !== undefined) {
+    const baseD = found && (found.md ?? found.d) !== null && (found.md ?? found.d) !== undefined
+      ? Number(found.md ?? found.d)
+      : 1400;
+    const inp = document.getElementById("wl-felt-diff");
+    if (inp) inp.value = String(Math.max(0, Math.min(3800, Math.round(baseD + APP.wlSelectedDelta))));
   }
 }
 
@@ -4200,7 +4222,7 @@ function bindEvents() {
     const pInfo = (APP.data.problem_index || {})[pid];
     const entry = {
       id: "wl-" + Date.now(),
-      date: new Date().toISOString().slice(0, 10),
+      date: getTodayJstIso(),
       problem_id: pid,
       title: pInfo ? pInfo.t : pid,
       difficulty: pInfo ? pInfo.d : null,
@@ -4223,12 +4245,15 @@ function bindEvents() {
         if (json.bug_dna) APP.data.bug_dna = json.bug_dna;
         if (json.daily_plan) APP.data.daily_plan = json.daily_plan;
         if (json.diff_feedbacks) APP.data.diff_feedbacks = json.diff_feedbacks;
+        if (json.weekly && APP.data?.state) APP.data.state.weekly = json.weekly;
         if (typeof renderDailyMission === "function") renderDailyMission();
+        if (typeof renderOverview === "function") renderOverview();
         const extra = [
           json.updated_daily ? "Today's Mission達成反映" : "",
           json.felt_saved ? `体感Diff ${feltNum} 反映` : "",
         ].filter(Boolean).join("・");
-        showToast("カルテに保存しました" + (extra ? `（${extra}）` : ""));
+        const baseMsg = json.merged ? "既存の本日ログへ統合更新しました" : "カルテに保存しました";
+        showToast(baseMsg + (extra ? `（${extra}）` : ""));
       } catch (err) {
         showToast("保存に失敗しました: " + err.message);
         return;
@@ -4245,6 +4270,7 @@ function bindEvents() {
     document.getElementById("wl-prev").value = "";
     const wlFeltEl = document.getElementById("wl-felt-diff");
     if (wlFeltEl) wlFeltEl.value = "";
+    APP.wlSelectedDelta = null;
     document.querySelectorAll("#wl-diff-chips .chip").forEach(c => c.classList.remove("active"));
     updateWlPidPreview();
     renderWeakness();
@@ -4253,17 +4279,28 @@ function bindEvents() {
   document.querySelectorAll("#wl-diff-chips .chip").forEach(btn => {
     btn.addEventListener("click", () => {
       const delta = Number(btn.getAttribute("data-delta") || 0);
+      const inp = document.getElementById("wl-felt-diff");
+      const wasActive = btn.classList.contains("active");
+      document.querySelectorAll("#wl-diff-chips .chip").forEach(c => c.classList.remove("active"));
+      if (wasActive) {
+        APP.wlSelectedDelta = null;
+        if (inp) inp.value = "";
+        return;
+      }
+      APP.wlSelectedDelta = delta;
       const pid = (document.getElementById("wl-pid")?.value || "").trim().toLowerCase();
       const pInfo = (APP.data?.problem_index || {})[pid];
       const baseD = pInfo && (pInfo.md ?? pInfo.d) !== null && (pInfo.md ?? pInfo.d) !== undefined
         ? Number(pInfo.md ?? pInfo.d)
         : 1400;
       const target = Math.max(0, Math.min(3800, Math.round(baseD + delta)));
-      const inp = document.getElementById("wl-felt-diff");
       if (inp) inp.value = String(target);
-      document.querySelectorAll("#wl-diff-chips .chip").forEach(c => c.classList.remove("active"));
       btn.classList.add("active");
     });
+  });
+  document.getElementById("wl-felt-diff")?.addEventListener("input", () => {
+    APP.wlSelectedDelta = null;
+    document.querySelectorAll("#wl-diff-chips .chip").forEach(c => c.classList.remove("active"));
   });
 
   // Similar form
@@ -5061,6 +5098,7 @@ function bindInSiteEvents() {
       if (!fresh || !fresh.state) return;
       APP.data = fresh;
       if (typeof renderHeader === "function") renderHeader();
+      if (typeof renderOverview === "function") renderOverview();
       if (typeof renderDailyMission === "function") renderDailyMission();
       if (typeof renderWeakness === "function") renderWeakness();
     } catch (_) {}
@@ -5069,6 +5107,7 @@ function bindInSiteEvents() {
     if (!document.hidden) {
       if (APP.drill.running) syncDrillTimerFromClock();
       refreshFromLocalServerQuietly();
+      if (typeof loadExtensionLogs === "function" && hasChromeStorage()) loadExtensionLogs(APP.serverMode);
       if (typeof maybeRunAutoSync === "function") maybeRunAutoSync();
     }
   });
@@ -6071,6 +6110,8 @@ function renderContestTimeLoss() {
 
 function renderPatternBook() {
   const pats = APP.data?.pattern_book || [];
+  const patMeta = document.getElementById("pat-count-meta");
+  if (patMeta) patMeta.textContent = `${pats.length}件 · クリックで展開・検索・追加`;
   const q = (document.getElementById("pat-search")?.value || "").trim().toLowerCase();
 
   const tagCounts = { ALL: pats.length };
@@ -8634,26 +8675,9 @@ function saveSolveTimer() {
 }
 
 function restoreSolveTimer() {
-  try {
-    const raw = localStorage.getItem(SOLVE_TIMER_KEY);
-    if (!raw) return;
-    const saved = JSON.parse(raw);
-    if (!saved || !saved.pid) return;
-    SOLVE_TIMER.pid = saved.pid;
-    SOLVE_TIMER.title = saved.title || saved.pid;
-    SOLVE_TIMER.url = saved.url || "";
-    SOLVE_TIMER.targetMin = saved.targetMin || 20;
-    SOLVE_TIMER.running = Boolean(saved.running);
-    SOLVE_TIMER.startEpochMs = Number(saved.startEpochMs || Date.now());
-    SOLVE_TIMER.accumSec = Number(saved.accumSec || 0);
-    document.getElementById("st-prob-title").textContent = `${SOLVE_TIMER.pid} ${SOLVE_TIMER.title}`.slice(0, 36);
-    document.getElementById("st-prob-meta").textContent = `目安 ${SOLVE_TIMER.targetMin}分`;
-    document.getElementById("btn-st-toggle").textContent = SOLVE_TIMER.running ? "⏸" : "▶";
-    document.getElementById("solve-timer-bar").classList.add("open");
-    if (SOLVE_TIMER.intervalId) clearInterval(SOLVE_TIMER.intervalId);
-    SOLVE_TIMER.intervalId = setInterval(syncSolveTimerClock, 500);
-    syncSolveTimerClock();
-  } catch (_) {}
+  // Dashboard per-problem solve timer has been unified into the AtCoder extension bar;
+  // clear any stale leftover state so a ghost timer bar never pops up.
+  try { localStorage.removeItem(SOLVE_TIMER_KEY); } catch (_) {}
 }
 
 function getSolveElapsedSec() {
@@ -8851,6 +8875,11 @@ async function submitQuickReview(e) {
   const markDone = document.getElementById("qr-mark-done").checked;
   const sendAi = Boolean(document.getElementById("qr-send-ai")?.checked);
 
+  const feltRaw = (document.getElementById("qr-felt-diff")?.value || "").trim();
+  const feltNum = (feltRaw !== "" && !Number.isNaN(Number(feltRaw)))
+    ? Math.max(0, Math.min(3800, Math.round(Number(feltRaw))))
+    : null;
+
   try {
     const res = await apiPost("/api/weakness", {
       problem_id: pid,
@@ -8859,16 +8888,22 @@ async function submitQuickReview(e) {
       tags: tags.length ? tags : (QR_STATE.status === "AC済" ? [] : ["未分類"]),
       memo,
       prevention: rawMemo,
+      elapsed_sec: elapsedSec,
+      felt_diff: feltNum,
     });
     const json = await res.json();
     if (!res.ok) throw new Error(json.error || "保存失敗");
     APP.data.state.weakness_logs = json.weakness_logs;
     if (json.bug_dna) APP.data.bug_dna = json.bug_dna;
+    if (json.daily_plan) APP.data.daily_plan = json.daily_plan;
+    if (json.weekly && APP.data?.state) APP.data.state.weekly = json.weekly;
+    if (json.diff_feedbacks) APP.data.diff_feedbacks = json.diff_feedbacks;
 
-    if (markDone) {
+    if (markDone && !json.updated_daily) {
       const dmItems = APP.data?.daily_plan?.today?.items || [];
       const matchedSlot = QR_STATE.slotId || (dmItems.find(x => x.problem_id === pid && !x.done)?.slot_id || "");
-      if (matchedSlot) {
+      const alreadyDone = dmItems.some(x => x.slot_id === matchedSlot && x.done);
+      if (matchedSlot && !alreadyDone) {
         const dRes = await apiPost("/api/daily/complete", { slot_id: matchedSlot, done: true });
         if (dRes.ok) {
           const dJson = await dRes.json();
@@ -8877,24 +8912,30 @@ async function submitQuickReview(e) {
       }
     }
 
-    const feltRaw = (document.getElementById("qr-felt-diff")?.value || "").trim();
-    if (feltRaw !== "" && !Number.isNaN(Number(feltRaw))) {
-      const feltNum = Math.max(0, Math.min(3800, Math.round(Number(feltRaw))));
-      const fbRes = await apiPost("/api/diff_feedback", {
-        problem_id: pid,
-        felt_diff: feltNum,
-        note: rawMemo,
-      });
-      if (fbRes.ok) {
-        if (APP.data?.problem_index?.[pid]) {
-          APP.data.problem_index[pid].md = feltNum;
-          APP.data.problem_index[pid].mdk = "fb";
+    if (feltNum !== null) {
+      let postMd = feltNum;
+      if (json.diff_feedbacks && json.diff_feedbacks[pid] && typeof json.diff_feedbacks[pid].posterior_diff === "number") {
+        postMd = json.diff_feedbacks[pid].posterior_diff;
+      }
+      if (!json.felt_saved) {
+        const fbRes = await apiPost("/api/diff_feedback", {
+          problem_id: pid,
+          felt_diff: feltNum,
+          note: rawMemo,
+        });
+        if (fbRes.ok) {
+          const fbJson = await fbRes.json().catch(() => ({}));
+          if (typeof fbJson.posterior_diff === "number") postMd = fbJson.posterior_diff;
         }
-        for (const row of (APP.data?.unsolved_problems || [])) {
-          if (row.id === pid) {
-            row.md = feltNum;
-            row.mdk = "fb";
-          }
+      }
+      if (APP.data?.problem_index?.[pid]) {
+        APP.data.problem_index[pid].md = postMd;
+        APP.data.problem_index[pid].mdk = "fb";
+      }
+      for (const row of (APP.data?.unsolved_problems || [])) {
+        if (row.id === pid) {
+          row.md = postMd;
+          row.mdk = "fb";
         }
       }
     }
@@ -9257,7 +9298,7 @@ function renderExtensionLogs() {
     if (bannerTitle) bannerTitle.textContent = `📦 拡張機能で記録した未反映の問題が ${unsynced} 件あります`;
   }
   if (!card || !listEl) return;
-  if (!hasChromeStorage() || !EXT_LOGS.length) {
+  if (!hasChromeStorage() || unsynced === 0) {
     card.style.display = "none";
     return;
   }
@@ -9272,7 +9313,7 @@ function renderExtensionLogs() {
     syncBtn.style.display = (unsynced > 0 && APP.serverMode) ? "inline-flex" : "none";
   }
 
-  listEl.innerHTML = EXT_LOGS.slice(0, 30).map(x => {
+  listEl.innerHTML = EXT_LOGS.filter(x => !x.syncedToServer).slice(0, 30).map(x => {
     const isHint = x.kind === "hint";
     const isSolved = x.kind === "solved";
     const badge = isHint
@@ -9328,7 +9369,7 @@ async function syncExtensionLogsToServer(silent = false) {
           syncedCount++;
         }
       } else {
-        const res = await apiPost("/api/weakness", {
+        const wlPayload = {
           id: item.id,
           problem_id: item.problem_id,
           title: item.title || item.problem_id,
@@ -9338,7 +9379,11 @@ async function syncExtensionLogsToServer(silent = false) {
           memo: item.memo || item.status || "問題ページ記録",
           prevention: item.prevention || "",
           elapsed_sec: item.elapsed_sec || 0,
-        });
+        };
+        if (item.felt_delta !== undefined && item.felt_delta !== null && item.felt_delta !== "") wlPayload.felt_delta = Number(item.felt_delta);
+        if (item.felt_diff !== undefined && item.felt_diff !== null && item.felt_diff !== "") wlPayload.felt_diff = Number(item.felt_diff);
+        if (item.ai_review) wlPayload.ai_review = String(item.ai_review);
+        const res = await apiPost("/api/weakness", wlPayload);
         if (res.ok) {
           const j = await res.json();
           if (j.weakness_logs) APP.data.state.weakness_logs = j.weakness_logs;
