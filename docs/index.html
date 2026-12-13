@@ -1196,22 +1196,22 @@
       </div>
     </details>
 
-    <!-- Tab 3 Sub-Navigation (Consolidated into 2 Subtabs) -->
+    <!-- Tab 3 Sub-Navigation -->
     <div class="subtab-bar" role="tablist" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-      <button class="subtab-btn active" type="button" data-action="switch-tab3-sub" data-sub="review">🔍 提出・レビュー履歴 <span class="tab-count" id="subcnt-rq">0</span></button>
+      <button class="subtab-btn active" type="button" data-action="switch-tab3-sub" data-sub="knowledge">📖 振り返りログ・カルテ <span class="tab-count" id="subcnt-know">0</span></button>
       <button class="subtab-btn" type="button" data-action="switch-tab3-sub" data-sub="contest">🏆 コンテスト振り返り <span class="tab-count" id="subcnt-contest">0</span></button>
-      <button class="subtab-btn" type="button" data-action="switch-tab3-sub" data-sub="knowledge">📖 弱点・典型図鑑 <span class="tab-count" id="subcnt-know">0</span></button>
+      <button class="subtab-btn" type="button" data-action="switch-tab3-sub" data-sub="review">🔍 提出履歴・コードレビュー <span class="tab-count" id="subcnt-rq">0</span></button>
       <button class="subtab-btn" type="button" data-action="switch-tab3-sub" data-sub="diff_dojo">🗳 難易度投票 <span class="tab-count" id="subcnt-dojo">0</span></button>
       <button class="btn btn-sm btn-ghost server-only" type="button" id="btn-reset-review-patterns" style="margin-left:auto;color:#fca5a5;" title="振り返り（弱点ログ・レビューキュー）と典型図鑑を初期化します（自動バックアップ付）">🗑 振り返り・図鑑を初期化</button>
     </div>
 
-    <!-- Sub 1: Auto-detected Review Queue & AI Feedback -->
-    <div class="subtab-panel active" id="tab3-sub-review">
+    <!-- Sub 1: Review Queue & AI Feedback (simplified, no noisy categories) -->
+    <div class="subtab-panel" id="tab3-sub-review">
       <div class="card">
         <div class="card-header">
           <div>
-            <h2 class="card-title">自動検知レビューキュー &amp; AIフィードバック（`data/review_queue.json`）</h2>
-            <div class="card-sub">直近14日の提出＋過去30日の本番ABC参加記録から「本番取りこぼし（0提出D〜F含む）」「苦戦AC」「未AC」「高難度AC」を自動検知します</div>
+            <h2 class="card-title">提出履歴 &amp; AIコードレビュー</h2>
+            <div class="card-sub">直近の提出や気になる問題を選んでAIコードレビューを実行できます（ギブアップ・不足点診断やAC講評は「📖 振り返りログ・カルテ」に蓄積されます）</div>
           </div>
           <div class="chip-row">
             <button class="btn btn-sm btn-primary server-only" type="button" data-action="open-review-modal">🔍 新規コードレビュー</button>
@@ -1219,7 +1219,7 @@
           </div>
         </div>
         <div class="chip-row" id="rq-status-chips" style="margin-bottom:10px;"></div>
-        <div class="chip-row" id="rq-cat-chips" style="margin-bottom:14px;"></div>
+        <div class="chip-row" id="rq-cat-chips" style="display:none;"></div>
         <div class="wl-grid" id="rq-cards"></div>
       </div>
     </div>
@@ -1372,7 +1372,7 @@
     </div>
 
     <!-- Sub 2: Weakness Log -->
-    <div class="subtab-panel" id="tab3-sub-weakness">
+    <div class="subtab-panel active" id="tab3-sub-weakness">
       <div class="card" id="ext-logs-card" style="display:none;margin-bottom:14px;">
         <div class="card-header" style="margin-bottom:10px;">
           <div>
@@ -1430,6 +1430,7 @@
               <select class="select" id="wl-status">
                 <option value="未回収">未回収</option>
                 <option value="Attempted">Attempted</option>
+                <option value="ギブアップ">ギブアップ</option>
                 <option value="復習中">復習中</option>
                 <option value="解説AC">解説AC</option>
                 <option value="AC済">AC済</option>
@@ -1446,6 +1447,18 @@
               <input class="input" id="wl-prev" placeholder="例: 提出前に N=1 / 答え0 / オーバーフローを3点チェックする" />
             </div>
 
+            <div class="field">
+              <label for="wl-felt-diff">体感Diffフィードバック（任意・現代ABC換算でモデルを校正）</label>
+              <div class="chip-row" id="wl-diff-chips" style="margin-bottom:6px;">
+                <button type="button" class="chip" data-action="set-wl-diff-delta" data-delta="-300">かなり易 -300</button>
+                <button type="button" class="chip" data-action="set-wl-diff-delta" data-delta="-150">やや易 -150</button>
+                <button type="button" class="chip" data-action="set-wl-diff-delta" data-delta="0">妥当</button>
+                <button type="button" class="chip" data-action="set-wl-diff-delta" data-delta="150">やや難 +150</button>
+                <button type="button" class="chip" data-action="set-wl-diff-delta" data-delta="300">かなり難 +300</button>
+              </div>
+              <input class="input mono" id="wl-felt-diff" type="number" min="0" max="3800" step="10" placeholder="数値で直接入力も可（空欄なら未送信）" />
+            </div>
+
             <button class="btn btn-primary" type="submit" style="width:100%;">カルテに保存する</button>
           </form>
         </div>
@@ -1453,7 +1466,7 @@
     </div>
 
     <!-- Sub 3: Pattern Book (逆引き典型図鑑) -->
-    <div class="subtab-panel" id="tab3-sub-patterns">
+    <div class="subtab-panel active" id="tab3-sub-patterns">
       <div class="grid grid-weakness">
         <div class="card">
           <div class="card-header">
@@ -3325,7 +3338,6 @@ function renderUnsolved() {
         <td>${statusBadgeHtml(p.st)}</td>
         <td style="white-space:nowrap;">
           <a class="btn btn-sm" href="${safeHref(p.u)}" target="_blank" rel="noopener">開く ↗</a>
-          <button class="btn btn-sm btn-ghost" type="button" data-action="start-solve-timer" data-pid="${escapeHtml(p.id)}" data-title="${escapeHtml(p.t)}" data-url="${safeHref(p.u)}" data-min="20" title="この問題の経過時間を計測">▶ 計測</button>
           <button class="btn btn-sm btn-ghost server-only" type="button" data-action="open-review-modal" data-pid="${escapeHtml(p.id)}" data-url="${safeHref(p.u)}" data-mode="hint" title="解答前ヒントを開く">💡</button>
           <button class="btn btn-sm btn-ghost server-only" type="button" data-action="open-quick-review" data-pid="${escapeHtml(p.id)}" data-title="${escapeHtml(p.t)}" data-url="${safeHref(p.u)}" title="10秒クイック振り返り">🔍</button>
           <button class="btn btn-sm btn-ghost server-only" type="button" data-action="quick-add-weekly" data-pid="${escapeHtml(p.id)}" title="今週のチェックリストへ追加">＋今週</button>
@@ -3366,20 +3378,35 @@ function renderWeakness() {
   const pendReqs = (APP.data.pending_requests || []).filter(r => r && r.status !== "done");
   if (reqBanner) reqBanner.style.display = pendReqs.length > 0 ? "" : "none";
 
-  const tagCounts = { ALL: logs.length, 考察漏れ: 0, 実装バグ: 0, コーナーケース: 0, 時間配分: 0, 未分析: 0 };
-  logs.forEach(l => {
-    (l.tags || []).forEach(t => { tagCounts[t] = (tagCounts[t] || 0) + 1; });
+  const stGiveup = logs.filter(l => l.status === "ギブアップ" || l.status === "復習中" || l.status === "未回収" || l.status === "Unsolved" || l.status === "Attempted").length;
+  const stEdAc = logs.filter(l => l.status === "解説AC").length;
+  const stAc = logs.filter(l => l.status === "AC済").length;
+  const filterItems = [
+    ["ALL", `すべて (${logs.length})`],
+    ["__GIVEUP__", `🏳 ギブアップ・未AC (${stGiveup})`],
+    ["__EDAC__", `📖 解説AC (${stEdAc})`],
+    ["__AC__", `✅ AC講評 (${stAc})`],
+  ];
+  ["考察漏れ", "実装バグ", "コーナーケース", "時間配分", "典型不足"].forEach(t => {
+    const cnt = logs.filter(l => (l.tags || []).includes(t)).length;
+    if (cnt > 0) filterItems.push([t, `${t} (${cnt})`]);
   });
 
-  document.getElementById("wl-filter-chips").innerHTML = Object.entries(tagCounts).map(([tag, cnt]) => `
-    <button type="button" class="chip ${APP.wlFilterTag === tag ? "active" : ""}" data-action="set-wl-filter" data-tag="${escapeHtml(tag)}">
-      ${tag === "ALL" ? "すべて" : escapeHtml(tag)} (${cnt})
+  document.getElementById("wl-filter-chips").innerHTML = filterItems.map(([key, label]) => `
+    <button type="button" class="chip ${APP.wlFilterTag === key ? "active" : ""}" data-action="set-wl-filter" data-tag="${escapeHtml(key)}">
+      ${escapeHtml(label)}
     </button>
   `).join("");
 
   const filtered = APP.wlFilterTag === "ALL"
     ? logs
-    : logs.filter(l => (l.tags || []).includes(APP.wlFilterTag));
+    : APP.wlFilterTag === "__GIVEUP__"
+      ? logs.filter(l => l.status === "ギブアップ" || l.status === "復習中" || l.status === "未回収" || l.status === "Unsolved" || l.status === "Attempted")
+      : APP.wlFilterTag === "__EDAC__"
+        ? logs.filter(l => l.status === "解説AC")
+        : APP.wlFilterTag === "__AC__"
+          ? logs.filter(l => l.status === "AC済")
+          : logs.filter(l => (l.tags || []).includes(APP.wlFilterTag));
 
   const container = document.getElementById("wl-cards");
   if (!filtered.length) {
@@ -3397,7 +3424,7 @@ function renderWeakness() {
           ${statusBadgeHtml(l.status)}
         </div>
         <select class="select server-only" style="padding:4px 8px;font-size:12px;" data-action="update-wl-status" data-id="${escapeHtml(l.id)}">
-          ${["未回収", "Attempted", "Unsolved", "復習中", "解説AC", "AC済"].map(st =>
+          ${["ギブアップ", "未回収", "復習中", "解説AC", "AC済"].map(st =>
             `<option value="${st}" ${l.status === st ? "selected" : ""}>${st}</option>`
           ).join("")}
         </select>
@@ -3406,7 +3433,9 @@ function renderWeakness() {
         ${(l.tags || []).map(t => `<span class="wl-tag ${tagClass(t)}">${escapeHtml(t)}</span>`).join("")}
       </div>
       <div class="wl-memo">${escapeHtml(l.memo)}</div>
+      ${l.felt_diff !== undefined && l.felt_diff !== null ? `<div class="meta-inline" style="color:#c4b5fd;margin-bottom:4px;">🗳 体感Diff: ${escapeHtml(String(l.felt_diff))}</div>` : ""}
       ${l.prevention ? `<div class="wl-prev"><strong>再発防止策:</strong> ${escapeHtml(l.prevention)}</div>` : ""}
+      ${l.ai_review ? `<details style="margin-top:8px;background:rgba(15,23,42,0.55);border:1px solid rgba(56,189,248,0.28);border-radius:8px;padding:7px 10px;"><summary style="cursor:pointer;font-size:12px;font-weight:600;color:#67e8f9;">${l.ai_review_kind === "giveup" ? "🏳 AI不足点診断を見る" : "🤖 AIコード講評を見る"}${l.ai_review_model ? ` (${escapeHtml(l.ai_review_model)})` : ""}</summary><div style="margin-top:6px;font-size:12.5px;white-space:pre-wrap;line-height:1.55;color:#e2e8f0;">${escapeHtml(l.ai_review)}</div></details>` : ""}
       <div class="wl-foot">
         <span class="meta-inline">記録日 ${escapeHtml(l.date || "-")}</span>
         <div style="display:flex;gap:6px;">
@@ -3926,7 +3955,6 @@ async function runSimilarSearch() {
         <td>${statusBadgeHtml(c.st)}</td>
         <td style="white-space:nowrap;">
           <a class="btn btn-sm" href="${safeHref(c.u)}" target="_blank" rel="noopener">開く ↗</a>
-          <button class="btn btn-sm btn-ghost" type="button" data-action="start-solve-timer" data-pid="${escapeHtml(c.id)}" data-title="${escapeHtml(c.t)}" data-url="${safeHref(c.u)}" data-min="20" title="経過時間を計測">▶ 計測</button>
           <button class="btn btn-sm btn-ghost server-only" type="button" data-action="open-review-modal" data-pid="${escapeHtml(c.id)}" data-url="${safeHref(c.u)}" data-mode="hint" title="解答前ヒント">💡</button>
           <button class="btn btn-sm btn-ghost server-only" type="button" data-action="open-quick-review" data-pid="${escapeHtml(c.id)}" data-title="${escapeHtml(c.t)}" data-url="${safeHref(c.u)}" title="10秒クイック振り返り">🔍</button>
           <button class="btn btn-sm btn-ghost server-only" type="button" data-action="quick-add-weekly" data-pid="${escapeHtml(c.id)}">＋今週</button>
@@ -4165,6 +4193,8 @@ function bindEvents() {
     const prev = document.getElementById("wl-prev").value.trim();
     const status = document.getElementById("wl-status").value;
     const tags = Array.from(APP.selectedFormTags);
+    const feltRaw = (document.getElementById("wl-felt-diff")?.value || "").trim();
+    const feltNum = feltRaw !== "" && Number.isFinite(Number(feltRaw)) ? Math.max(0, Math.min(3800, Math.round(Number(feltRaw)))) : null;
     if (!pid || !memo) return;
 
     const pInfo = (APP.data.problem_index || {})[pid];
@@ -4180,6 +4210,7 @@ function bindEvents() {
       tags: tags.length ? tags : (status === "AC済" ? [] : ["未分類"]),
       memo,
       prevention: prev,
+      felt_diff: feltNum,
     };
 
     if (APP.serverMode) {
@@ -4190,7 +4221,14 @@ function bindEvents() {
         if (!res.ok) throw new Error(json.error || "Save failed");
         APP.data.state.weakness_logs = json.weakness_logs;
         if (json.bug_dna) APP.data.bug_dna = json.bug_dna;
-        showToast("カルテ（JSON & weakness_log.md）に保存しました");
+        if (json.daily_plan) APP.data.daily_plan = json.daily_plan;
+        if (json.diff_feedbacks) APP.data.diff_feedbacks = json.diff_feedbacks;
+        if (typeof renderDailyMission === "function") renderDailyMission();
+        const extra = [
+          json.updated_daily ? "Today's Mission達成反映" : "",
+          json.felt_saved ? `体感Diff ${feltNum} 反映` : "",
+        ].filter(Boolean).join("・");
+        showToast("カルテに保存しました" + (extra ? `（${extra}）` : ""));
       } catch (err) {
         showToast("保存に失敗しました: " + err.message);
         return;
@@ -4205,8 +4243,27 @@ function bindEvents() {
     document.getElementById("wl-pid").value = "";
     document.getElementById("wl-memo").value = "";
     document.getElementById("wl-prev").value = "";
+    const wlFeltEl = document.getElementById("wl-felt-diff");
+    if (wlFeltEl) wlFeltEl.value = "";
+    document.querySelectorAll("#wl-diff-chips .chip").forEach(c => c.classList.remove("active"));
     updateWlPidPreview();
     renderWeakness();
+  });
+
+  document.querySelectorAll("#wl-diff-chips .chip").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const delta = Number(btn.getAttribute("data-delta") || 0);
+      const pid = (document.getElementById("wl-pid")?.value || "").trim().toLowerCase();
+      const pInfo = (APP.data?.problem_index || {})[pid];
+      const baseD = pInfo && (pInfo.md ?? pInfo.d) !== null && (pInfo.md ?? pInfo.d) !== undefined
+        ? Number(pInfo.md ?? pInfo.d)
+        : 1400;
+      const target = Math.max(0, Math.min(3800, Math.round(baseD + delta)));
+      const inp = document.getElementById("wl-felt-diff");
+      if (inp) inp.value = String(target);
+      document.querySelectorAll("#wl-diff-chips .chip").forEach(c => c.classList.remove("active"));
+      btn.classList.add("active");
+    });
   });
 
   // Similar form
@@ -4991,10 +5048,27 @@ function bindInSiteEvents() {
   document.getElementById("btn-drill-reset")?.addEventListener("click", resetDrillTimer);
   document.getElementById("btn-hint-check")?.addEventListener("click", runHintQuickBugCheck);
   document.getElementById("btn-hint-copy")?.addEventListener("click", copyHintRequestPrompt);
+  let _lastTabRefreshMs = 0;
+  async function refreshFromLocalServerQuietly() {
+    if (!APP.serverMode) return;
+    const nowMs = Date.now();
+    if (nowMs - _lastTabRefreshMs < 4000) return;
+    _lastTabRefreshMs = nowMs;
+    try {
+      const r = await fetch(apiUrl("/api/data"), { cache: "no-store" });
+      if (!r.ok) return;
+      const fresh = await r.json();
+      if (!fresh || !fresh.state) return;
+      APP.data = fresh;
+      if (typeof renderHeader === "function") renderHeader();
+      if (typeof renderDailyMission === "function") renderDailyMission();
+      if (typeof renderWeakness === "function") renderWeakness();
+    } catch (_) {}
+  }
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) {
       if (APP.drill.running) syncDrillTimerFromClock();
-      if (typeof syncSolveTimerClock === "function" && SOLVE_TIMER.running) syncSolveTimerClock();
+      refreshFromLocalServerQuietly();
       if (typeof maybeRunAutoSync === "function") maybeRunAutoSync();
     }
   });
@@ -5099,7 +5173,6 @@ function renderDailyMission() {
           </div>
           <div style="display:flex;gap:2px;">
             ${isAntiOverfit ? "" : `<a class="btn btn-sm btn-ghost" href="${safeHref(it.url)}" target="_blank" rel="noopener">問題 ↗</a>
-            <button type="button" class="btn btn-sm btn-ghost" data-action="start-solve-timer" data-pid="${escapeHtml(it.problem_id)}" data-title="${escapeHtml(it.title)}" data-url="${safeHref(it.url)}" data-min="${Number(it.target_min || 20)}" title="経過時間を計測">▶ 計測</button>
             <button type="button" class="btn btn-sm btn-ghost server-only" data-action="open-review-modal" data-pid="${escapeHtml(it.problem_id)}" data-url="${safeHref(it.url)}" data-mode="hint" title="解答前ヒント（ネタバレなし）を開く">💡</button>
             <button type="button" class="btn btn-sm btn-ghost server-only" data-action="open-quick-review" data-pid="${escapeHtml(it.problem_id)}" data-title="${escapeHtml(it.title)}" data-url="${safeHref(it.url)}" data-slot="${escapeHtml(it.slot_id)}" title="10秒クイック振り返り">🔍</button>`}
             <button type="button" class="btn btn-sm btn-ghost server-only" data-action="reroll-daily-slot" data-slot="${escapeHtml(it.slot_id)}" title="この1枠だけ差し替え">↻</button>

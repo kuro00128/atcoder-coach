@@ -5,7 +5,7 @@
     "highest_rating": 1562,
     "weekly_hours_target_min": 15,
     "weekly_hours_target_max": 20,
-    "weekly_hours_logged": 1.1,
+    "weekly_hours_logged": 1.2,
     "week_label": "2026-12-09 〜 2026-12-15",
     "goal_blue_date": "2027-03-31",
     "goal_blue_rating": 1600,
@@ -178,8 +178,35 @@
       "done": false
     }
   ],
-  "weakness_logs": [],
-  "updated_at_jst": "2026-12-13 03:33:08 JST",
+  "weakness_logs": [
+    {
+      "id": "wl-1797137024641",
+      "date": "2026-12-13",
+      "problem_id": "abc230_d",
+      "title": "D. Destroyer Takahashi",
+      "difficulty": 963,
+      "color": "緑",
+      "url": "https://atcoder.jp/contests/abc230/tasks/abc230_d",
+      "status": "AC済",
+      "tags": [],
+      "memo": "AC済",
+      "prevention": ""
+    },
+    {
+      "id": "ext-solved-1797136490630-990",
+      "date": "2026-12-13",
+      "problem_id": "abc230_d",
+      "title": "D. Destroyer Takahashi",
+      "difficulty": 963,
+      "color": "緑",
+      "url": "https://atcoder.jp/contests/abc230/tasks/abc230_d",
+      "status": "AC済",
+      "tags": [],
+      "memo": "✓ 解いた！ [所要8分]",
+      "prevention": ""
+    }
+  ],
+  "updated_at_jst": "2026-12-13 13:43:53 JST",
   "library_tasks": [
     {
       "id": "lib-s1",
@@ -280,9 +307,12 @@
       ],
       "2026-12-12": [
         "arc152_b"
+      ],
+      "2026-12-13": [
+        "abc230_d"
       ]
     },
-    "hours_logged": 1.1
+    "hours_logged": 1.2
   },
   "roadmap_yellow": [
     {

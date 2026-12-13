@@ -424,9 +424,9 @@
           "reason": "初回ACまで4WA / 初回AC所要40分 / 最終ACから356日経過",
           "tags": [],
           "target_min": 20,
-          "done": false,
-          "sr_rating": null,
-          "next_due_date": null,
+          "done": true,
+          "sr_rating": "easy",
+          "next_due_date": "2027-03-13",
           "slot_spec": {
             "kind": "reac",
             "focus": "balanced"
@@ -531,6 +531,13 @@
       "rating": "unsolved",
       "interval_days": 7,
       "next_due_date": "2026-12-17",
+      "review_count": 2
+    },
+    "abc230_d": {
+      "last_rated_date": "2026-12-13",
+      "rating": "easy",
+      "interval_days": 90,
+      "next_due_date": "2027-03-13",
       "review_count": 2
     }
   },
