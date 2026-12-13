@@ -762,6 +762,101 @@
     .cp-rate-box { margin-top: 14px; padding: 11px 12px; border-radius: 8px; background: rgba(15,23,42,0.72); border: 1px solid rgba(56,189,248,0.28); }
     .cp-rate-box.is-ac { border-color: rgba(34,197,94,0.45); background: rgba(20,83,45,0.16); }
 
+
+  .phase-card.completed { border-color: rgba(34,197,94,0.45); background: linear-gradient(180deg, rgba(34,197,94,0.08), rgba(15,23,42,0.55)); }
+  .phase-card.completed .phase-badge { background: rgba(34,197,94,0.22); color: #86efac; }
+  .phase-card.yellow-active { border-color: rgba(250,204,21,0.65); background: linear-gradient(180deg, rgba(250,204,21,0.11), rgba(15,23,42,0.65)); box-shadow: 0 0 0 1px rgba(250,204,21,0.25); }
+  .phase-card.yellow-active .phase-badge { background: rgba(250,204,21,0.24); color: #fde047; }
+
+  /* Dedicated AtCoder-Style Virtual Contest Page */
+  .vca-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 1200;
+    background: #0b1120;
+    color: #e2e8f0;
+    overflow-y: auto;
+    font-family: var(--font);
+  }
+  .vca-overlay.open { display: block; }
+  .vca-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: #0f172a;
+    border-bottom: 1px solid rgba(148,163,184,0.22);
+    padding: 10px 22px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+    box-shadow: 0 4px 18px rgba(0,0,0,0.4);
+  }
+  .vca-brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .vca-badge {
+    font-size: 11px; font-weight: 800; letter-spacing: 0.08em;
+    padding: 3px 8px; border-radius: 5px;
+    background: linear-gradient(135deg, #2563eb, #06b6d4); color: #fff;
+  }
+  .vca-title { font-size: 15px; font-weight: 700; color: #f8fafc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vca-clock-wrap { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .vca-clock {
+    font-size: 26px; font-weight: 800; letter-spacing: 0.04em;
+    padding: 4px 12px; border-radius: 8px;
+    background: rgba(15,23,42,0.9); border: 1px solid rgba(56,189,248,0.35); color: #38bdf8;
+  }
+  .vca-clock.warning { color: #fbbf24; border-color: rgba(251,191,36,0.5); }
+  .vca-clock.danger { color: #f87171; border-color: rgba(248,113,113,0.65); }
+  .vca-clock.finished { color: #86efac; border-color: rgba(34,197,94,0.5); }
+  .vca-score-pill {
+    font-size: 13px; font-weight: 700; padding: 5px 10px; border-radius: 7px;
+    background: rgba(30,41,59,0.9); border: 1px solid rgba(148,163,184,0.22);
+  }
+  .vca-body { max-width: 1120px; margin: 0 auto; padding: 18px 20px 60px; }
+  .vca-nav-tabs {
+    display: flex; gap: 6px; flex-wrap: wrap;
+    border-bottom: 1px solid rgba(148,163,184,0.22);
+    padding-bottom: 10px; margin-bottom: 18px;
+  }
+  .vca-tab-btn {
+    padding: 7px 14px; border-radius: 8px; border: 1px solid rgba(148,163,184,0.22);
+    background: rgba(15,23,42,0.75); color: #cbd5e1; font-weight: 600; font-size: 13px;
+    cursor: pointer; display: inline-flex; align-items: center; gap: 6px; transition: all 0.15s ease;
+  }
+  .vca-tab-btn:hover { border-color: #38bdf8; color: #f8fafc; }
+  .vca-tab-btn.active { background: rgba(37,99,235,0.28); border-color: #38bdf8; color: #fff; }
+  .vca-tab-btn.is-ac { border-color: rgba(34,197,94,0.55); }
+  .vca-tab-btn.is-wa { border-color: rgba(245,158,11,0.55); }
+  .vca-dot { width: 8px; height: 8px; border-radius: 999px; display: inline-block; background: #475569; }
+  .vca-dot.ac { background: #22c55e; }
+  .vca-dot.wa { background: #f59e0b; }
+  .vca-card {
+    background: #111827; border: 1px solid rgba(148,163,184,0.2);
+    border-radius: 12px; padding: 20px 22px; margin-bottom: 16px;
+  }
+  .vca-statement-sec { margin-top: 16px; }
+  .vca-statement-sec h3 {
+    font-size: 14.5px; font-weight: 700; color: #f8fafc;
+    border-left: 3px solid #38bdf8; padding-left: 10px; margin: 0 0 8px;
+  }
+  .vca-statement-body { font-size: 14px; line-height: 1.8; color: #e2e8f0; white-space: pre-wrap; }
+  .vca-sample-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 8px; }
+  @media (max-width: 720px) { .vca-sample-grid { grid-template-columns: 1fr; } }
+  .vca-sample-box {
+    background: #0b1120; border: 1px solid rgba(148,163,184,0.22);
+    border-radius: 8px; padding: 10px 12px;
+  }
+  .vca-sample-box pre { margin: 6px 0 0; font-family: var(--mono); font-size: 12.5px; white-space: pre-wrap; color: #e2e8f0; }
+
+  .cr-pr-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 10px; }
+  @media (max-width: 860px) { .cr-pr-grid { grid-template-columns: 1fr; } }
+  .cr-pr-card {
+    background: rgba(15,23,42,0.68); border: 1px solid rgba(148,163,184,0.22);
+    border-radius: 10px; padding: 12px 14px;
+  }
+
   </style>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous" onload="if(typeof renderCustomProblemsList==='function')renderCustomProblemsList()"></script>
@@ -849,6 +944,7 @@
             <span class="pill" id="dm-focus-pill" style="display:none;color:#d8b4fe;border-color:rgba(168,85,247,0.45);background:rgba(168,85,247,0.14);"></span>
           </div>
           <div class="card-sub" id="dm-subtitle">曜日テーマ × 時間モードから有益な既AC復習(SR)と未AC演習を自動編成</div>
+          <div class="card-sub" id="dm-bayesian-note" style="font-size:11px;color:#93c5fd;margin-top:3px;" title="コーチ内のバチャ・今日のプラン・レビュー・体感投票の解かれ具合から階層ベイズで自動調節（査定Diff自体は不変）"></div>
         </div>
         <div class="chip-row" id="dm-mode-controls">
           <select class="select server-only" id="dm-focus-select" style="padding:5px 9px;font-size:12px;" title="分野別フォーカスモード">
@@ -953,11 +1049,15 @@
       <summary>
         <div class="collapse-title-wrap">
           <span class="collapse-chevron">▶</span>
-          <span class="card-title">入青（2027年3月末）→ 入黄（2027年12月末）ロードマップ</span>
+          <span class="card-title" id="roadmap-summary-title">入青（2027年3月末）→ 入黄（2027年12月末）ロードマップ</span>
         </div>
-        <span class="collapse-summary-meta">Phase 1〜4 · 週15〜20h</span>
+        <span class="collapse-summary-meta" id="roadmap-summary-meta">Phase 1〜4 · 青→黄 専用計画あり</span>
       </summary>
       <div class="collapse-body">
+        <div class="chip-row" style="margin-bottom:12px;" id="roadmap-mode-tabs">
+          <button type="button" class="chip" id="btn-rm-mode-all" data-action="set-roadmap-mode" data-mode="all">全体ロードマップ（水→青→黄）</button>
+          <button type="button" class="chip" id="btn-rm-mode-yellow" data-action="set-roadmap-mode" data-mode="yellow">🌟 青→黄 専用ロードマップ（1600 → 2000）</button>
+        </div>
         <div class="roadmap-grid" id="roadmap-grid"></div>
       </div>
     </details>
@@ -1096,20 +1196,22 @@
       </div>
     </details>
 
-    <!-- Tab 3 Sub-Navigation (Consolidated into 2 Subtabs) -->
+    <!-- Tab 3 Sub-Navigation -->
     <div class="subtab-bar" role="tablist" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-      <button class="subtab-btn active" type="button" data-action="switch-tab3-sub" data-sub="review">🔍 提出・レビュー履歴 <span class="tab-count" id="subcnt-rq">0</span></button>
-      <button class="subtab-btn" type="button" data-action="switch-tab3-sub" data-sub="knowledge">📖 弱点・典型図鑑 <span class="tab-count" id="subcnt-know">0</span></button>
+      <button class="subtab-btn active" type="button" data-action="switch-tab3-sub" data-sub="knowledge">📖 振り返りログ・カルテ <span class="tab-count" id="subcnt-know">0</span></button>
+      <button class="subtab-btn" type="button" data-action="switch-tab3-sub" data-sub="contest">🏆 コンテスト振り返り <span class="tab-count" id="subcnt-contest">0</span></button>
+      <button class="subtab-btn" type="button" data-action="switch-tab3-sub" data-sub="review">🔍 提出履歴・コードレビュー <span class="tab-count" id="subcnt-rq">0</span></button>
+      <button class="subtab-btn" type="button" data-action="switch-tab3-sub" data-sub="diff_dojo">🗳 難易度投票 <span class="tab-count" id="subcnt-dojo">0</span></button>
       <button class="btn btn-sm btn-ghost server-only" type="button" id="btn-reset-review-patterns" style="margin-left:auto;color:#fca5a5;" title="振り返り（弱点ログ・レビューキュー）と典型図鑑を初期化します（自動バックアップ付）">🗑 振り返り・図鑑を初期化</button>
     </div>
 
-    <!-- Sub 1: Auto-detected Review Queue & AI Feedback -->
-    <div class="subtab-panel active" id="tab3-sub-review">
+    <!-- Sub 1: Review Queue & AI Feedback (simplified, no noisy categories) -->
+    <div class="subtab-panel" id="tab3-sub-review">
       <div class="card">
         <div class="card-header">
           <div>
-            <h2 class="card-title">自動検知レビューキュー &amp; AIフィードバック（`data/review_queue.json`）</h2>
-            <div class="card-sub">直近14日の提出＋過去30日の本番ABC参加記録から「本番取りこぼし（0提出D〜F含む）」「苦戦AC」「未AC」「高難度AC」を自動検知します</div>
+            <h2 class="card-title">提出履歴 &amp; AIコードレビュー</h2>
+            <div class="card-sub">直近の提出や気になる問題を選んでAIコードレビューを実行できます（ギブアップ・不足点診断やAC講評は「📖 振り返りログ・カルテ」に蓄積されます）</div>
           </div>
           <div class="chip-row">
             <button class="btn btn-sm btn-primary server-only" type="button" data-action="open-review-modal">🔍 新規コードレビュー</button>
@@ -1117,7 +1219,7 @@
           </div>
         </div>
         <div class="chip-row" id="rq-status-chips" style="margin-bottom:10px;"></div>
-        <div class="chip-row" id="rq-cat-chips" style="margin-bottom:14px;"></div>
+        <div class="chip-row" id="rq-cat-chips" style="display:none;"></div>
         <div class="wl-grid" id="rq-cards"></div>
       </div>
     </div>
@@ -1139,13 +1241,143 @@
       </div>
     </div>
 
+
+    <!-- Sub 1.8: Live Contest Retrospective -->
+    <div class="subtab-panel" id="tab3-sub-contest">
+      <div class="card section-gap">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">🏆 本番コンテスト振り返り（ABC / ARC 参加記録）</h2>
+            <div class="card-sub">本番時間内の提出から A〜G の通過時刻・ラップタイム・WA・ボトルネックを自動集計し、振り返りメモとAI総評を保存できます</div>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+            <button class="btn btn-sm btn-ghost" type="button" data-action="cr-step" data-dir="prev" title="新しい回へ">◀ 新しい回</button>
+            <select class="select" id="cr-contest-select" style="min-width:210px;"></select>
+            <button class="btn btn-sm btn-ghost" type="button" data-action="cr-step" data-dir="next" title="前の回へ">前の回 ▶</button>
+          </div>
+        </div>
+        <div class="chip-row" id="cr-quick-chips" style="margin-bottom:12px;"></div>
+        <div class="grid grid-4" id="cr-kpi-strip" style="margin-bottom:14px;"></div>
+
+        <div class="table-wrap" style="margin-bottom:16px;">
+          <table>
+            <thead>
+              <tr>
+                <th>枠</th>
+                <th>問題</th>
+                <th>Diff</th>
+                <th>結果</th>
+                <th>通過時刻</th>
+                <th>ラップ</th>
+                <th>本番WA</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="cr-problems-tbody">
+              <tr><td colspan="8" class="empty-state">参加した本番コンテストを読み込んでいます...</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div style="border-top:1px solid var(--border);padding-top:14px;">
+          <div class="grid grid-2" style="gap:12px;margin-bottom:10px;">
+            <div class="field" style="margin:0;">
+              <label for="cr-perf">Perf（任意）</label>
+              <input class="input" id="cr-perf" type="number" min="0" max="4500" placeholder="例: 1640" />
+            </div>
+            <div class="field" style="margin:0;">
+              <label for="cr-rate-delta">レート変動（任意）</label>
+              <input class="input" id="cr-rate-delta" type="text" placeholder="例: +18 / -6" />
+            </div>
+          </div>
+          <div class="field" style="margin-bottom:10px;">
+            <label for="cr-memo">振り返りメモ（詰まった原因・気づけなかった典型・時間配分など）</label>
+            <textarea class="textarea" id="cr-memo" rows="3" placeholder="例: Dでコーナーケースに20分溶かした。Eは問題文の言い換えに気づけば15分だった。"></textarea>
+          </div>
+          <div class="field" style="margin-bottom:12px;">
+            <label for="cr-next-rule">次回コンテストの1行ルール（撤退ライン・立ち回り）</label>
+            <input class="input" id="cr-next-rule" type="text" placeholder="例: D/Eで20分手が止まったら一度次問を読んで頭を切り替える" />
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+            <span class="card-sub" id="cr-save-meta">保存先: <code>data/contest_reviews.json</code></span>
+            <div class="chip-row">
+              <button class="btn btn-primary server-only" type="button" id="btn-cr-save" data-action="cr-save">💾 振り返りを保存</button>
+              <button class="btn server-only" type="button" id="btn-cr-auto-review-all" data-action="cr-auto-review-all" style="border-color:rgba(56,189,248,0.55);color:#7dd3fc;">🔍 全問コードを自動レビュー</button>
+              <button class="btn server-only" type="button" id="btn-cr-ai" data-action="cr-ai-summary" style="border-color:rgba(168,85,247,0.5);color:#d8b4fe;">🤖 AIコンテスト総評を生成</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="cr-problem-reviews-box" style="display:none;margin-top:14px;padding:14px 16px;border-radius:10px;background:rgba(56,189,248,0.06);border:1px solid rgba(56,189,248,0.28);">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+            <strong style="color:#7dd3fc;font-size:14px;">🔍 問題ごとのAIコードレビュー一覧（WA→AC差分・未AC原因を学習ログへ自動反映）</strong>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="card-sub" id="cr-pr-meta">コンテスト取り込み後に自動生成されます</span>
+              <button class="btn btn-sm btn-ghost server-only" type="button" data-action="cr-auto-review-force" title="全問を最新提出コードで再レビュー">↻ 全問再レビュー</button>
+            </div>
+          </div>
+          <div class="cr-pr-grid" id="cr-problem-reviews-grid"></div>
+        </div>
+
+        <div id="cr-ai-box" style="display:none;margin-top:14px;padding:14px 16px;border-radius:10px;background:rgba(168,85,247,0.08);border:1px solid rgba(168,85,247,0.32);">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <strong style="color:#e9d5ff;font-size:13.5px;">🤖 AI コンテスト振り返り総評</strong>
+            <span class="card-sub" id="cr-ai-model"></span>
+          </div>
+          <div id="cr-ai-text" style="white-space:pre-wrap;line-height:1.68;font-size:13.5px;color:#e2e8f0;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sub 1.9: Novisteps-style Difficulty Voting -->
+    <div class="subtab-panel" id="tab3-sub-diff_dojo">
+      <div class="card section-gap">
+        <div class="card-header">
+          <div>
+            <h2 class="card-title">🗳 難易度投票（AtCoder-Novisteps風・全問題対応）</h2>
+            <div class="card-sub">既存問題すべて（査定済み・未査定・既AC・未AC問わず）にワンクリックで体感Diffを投票・再投票できます。投票値はベイズ更新され、今後の推薦にも反映されます。</div>
+          </div>
+          <div class="chip-row">
+            <button type="button" class="chip active" id="dojo-mode-list" data-action="dojo-mode" data-mode="list">📋 一覧投票</button>
+            <button type="button" class="chip" id="dojo-mode-card" data-action="dojo-mode" data-mode="card">🃏 1問集中</button>
+          </div>
+        </div>
+        <div class="chip-row" style="margin-bottom:12px;gap:8px;flex-wrap:wrap;align-items:center;">
+          <input type="text" class="input" id="dojo-search" placeholder="コンテストID・問題ID・問題名で検索（例: abc488, arc230）" style="min-width:240px;flex:1;" />
+          <select class="select" id="dojo-series" style="min-width:110px;">
+            <option value="all">全シリーズ</option>
+            <option value="abc">ABC</option>
+            <option value="arc">ARC</option>
+            <option value="agc">AGC</option>
+            <option value="other">その他</option>
+          </select>
+          <select class="select" id="dojo-filter" style="min-width:210px;">
+            <option value="all">すべて（査定済み・未査定問わず）</option>
+            <option value="ac_all">AC済みすべて（再投票可）</option>
+            <option value="ac_unrated">AC済み・未投票のみ</option>
+            <option value="voted">投票済みのみ（見直し・変更）</option>
+            <option value="ai_deflated">AI暴落検知問題</option>
+            <option value="unrated">未投票すべて</option>
+          </select>
+          <label class="card-sub" style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;">
+            <input type="checkbox" id="dojo-blind" /> 公式/ML Diffを隠す
+          </label>
+          <label class="card-sub" style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;">
+            <input type="checkbox" id="dojo-exact" /> ベイズ補間せず完全上書き
+          </label>
+        </div>
+        <div id="dojo-stage"></div>
+        <div id="dojo-history" style="margin-top:14px;"></div>
+      </div>
+    </div>
+
     <!-- Sub 2: Weakness Log -->
-    <div class="subtab-panel" id="tab3-sub-weakness">
+    <div class="subtab-panel active" id="tab3-sub-weakness">
       <div class="card" id="ext-logs-card" style="display:none;margin-bottom:14px;">
         <div class="card-header" style="margin-bottom:10px;">
           <div>
-            <h2 class="card-title">📦 拡張機能で記録した問題（未反映をまとめて更新）</h2>
-            <div class="card-sub">AtCoder のページで「✓ 解いた！」「📝 振り返り」「💡 AI相談」を押した履歴です</div>
+            <h2 class="card-title">📦 拡張機能で記録した未反映ログ</h2>
+            <div class="card-sub">AtCoder のページで「✓ AC・講評」「💡 ヒント」「⏭ また今度」を押した未同期の履歴です（同期後は下のカルテへ自動統合されます）</div>
           </div>
           <div style="display:flex;gap:6px;align-items:center;">
             <span class="pill" id="ext-logs-unsynced-pill" style="display:none;">未同期 0件</span>
@@ -1182,13 +1414,20 @@
             </div>
 
             <div class="field">
-              <label>詰まった原因タグ（複数選択可）</label>
+              <label>状況・原因カテゴリ（複数選択可）</label>
               <div class="chip-row" id="wl-tag-selector">
+                <button type="button" class="chip" data-tag="一発AC">一発AC</button>
+                <button type="button" class="chip" data-tag="WAあり">WAあり</button>
+                <button type="button" class="chip" data-tag="TLE/REあり">TLE/REあり</button>
+                <button type="button" class="chip" data-tag="時間が掛かった">時間が掛かった</button>
+                <button type="button" class="chip" data-tag="ヒント使用">ヒント使用</button>
                 <button type="button" class="chip" data-tag="考察漏れ">考察漏れ</button>
-                <button type="button" class="chip" data-tag="実装バグ">実装バグ</button>
+                <button type="button" class="chip" data-tag="考察が浮かばず">考察が浮かばず</button>
+                <button type="button" class="chip" data-tag="実装で詰まった">実装で詰まった</button>
+                <button type="button" class="chip" data-tag="WAが取れない">WAが取れない</button>
+                <button type="button" class="chip" data-tag="TLE/計算量">TLE/計算量</button>
                 <button type="button" class="chip" data-tag="コーナーケース">コーナーケース</button>
-                <button type="button" class="chip" data-tag="時間配分">時間配分</button>
-                <button type="button" class="chip" data-tag="典型不足">典型不足</button>
+                <button type="button" class="chip" data-tag="時間切れ">時間切れ</button>
               </div>
             </div>
 
@@ -1197,6 +1436,7 @@
               <select class="select" id="wl-status">
                 <option value="未回収">未回収</option>
                 <option value="Attempted">Attempted</option>
+                <option value="ギブアップ">ギブアップ</option>
                 <option value="復習中">復習中</option>
                 <option value="解説AC">解説AC</option>
                 <option value="AC済">AC済</option>
@@ -1213,57 +1453,80 @@
               <input class="input" id="wl-prev" placeholder="例: 提出前に N=1 / 答え0 / オーバーフローを3点チェックする" />
             </div>
 
+            <div class="field">
+              <label for="wl-felt-diff">体感Diffフィードバック（任意・現代ABC換算でモデルを校正）</label>
+              <div class="chip-row" id="wl-diff-chips" style="margin-bottom:6px;">
+                <button type="button" class="chip" data-action="set-wl-diff-delta" data-delta="-300">かなり易 -300</button>
+                <button type="button" class="chip" data-action="set-wl-diff-delta" data-delta="-150">やや易 -150</button>
+                <button type="button" class="chip" data-action="set-wl-diff-delta" data-delta="0">妥当</button>
+                <button type="button" class="chip" data-action="set-wl-diff-delta" data-delta="150">やや難 +150</button>
+                <button type="button" class="chip" data-action="set-wl-diff-delta" data-delta="300">かなり難 +300</button>
+              </div>
+              <input class="input mono" id="wl-felt-diff" type="number" min="0" max="3800" step="10" placeholder="数値で直接入力も可（空欄なら未送信）" />
+            </div>
+
             <button class="btn btn-primary" type="submit" style="width:100%;">カルテに保存する</button>
           </form>
         </div>
       </div>
     </div>
 
-    <!-- Sub 3: Pattern Book (逆引き典型図鑑) -->
-    <div class="subtab-panel" id="tab3-sub-patterns">
-      <div class="grid grid-weakness">
-        <div class="card">
-          <div class="card-header">
-            <div>
-              <h2 class="card-title">📖 逆引き典型図鑑（`data/pattern_book.json`）</h2>
-              <div class="card-sub">「問題文の制約・構造キーワード（Trigger）」→「使う解法・言い換え（Pattern）」を即検索</div>
+    <!-- Sub 3: Pattern Book (逆引き典型図鑑・折りたたみでスッキリ表示) -->
+    <div class="subtab-panel active" id="tab3-sub-patterns">
+      <details class="card collapsible-card" id="tab3-patterns-details" style="margin-top:16px;">
+        <summary>
+          <div class="collapse-title-wrap">
+            <span class="collapse-chevron">▶</span>
+            <span class="card-title">📚 逆引き典型図鑑（Trigger → 解法パターン）</span>
+          </div>
+          <span class="collapse-summary-meta" id="pat-count-meta">0件 · クリックで展開・検索・追加</span>
+        </summary>
+        <div class="collapse-body">
+          <div class="grid grid-weakness">
+            <div class="card" style="margin:0;">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">📖 逆引き典型図鑑（`data/pattern_book.json`）</h2>
+                  <div class="card-sub">「問題文の制約・構造キーワード（Trigger）」→「使う解法・言い換え（Pattern）」を即検索</div>
+                </div>
+              </div>
+              <div class="chip-row" style="margin-bottom:12px;">
+                <input class="input" id="pat-search" style="flex:1;min-width:200px;" placeholder="キーワード検索（例: 中央値, 木, XOR, 逆順, 二分探索, abc127）" />
+              </div>
+              <div class="chip-row" id="pat-tag-chips" style="margin-bottom:14px;"></div>
+              <div class="wl-grid" id="pat-cards"></div>
             </div>
-          </div>
-          <div class="chip-row" style="margin-bottom:12px;">
-            <input class="input" id="pat-search" style="flex:1;min-width:200px;" placeholder="キーワード検索（例: 中央値, 木, XOR, 逆順, 二分探索, abc127）" />
-          </div>
-          <div class="chip-row" id="pat-tag-chips" style="margin-bottom:14px;"></div>
-          <div class="wl-grid" id="pat-cards"></div>
-        </div>
 
-        <div class="card server-only" style="position:sticky; top:112px;">
-          <div class="card-header">
-            <div>
-              <h2 class="card-title">典型パターンを追加</h2>
-              <div class="card-sub">1行で自分専用の逆引き辞書を育てる</div>
+            <div class="card server-only" style="position:sticky; top:112px; margin:0;">
+              <div class="card-header">
+                <div>
+                  <h2 class="card-title">典型パターンを追加</h2>
+                  <div class="card-sub">1行で自分専用の逆引き辞書を育てる</div>
+                </div>
+              </div>
+              <form id="pat-form">
+                <div class="field">
+                  <label for="pat-trigger">Trigger（制約・構造・言い換えの引き金）</label>
+                  <input class="input" id="pat-trigger" required placeholder="例: 辺の削除クエリ / 最小値の最大化" />
+                </div>
+                <div class="field">
+                  <label for="pat-solution">Pattern（解法・使うデータ構造）</label>
+                  <textarea class="textarea" id="pat-solution" required placeholder="例: 操作を逆順に見てDSUで辺追加に変換する"></textarea>
+                </div>
+                <div class="field">
+                  <label for="pat-tags">タグ（カンマ区切り）</label>
+                  <input class="input" id="pat-tags" placeholder="例: グラフ, 逆順操作, UnionFind" />
+                </div>
+                <div class="field">
+                  <label for="pat-pids">関連問題ID（カンマ区切り・任意）</label>
+                  <input class="input mono" id="pat-pids" placeholder="例: abc487_d, abc202_e" />
+                </div>
+                <button class="btn btn-primary" type="submit" style="width:100%;">典型図鑑に登録する</button>
+              </form>
             </div>
           </div>
-          <form id="pat-form">
-            <div class="field">
-              <label for="pat-trigger">Trigger（制約・構造・言い換えの引き金）</label>
-              <input class="input" id="pat-trigger" required placeholder="例: 辺の削除クエリ / 最小値の最大化" />
-            </div>
-            <div class="field">
-              <label for="pat-solution">Pattern（解法・使うデータ構造）</label>
-              <textarea class="textarea" id="pat-solution" required placeholder="例: 操作を逆順に見てDSUで辺追加に変換する"></textarea>
-            </div>
-            <div class="field">
-              <label for="pat-tags">タグ（カンマ区切り）</label>
-              <input class="input" id="pat-tags" placeholder="例: グラフ, 逆順操作, UnionFind" />
-            </div>
-            <div class="field">
-              <label for="pat-pids">関連問題ID（カンマ区切り・任意）</label>
-              <input class="input mono" id="pat-pids" placeholder="例: abc487_d, abc202_e" />
-            </div>
-            <button class="btn btn-primary" type="submit" style="width:100%;">典型図鑑に登録する</button>
-          </form>
         </div>
-      </div>
+      </details>
     </div>
     <!-- Top Collapsible Analytics: Bug DNA + Live Contest Time-Loss Anatomy -->
     <details class="card collapsible-card" id="tab3-analytics-details" style="margin-top:16px;">
@@ -1393,16 +1656,10 @@
         </div>
       </div>
 
+      <div id="vcon-adaptive-note" class="card-sub" style="margin-bottom:10px;color:#7dd3fc;"></div>
       <div class="preset-grid" id="vcon-preset-grid"></div>
 
       <div class="chip-row" style="gap:10px;">
-        <label class="card-sub">Attempted:</label>
-        <select class="select" id="vcon-attempted-mode">
-          <option value="prefer" selected>Attempted優先</option>
-          <option value="include">Attemptedも含む（均等）</option>
-          <option value="exclude">完全未着手のみ</option>
-        </select>
-
         <label class="card-sub">対象:</label>
         <select class="select" id="vcon-scope">
           <option value="abc_arc" selected>ABC・ARC優先</option>
@@ -1419,6 +1676,22 @@
           <option value="math">数え上げ・数学特化</option>
           <option value="adhoc">考察・貪欲・構築特化</option>
           <option value="special">文字列・ビット・幾何特化</option>
+        </select>
+
+        <label class="card-sub">既出(既AC):</label>
+        <select class="select" id="vcon-ac-mode">
+          <option value="mix" selected>既ACも混ぜる（復習・モチベ）</option>
+          <option value="all">既AC・未ACすべて対象</option>
+          <option value="unsolved">未ACのみ</option>
+        </select>
+
+        <label class="card-sub">自作初見:</label>
+        <select class="select" id="vcon-custom-count">
+          <option value="random" selected>ランダムに混ぜる 🎲</option>
+          <option value="all">全問 自作初見コンテスト ✨</option>
+          <option value="1">1問混ぜる</option>
+          <option value="2">2問混ぜる</option>
+          <option value="0">なし（AtCoderのみ）</option>
         </select>
 
         <label class="card-sub">制限時間(分):</label>
@@ -1452,6 +1725,8 @@
         </div>
         <div class="chip-row">
           <button class="btn btn-primary" id="btn-vcon-start" type="button">▶ コンテスト開始</button>
+          <button class="btn server-only" id="btn-vcon-pregen-custom" type="button" style="border-color:rgba(168,85,247,0.55);color:#d8b4fe;display:none;">✨ 自作枠を事前生成</button>
+          <button class="btn" id="btn-vcon-open-page" type="button" style="border-color:rgba(56,189,248,0.55);color:#7dd3fc;">🏟 専用競技ページを開く</button>
           <button class="btn" id="btn-vcon-pause" type="button" disabled>⏸ 一時停止</button>
           <button class="btn" id="btn-vcon-finish" type="button" disabled>■ 終了・Diff公開</button>
           <button class="btn btn-ghost" id="btn-vcon-reset" type="button">↺ リセット</button>
@@ -1601,9 +1876,20 @@
         </div>
 
         <div>
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-            <div class="card-sub" style="font-weight:700;">C++ 提出コード（g++ -std=gnu++20 -O2）</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+            <div class="card-sub" style="font-weight:700;">C++ 提出コード（g++ -std=gnu++20 -O2 · ACL対応）</div>
             <button type="button" class="btn btn-sm btn-ghost" id="btn-cp-paste">📋 クリップボード貼付</button>
+          </div>
+          <div id="cp-timer-bar" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:7px 10px;margin-bottom:8px;border-radius:8px;border:1px solid rgba(56,189,248,0.24);background:rgba(15,23,42,0.55);">
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span style="font-size:12px;color:#94a3b8;font-weight:700;">⏱ 解答タイマー</span>
+              <span id="cp-timer-display" class="mono" style="font-size:16px;font-weight:800;color:#cbd5e1;letter-spacing:0.04em;">00:00</span>
+              <span id="cp-timer-state" class="card-sub" style="font-size:11px;">停止中</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <button type="button" class="btn btn-sm btn-primary" id="btn-cp-timer-toggle">▶ 開始</button>
+              <button type="button" class="btn btn-sm btn-ghost" id="btn-cp-timer-reset">↺ リセット</button>
+            </div>
           </div>
           <textarea class="textarea mono" id="cp-code-input" rows="13" placeholder="#include <bits/stdc++.h>&#10;using namespace std;&#10;int main() {&#10;  // ここに解答コードを貼って「提出してジャッジ」を押す&#10;}"></textarea>
           <div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;">
@@ -1611,12 +1897,101 @@
             <button type="button" class="btn server-only" id="btn-cp-ai-review" style="display:none;">🤖 ACコードをAI講評</button>
           </div>
           <div id="cp-judge-result" style="margin-top:10px;"></div>
-          <div id="cp-ai-review-box" class="pre-box" style="margin-top:8px;display:none;white-space:pre-wrap;font-size:12.5px;"></div>
+
+          <div id="cp-coach-panel" class="server-only" style="margin-top:12px;border:1px solid rgba(148,163,184,0.22);border-radius:10px;background:rgba(15,23,42,0.55);padding:10px;">
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;border-bottom:1px solid rgba(148,163,184,0.16);padding-bottom:8px;">
+              <button type="button" class="btn btn-sm btn-primary cp-coach-tab" data-cp-tab="hint">💡 ヒント (Lv1〜3)</button>
+              <button type="button" class="btn btn-sm btn-ghost cp-coach-tab" data-cp-tab="ac">✓ AC・講評</button>
+              <button type="button" class="btn btn-sm btn-ghost cp-coach-tab" data-cp-tab="later">⏳ また今度（未AC）</button>
+            </div>
+
+            <div id="cp-tab-hint" class="cp-coach-pane">
+              <div class="card-sub" style="margin-bottom:4px;font-weight:700;">💬 考察・詰まりコメント（任意・上のC++コードも自動送信）</div>
+              <textarea class="textarea" id="cp-hint-comment" rows="3" placeholder="例: ヒント1を見て木DPで出次数0/1を持ったが、遷移の式で詰まった / WAになるケースが分からない"></textarea>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
+                <button type="button" class="btn btn-sm btn-primary cp-hint-btn" data-lv="lv1">💡 Lv1 方向性</button>
+                <button type="button" class="btn btn-sm cp-hint-btn" data-lv="lv2">💡 Lv2 方針・反例</button>
+                <button type="button" class="btn btn-sm cp-hint-btn" data-lv="lv3">💡 Lv3 詳細ガイド</button>
+              </div>
+            </div>
+
+            <div id="cp-tab-ac" class="cp-coach-pane" style="display:none;">
+              <div class="card-sub" style="margin-bottom:5px;font-weight:700;">🏷 状況タグ（複数選択可）</div>
+              <div id="cp-ac-tags" style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px;">
+                <button type="button" class="btn btn-sm btn-ghost cp-ctx-tag" data-group="ac" data-tag="一発AC">一発AC</button>
+                <button type="button" class="btn btn-sm btn-ghost cp-ctx-tag" data-group="ac" data-tag="WAあり">WAあり</button>
+                <button type="button" class="btn btn-sm btn-ghost cp-ctx-tag" data-group="ac" data-tag="TLE/REあり">TLE/REあり</button>
+                <button type="button" class="btn btn-sm btn-ghost cp-ctx-tag" data-group="ac" data-tag="時間が掛かった">時間が掛かった</button>
+                <button type="button" class="btn btn-sm btn-ghost cp-ctx-tag" data-group="ac" data-tag="ヒント使用">ヒント使用</button>
+                <button type="button" class="btn btn-sm btn-ghost cp-ctx-tag" data-group="ac" data-tag="実装で詰まった">実装で詰まった</button>
+                <button type="button" class="btn btn-sm btn-ghost cp-ctx-tag" data-group="ac" data-tag="考察で詰まった">考察で詰まった</button>
+              </div>
+              <div class="card-sub" style="margin-bottom:4px;font-weight:700;">💬 考察・振り返りコメント（ヒント後にやったこと・詰まった点など）</div>
+              <textarea class="textarea" id="cp-ac-comment" rows="3" placeholder="例: ヒント1で木DPに気づいてACできたが、inv()周りの実装で少し詰まった"></textarea>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
+                <button type="button" class="btn btn-sm btn-primary" id="btn-cp-ac-review-tab">🤖 ACコードをAI講評</button>
+                <button type="button" class="btn btn-sm" id="btn-cp-save-ac" style="border-color:rgba(34,197,94,0.45);color:#86efac;">✓ 解けたで保存 (+90日)</button>
+                <button type="button" class="btn btn-sm" id="btn-cp-save-ac-hard" style="border-color:rgba(250,204,21,0.45);color:#fde047;">⚡ 解けたけど詰まった (+21日)</button>
+              </div>
+            </div>
+
+            <div id="cp-tab-later" class="cp-coach-pane" style="display:none;">
+              <div class="card-sub" style="margin-bottom:5px;font-weight:700;">🏷 詰まり状況タグ（複数選択可）</div>
+              <div id="cp-later-tags" style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:8px;">
+                <button type="button" class="btn btn-sm btn-ghost cp-ctx-tag" data-group="later" data-tag="考察漏れ">考察漏れ</button>
+                <button type="button" class="btn btn-sm btn-ghost cp-ctx-tag" data-group="later" data-tag="考察が浮かばず">考察が浮かばず</button>
+                <button type="button" class="btn btn-sm btn-ghost cp-ctx-tag" data-group="later" data-tag="実装で詰まった">実装で詰まった</button>
+                <button type="button" class="btn btn-sm btn-ghost cp-ctx-tag" data-group="later" data-tag="WAが取れない">WAが取れない</button>
+                <button type="button" class="btn btn-sm btn-ghost cp-ctx-tag" data-group="later" data-tag="TLE/計算量">TLE/計算量</button>
+                <button type="button" class="btn btn-sm btn-ghost cp-ctx-tag" data-group="later" data-tag="コーナーケース">コーナーケース</button>
+                <button type="button" class="btn btn-sm btn-ghost cp-ctx-tag" data-group="later" data-tag="時間切れ">時間切れ</button>
+                <button type="button" class="btn btn-sm btn-ghost cp-ctx-tag" data-group="later" data-tag="ヒント使用">ヒント使用</button>
+              </div>
+              <div class="card-sub" style="margin-bottom:4px;font-weight:700;">💬 考察・詰まりコメント（ここまでのメモ・次回への引き継ぎ）</div>
+              <textarea class="textarea" id="cp-later-comment" rows="3" placeholder="例: DPの定義までは出たが計算量がO(N^2)から落とせず。次回は累積積/セグ木で再挑戦"></textarea>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
+                <button type="button" class="btn btn-sm btn-warn" id="btn-cp-save-later">⏳ また今度として保存 (+7日再挑戦)</button>
+                <button type="button" class="btn btn-sm" id="btn-cp-giveup-ai">🤖 詰まりをAI差分診断（ギブアップ）</button>
+              </div>
+            </div>
+
+            <div id="cp-ai-meta" class="card-sub mono" style="margin-top:8px;font-size:11px;display:none;"></div>
+            <div id="cp-ai-review-box" class="pre-box" style="margin-top:6px;display:none;white-space:pre-wrap;font-size:12.5px;line-height:1.6;"></div>
+          </div>
         </div>
       </div>
     </div>
   </section>
 </main>
+
+<!-- DEDICATED ATCODER-STYLE VIRTUAL CONTEST PAGE -->
+<div class="vca-overlay" id="vcon-contest-page" role="dialog" aria-modal="true" aria-label="バーチャルコンテスト専用競技ページ">
+  <div class="vca-topbar">
+    <div class="vca-brand">
+      <span class="vca-badge">VIRTUAL CONTEST</span>
+      <span class="vca-title" id="vca-title">バーチャルコンテスト</span>
+      <span class="pill pill-live" id="vca-status-pill">実施中</span>
+    </div>
+    <div class="vca-clock-wrap">
+      <span class="vca-score-pill mono" id="vca-score-pill">AC: 0/0 · WA: 0</span>
+      <div class="vca-clock mono" id="vca-clock">75:00</div>
+      <div class="chip-row">
+        <button class="btn btn-sm btn-warn server-only" type="button" id="vca-btn-sync">🔄 Sync Check</button>
+        <button class="btn btn-sm" type="button" id="vca-btn-pause">⏸ 一時停止</button>
+        <button class="btn btn-sm" type="button" id="vca-btn-finish" style="border-color:rgba(248,113,113,0.5);color:#fca5a5;">■ 終了・Diff公開</button>
+        <button class="btn btn-sm btn-ghost" type="button" id="vca-btn-back">← ダッシュボード</button>
+      </div>
+    </div>
+  </div>
+  <div class="vca-body">
+    <div class="progress-track" style="height:6px;margin-bottom:14px;">
+      <div class="progress-fill" id="vca-progress-fill" style="width:0%;background:linear-gradient(90deg,#06b6d4,#3b82f6);"></div>
+    </div>
+    <div class="vca-nav-tabs" id="vca-nav-tabs"></div>
+    <div id="vca-content"></div>
+  </div>
+</div>
+
 
 <!-- In-Site Code Review & Comment Analysis Modal -->
 <div class="modal-backdrop" id="review-modal">
@@ -1698,6 +2073,7 @@
       <div class="field">
         <label>原因タグ</label>
         <div class="chip-row" id="rm-tag-selector">
+          <button type="button" class="chip" data-rtag="特に無し">特に無し</button>
           <button type="button" class="chip" data-rtag="考察漏れ">考察漏れ</button>
           <button type="button" class="chip" data-rtag="実装バグ">実装バグ</button>
           <button type="button" class="chip" data-rtag="コーナーケース">コーナーケース</button>
@@ -1916,8 +2292,9 @@
       <div class="field">
         <label for="qr-felt-diff">体感Diffフィードバック（任意・現代ABC換算でモデルを校正）</label>
         <div class="chip-row" id="qr-diff-chips" style="margin-bottom:6px;">
-          <button type="button" class="chip" data-action="set-qr-diff-delta" data-delta="0">妥当</button>
+          <button type="button" class="chip" data-action="set-qr-diff-delta" data-delta="-300">かなり易 -300</button>
           <button type="button" class="chip" data-action="set-qr-diff-delta" data-delta="-150">やや易 -150</button>
+          <button type="button" class="chip" data-action="set-qr-diff-delta" data-delta="0">妥当</button>
           <button type="button" class="chip" data-action="set-qr-diff-delta" data-delta="150">やや難 +150</button>
           <button type="button" class="chip" data-action="set-qr-diff-delta" data-delta="300">かなり難 +300</button>
         </div>

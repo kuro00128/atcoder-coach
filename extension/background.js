@@ -86,17 +86,36 @@ async function sendEntryToServer(base, entry) {
     });
     return r.ok;
   }
-  const rWl = await postToLocalServer(base, "/api/weakness", {
+  const wlBody = {
     id: entry.id,
     problem_id: entry.problem_id,
     title: entry.title || entry.problem_id,
     url: entry.problem_url,
     status: entry.status || "AC済",
     tags: Array.isArray(entry.tags) ? entry.tags : [],
-    memo: entry.memo || (entry.kind === "solved" ? "拡張機能からワンクリック記録" : (entry.status || "問題ページ記録")),
+    memo: entry.memo || (entry.kind === "solved" ? "拡張機能から記録" : (entry.status || "問題ページ記録")),
     prevention: entry.prevention || "",
     elapsed_sec: entry.elapsed_sec || 0,
-  });
+  };
+  if (entry.felt_delta !== undefined && entry.felt_delta !== null && entry.felt_delta !== "") {
+    wlBody.felt_delta = Number(entry.felt_delta);
+  }
+  if (entry.felt_diff !== undefined && entry.felt_diff !== null && entry.felt_diff !== "") {
+    wlBody.felt_diff = Number(entry.felt_diff);
+  }
+  if (entry.ai_review) wlBody.ai_review = String(entry.ai_review);
+  const rWl = await postToLocalServer(base, "/api/weakness", wlBody);
+  const wlJson = rWl.ok ? await rWl.json().catch(() => ({})) : {};
+  if (rWl.ok) {
+    entry._updated_daily = Boolean(wlJson.updated_daily);
+    entry._felt_saved = Boolean(wlJson.felt_saved);
+    entry._merged = Boolean(wlJson.merged);
+    entry._retry_scheduled = Boolean(wlJson.retry_scheduled);
+    entry._retry_due_date = wlJson.retry_due_date ? String(wlJson.retry_due_date) : "";
+    if (wlJson.entry && wlJson.entry.id) {
+      entry._server_id = String(wlJson.entry.id);
+    }
+  }
   if (rWl.ok && entry.send_ai) {
     await postToLocalServer(base, "/api/requests", {
       id: "req-" + entry.id,
@@ -173,23 +192,38 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       const p = msg.payload || {};
       const sec = Number(p.elapsed_sec || 0);
       const minStr = sec > 0 ? (" [所要" + Math.max(1, Math.round(sec / 60)) + "分]") : "";
+      const rawMemo = String(p.memo || "").trim();
       const entry = {
-        id: "ext-solved-" + Date.now() + "-" + Math.floor(Math.random() * 1000),
+        id: p.id || ("ext-solved-" + Date.now() + "-" + Math.floor(Math.random() * 1000)),
         kind: "solved",
         created_at: new Date().toLocaleString("ja-JP"),
         problem_id: p.problem_id || "",
         title: p.title || p.problem_id || "",
         problem_url: p.problem_url || "",
         status: "AC済",
-        tags: [],
-        memo: "✓ 解いた！" + minStr,
+        tags: Array.isArray(p.tags) ? p.tags : [],
+        memo: rawMemo ? ("✓ " + rawMemo + minStr) : ("✓ 解いた！" + minStr),
         prevention: "",
         elapsed_sec: sec,
+        felt_delta: p.felt_delta !== undefined ? p.felt_delta : null,
+        felt_diff: p.felt_diff !== undefined ? p.felt_diff : null,
+        ai_review: p.ai_review || "",
         send_ai: false,
         syncedToServer: false,
       };
       const { entry: saved, unsyncedCount } = await appendAndSyncExtLog(entry);
-      sendResponse({ ok: true, syncedToServer: saved.syncedToServer, unsyncedCount, entry: saved });
+      sendResponse({
+        ok: true,
+        syncedToServer: saved.syncedToServer,
+        updated_daily: Boolean(saved._updated_daily),
+        felt_saved: Boolean(saved._felt_saved),
+        merged: Boolean(saved._merged),
+        retry_scheduled: Boolean(saved._retry_scheduled),
+        retry_due_date: saved._retry_due_date || "",
+        server_id: saved._server_id || saved.id,
+        unsyncedCount,
+        entry: saved,
+      });
     })();
     return true;
   }
@@ -198,7 +232,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     (async () => {
       const p = msg.payload || {};
       const entry = {
-        id: "ext-qr-" + Date.now() + "-" + Math.floor(Math.random() * 1000),
+        id: p.id || ("ext-qr-" + Date.now() + "-" + Math.floor(Math.random() * 1000)),
         kind: "quick_review",
         created_at: new Date().toLocaleString("ja-JP"),
         problem_id: p.problem_id || "",
@@ -209,12 +243,26 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         memo: p.memo || "",
         prevention: p.prevention || "",
         elapsed_sec: Number(p.elapsed_sec || 0),
+        felt_delta: p.felt_delta !== undefined ? p.felt_delta : null,
+        felt_diff: p.felt_diff !== undefined ? p.felt_diff : null,
+        ai_review: p.ai_review || "",
         code_snippet: p.code_snippet || "",
         send_ai: Boolean(p.send_ai),
         syncedToServer: false,
       };
       const { entry: saved, unsyncedCount } = await appendAndSyncExtLog(entry);
-      sendResponse({ ok: true, syncedToServer: saved.syncedToServer, unsyncedCount, entry: saved });
+      sendResponse({
+        ok: true,
+        syncedToServer: saved.syncedToServer,
+        updated_daily: Boolean(saved._updated_daily),
+        felt_saved: Boolean(saved._felt_saved),
+        merged: Boolean(saved._merged),
+        retry_scheduled: Boolean(saved._retry_scheduled),
+        retry_due_date: saved._retry_due_date || "",
+        server_id: saved._server_id || saved.id,
+        unsyncedCount,
+        entry: saved,
+      });
     })();
     return true;
   }
@@ -254,6 +302,24 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       };
       const { entry: saved, unsyncedCount } = await appendAndSyncExtLog(entry);
       sendResponse({ ok: true, mode: "offline_queued", unsyncedCount, entry: saved });
+    })();
+    return true;
+  }
+
+  if (msg.type === "IMPORT_CONTEST_SUBMISSIONS") {
+    (async () => {
+      const base = await detectLocalServerBase();
+      if (!base) {
+        sendResponse({ ok: false, error: "ローカルサーバー(127.0.0.1:8000)が起動していません" });
+        return;
+      }
+      try {
+        const res = await postToLocalServer(base, "/api/contest_review/import_submissions", msg.payload || {});
+        const json = await res.json().catch(() => ({}));
+        sendResponse({ ok: res.ok, ...json });
+      } catch (e) {
+        sendResponse({ ok: false, error: String(e) });
+      }
     })();
     return true;
   }

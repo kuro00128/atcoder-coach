@@ -26,7 +26,7 @@ import sys
 import time
 from typing import Any
 from urllib.error import HTTPError, URLError
-from urllib.parse import urlencode, urlparse
+from urllib.parse import quote, urlencode, urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 
 # Ensure UTF-8 output on Windows consoles
@@ -1326,6 +1326,61 @@ def annotate_modern_difficulties(
         "aalc001_q": 2600, "aalc001_r": 2450, "aalc001_s": 2700, "aalc001_t": 2650,
         "aalc001_u": 3150, "aalc001_v": 3050, "aalc001_w": 3100, "aalc001_x": 3250,
     }
+    tdpc_modern_abc = {
+        "tdpc_contest": 350, "tdpc_game": 800, "tdpc_tournament": 1050, "tdpc_dice": 950,
+        "tdpc_number": 1000, "tdpc_semiexp": 1300, "tdpc_lexicographical": 1600, "tdpc_knapsack": 1450,
+        "tdpc_iwi": 1350, "tdpc_ball": 1600, "tdpc_target": 1200, "tdpc_cat": 1550,
+        "tdpc_house": 1750, "tdpc_tree": 1650, "tdpc_string": 1750, "tdpc_eel": 1850,
+        "tdpc_concatenation": 2050, "tdpc_graph": 1950, "tdpc_grid": 2200, "tdpc_fibonacci": 1950,
+    }
+    curated_anchors: dict[str, int] = {
+        **edpc_modern_abc, **acl_modern_abc, **aalc_modern_abc, **tdpc_modern_abc,
+    }
+
+    # Declarative policy table for unrated/educational series (replaces ad-hoc if/elif chains).
+    # Keys match exact series name or prefix (when ending with '*').
+    series_policies: list[tuple[str, dict[str, Any]]] = [
+        ("typical90",          {"mode": "typical90_star", "calibrated": True}),
+        ("awc",                {"mode": "awc_log",        "calibrated": True}),
+        ("apg4b",              {"mode": "curve", "scale": 0.25, "min_cap": 20, "max_cap": 600,  "calibrated": True}),
+        ("apg4bpython",        {"mode": "curve", "scale": 0.25, "min_cap": 20, "max_cap": 600,  "calibrated": True}),
+        ("tessoku-book",       {"mode": "curve", "scale": 0.58, "min_cap": 50, "max_cap": 1600, "calibrated": True}),
+        ("math-and-algorithm", {"mode": "curve", "scale": 0.58, "min_cap": 50, "max_cap": 1600, "calibrated": True}),
+        ("past*",              {"mode": "curve", "scale": 0.72, "min_cap": 20, "max_cap": 2400, "calibrated": True}),
+        ("chokudai_s*",        {"mode": "curve", "scale": 0.74, "min_cap": 20, "max_cap": 1800, "calibrated": True}),
+        ("tdpc",               {"mode": "curve", "scale": 0.72, "min_cap": 15, "max_cap": 3600, "calibrated": True}),
+        ("dp",                 {"mode": "curve", "scale": 1.00, "min_cap": 15, "max_cap": 3600, "calibrated": True}),
+        ("practice2",          {"mode": "curve", "scale": 1.00, "min_cap": 15, "max_cap": 3600, "calibrated": True}),
+        ("aalc",               {"mode": "curve", "scale": 1.00, "min_cap": 15, "max_cap": 3600, "calibrated": True}),
+    ]
+
+    def resolve_series_policy(series_name: str) -> dict[str, Any]:
+        for pat, pol in series_policies:
+            if pat.endswith("*") and series_name.startswith(pat[:-1]):
+                return pol
+            if series_name == pat:
+                return pol
+        return {"mode": "curve", "scale": 1.0, "min_cap": 0, "max_cap": 3800, "calibrated": False}
+
+    def compute_cohort_offset(series_name: str, cid_name: str, max_solvers: int, rc: str, anchor_off: int | None) -> int:
+        if anchor_off is not None:
+            return anchor_off
+        if series_name == "joi":
+            cid_l = cid_name.lower()
+            if "sp" in cid_l or "sc" in cid_l:
+                return 1500
+            if "ho" in cid_l:
+                return 850
+            return 100 if ("joig" in cid_l or "yo1" in cid_l) else 350
+        rc_l = rc.lower()
+        if "all" in rc_l:
+            return 1100
+        if "2799" in rc:
+            return 750
+        if "1999" in rc:
+            return 100
+        # Continuous cohort offset: smaller niche unrated contests (e.g. game-24) attract stronger participants
+        return int(round(max(0.0, min(800.0, 145.0 * math.log2(3000.0 / max(20.0, float(max_solvers)))))))
 
     # Precompute within-star median log10(solver_count) for typical90 so book attrition doesn't inflate ★ tiers
     t90_star_logs: dict[int, list[float]] = defaultdict(list)
@@ -1354,6 +1409,9 @@ def annotate_modern_difficulties(
             od = p["difficulty"]
             series = p["series"]
             solvers = p["solver_count"]
+            pid_key = str(p.get("id") or "").lower()
+            policy = resolve_series_policy(series)
+            is_calibrated = bool(policy["calibrated"] or pid_key in curated_anchors)
 
             is_hard_adhoc_series = series in {"agc", "ahc"}
             if yr <= 2017:
@@ -1367,6 +1425,7 @@ def annotate_modern_difficulties(
             else:
                 era_shift = 0
 
+            # Stage A: Base difficulty (Official rated vs. Unified unrated estimator)
             if od is not None:
                 time_adj = 0
                 if max_s >= 200 and solvers >= 10:
@@ -1376,7 +1435,6 @@ def annotate_modern_difficulties(
                     if gap < -40:
                         time_adj = max(-320, int(round(gap * 0.45)))
                     elif gap > 120:
-                        # Recent ABC430+ F/G have shorter upsolve accumulation, so gently cap upward shift
                         up_cap = 90 if (series == "abc" and yr >= 2025) else 140
                         time_adj = min(up_cap, int(round(gap * 0.25)))
                 md = max(0, int(round(od + time_adj + era_shift)))
@@ -1384,24 +1442,21 @@ def annotate_modern_difficulties(
             else:
                 md = None
                 mdk = "none"
-                pid_l = str(p.get("id") or "").lower()
-                if pid_l in edpc_modern_abc:
-                    md = edpc_modern_abc[pid_l]
+                if pid_key in curated_anchors:
+                    base_anc = curated_anchors[pid_key]
+                    if max_s >= 20 and solvers > 0:
+                        raw_r = base_curve(solvers / max_s) * float(policy.get("scale", 1.0))
+                        md = max(15, min(3600, int(round(base_anc * 0.85 + raw_r * 0.15))))
+                    else:
+                        md = int(base_anc)
                     mdk = "est"
-                elif pid_l in acl_modern_abc:
-                    md = acl_modern_abc[pid_l]
-                    mdk = "est"
-                elif pid_l in aalc_modern_abc:
-                    md = aalc_modern_abc[pid_l]
-                    mdk = "est"
-                elif series == "typical90":
+                elif policy["mode"] == "typical90_star":
                     m_star = re.search(r"★(\d)", p.get("title") or "")
                     st_num = int(m_star.group(1)) if m_star else None
                     star_d = star_map.get(st_num) if st_num is not None else None
                     if star_d is not None:
                         delta = 0
                         if solvers > 0 and st_num in t90_star_med_log:
-                            # Within-star relative adjustment only (removes 90-problem book attrition)
                             diff_log = t90_star_med_log[st_num] - math.log10(solvers)
                             delta = max(-150, min(150, int(round(diff_log * 350))))
                         md = max(50, star_d + delta)
@@ -1409,56 +1464,37 @@ def annotate_modern_difficulties(
                     elif max_s >= 50 and solvers > 0:
                         md = max(50, base_curve(solvers / max_s) - 350)
                         mdk = "est"
-                elif series in {"tessoku-book", "math-and-algorithm"} and max_s >= 20 and solvers > 0:
-                    # Textbook attrition compression: later chapters have fewer solvers due to drop-off, not just difficulty
-                    raw_d = base_curve(solvers / max_s)
-                    md = max(50, min(1600, int(round(raw_d * 0.58))))
-                    mdk = "est"
-                elif max_s >= 20 and solvers > 0:
-                    ratio_d = base_curve(solvers / max_s)
-                    if contest_anchor_offset is not None:
-                        cohort_off = contest_anchor_offset
-                    elif series == "dp":
-                        cohort_off = -350
-                    elif series == "tdpc":
-                        cohort_off = 100
-                    elif series == "practice2":
-                        cohort_off = 150
-                    elif series == "joi":
-                        cid_l = cid.lower()
-                        if "sp" in cid_l or "sc" in cid_l:
-                            cohort_off = 1500
-                        elif "ho" in cid_l:
-                            cohort_off = 850
-                        elif "joig" in cid_l or "yo1" in cid_l:
-                            cohort_off = 100
-                        else:
-                            cohort_off = 350
+                elif policy["mode"] == "awc_log":
+                    if max_s >= 20 and solvers > 0:
+                        ratio_awc = max(1e-4, min(1.0, solvers / float(max_s)))
+                        slope_boost = max(0.0, min(165.0, 70.0 * math.log2(700.0 / max(40.0, float(max_s)))))
+                        md = max(15, min(3600, int(round(35.0 + (520.0 + slope_boost) * (-math.log2(ratio_awc))))))
+                        mdk = "est"
                     else:
-                        if "all" in rate_change.lower():
-                            cohort_off = 1100
-                        elif "2799" in rate_change:
-                            cohort_off = 750
-                        elif "1999" in rate_change:
-                            cohort_off = 100
-                        elif max_s < 300:
-                            cohort_off = 700
-                        elif max_s < 1000:
-                            cohort_off = 400
-                        elif max_s < 3000:
-                            cohort_off = 200
-                        else:
-                            cohort_off = 0
-                    md = max(0, min(3800, int(round(ratio_d + cohort_off))))
+                        # Brand-new AWC (before Kenkoooo populates solver_count): use empirical 5-problem AWC index medians
+                        awc_new_fallback = {"A": 35, "B": 97, "C": 176, "D": 330, "E": 599}
+                        idx_u = str(p.get("problem_index") or "").strip().upper()
+                        if idx_u in awc_new_fallback:
+                            md = awc_new_fallback[idx_u]
+                            mdk = "est"
+                elif max_s >= 20 and solvers > 0:
+                    scale = float(policy.get("scale", 1.0))
+                    cohort_off = 0 if is_calibrated else compute_cohort_offset(series, cid, max_s, rate_change, contest_anchor_offset)
+                    raw_val = base_curve(solvers / max_s) * scale + cohort_off
+                    md = max(int(policy.get("min_cap", 0)), min(int(policy.get("max_cap", 3800)), int(round(raw_val))))
                     mdk = "est"
 
             base_md = md
             if md is not None and mdk == "est" and series in learned_series_bias:
                 md = max(0, min(3800, md + learned_series_bias[series]))
 
-            pid_key = str(p.get("id") or "").lower()
+            # Stage B: Explicit v2+ AI diff cache override (legacy unversioned entries are auto-ignored)
             ai_rec = ai_cache_map.get(pid_key)
-            if isinstance(ai_rec, dict) and isinstance(ai_rec.get("modern_abc_diff"), (int, float)):
+            if (
+                isinstance(ai_rec, dict)
+                and int(ai_rec.get("schema_version") or 0) >= 2
+                and isinstance(ai_rec.get("modern_abc_diff"), (int, float))
+            ):
                 ai_val = max(0, min(3800, int(round(ai_rec["modern_abc_diff"]))))
                 known_floor = aalc_modern_abc.get(pid_key) or acl_modern_abc.get(pid_key)
                 if known_floor is not None and ai_val < known_floor - 150:
@@ -1472,20 +1508,10 @@ def annotate_modern_difficulties(
                     "r": str(ai_rec.get("reason") or "")[:80],
                 }
 
-            ml_prior = ml_prior_map.get(pid_key)
+            # Stage C: Legacy ml_diff_prior.json retired (v2.27.0) to eliminate stale-file poisoning & PC/test divergence.
             prior_std_est = 180.0 if mdk == "official" else (260.0 if mdk == "ai" else 350.0)
-            if isinstance(ml_prior, dict) and isinstance(ml_prior.get("prior_mean"), (int, float)):
-                if ml_prior.get("is_deflated") and mdk != "ai":
-                    md = max(0, min(3800, int(round(ml_prior["prior_mean"]))))
-                    mdk = "ai"
-                    prior_std_est = float(ml_prior.get("prior_std") or 360.0)
-                    p["ai_diff_info"] = {
-                        "k": None, "i": None, "m": None,
-                        "r": f"MLモデルがAI暴落を検知 (公式 {ml_prior.get('official_diff')} → 内容予測 {md})",
-                    }
-                elif ml_prior.get("prior_std"):
-                    prior_std_est = float(ml_prior["prior_std"])
 
+            # Stage D: User manual diff feedback
             fb_rec = feedback_map.get(pid_key)
             if isinstance(fb_rec, dict) and isinstance(fb_rec.get("felt_diff"), (int, float)):
                 user_d = max(0, min(3800, int(round(fb_rec["felt_diff"]))))
@@ -2019,6 +2045,171 @@ def load_or_init_dashboard_state(
         save_json(state_path, state)
     return state
 
+def build_blue_to_yellow_roadmap(current_rating: int, highest_rating: int) -> list[dict[str, Any]]:
+    """青(1600)→黄(2000) 専用4段階ロードマップ。現在レートに応じてstatusを自動判定する。"""
+    r = max(0, int(current_rating or 0))
+    h = max(r, int(highest_rating or 0))
+
+    def st(lo: int, hi: int) -> str:
+        if r >= hi:
+            return "completed"
+        if h >= 1600 and r >= lo:
+            return "active"
+        if h < 1600 and lo == 1600:
+            return "upcoming"
+        return "upcoming"
+
+    # Ensure exactly one active stage when rating >= 1600 and < 2000
+    s1 = "completed" if r >= 1700 else ("active" if h >= 1600 else "upcoming")
+    s2 = "completed" if r >= 1850 else ("active" if (h >= 1600 and 1700 <= r < 1850) else "upcoming")
+    s3 = "completed" if r >= 1950 else ("active" if (h >= 1600 and 1850 <= r < 1950) else "upcoming")
+    s4 = "completed" if r >= 2000 else ("active" if (h >= 1600 and 1950 <= r < 2000) else "upcoming")
+
+    return [
+        {
+            "id": "y-stage-1",
+            "phase": "Stage 1",
+            "period": "Rate 1600 〜 1700",
+            "title": "青定着 & A〜E 30分ノーペナ安定化",
+            "target": "下限 Perf 1600+ / ABC-Eまで30分以内・青下位(1600–1750)即解",
+            "status": s1,
+            "items": [
+                "A〜Eの実装ミス・コーナーケースWAをゼロにし、F/Gに65分以上残す時間配分を定着",
+                "青下位Diff（1600〜1750）の典型（遅延セグ木・木DP・最短路拡張・二部探索×判定）を15〜25分で完答",
+                "ARC-A/Bの貪欲・構築・偶奇/不変量考察を週2〜3問こなし、初見考察の初速を上げる",
+            ],
+        },
+        {
+            "id": "y-stage-2",
+            "phase": "Stage 2",
+            "period": "Rate 1700 〜 1850",
+            "title": "青上位（1750〜1999）複合典型とARC-B/C突破",
+            "target": "安定 Perf 1750〜1900 / ABC-F 再現率70%+",
+            "status": s2,
+            "items": [
+                "青上位Diff（1750〜1999）を主戦場に、データ構造×DP・グラフ縮約（SCC/2-SAT）・オイラーツアーを自在に運用",
+                "全方位木DP・行列累乗・包除原理・寄与分解（主客転倒）をノーヒントで立てる訓練",
+                "バチャ模擬戦（入青〜入黄セット＋自作初見問題）で初見の複合問題への対応力を鍛える",
+            ],
+        },
+        {
+            "id": "y-stage-3",
+            "phase": "Stage 3",
+            "period": "Rate 1850 〜 1950",
+            "title": "黄入門（2000〜2150）& ABC-G / ARC-C 攻略",
+            "target": "Perf 1950〜2100 連発 / ABC-G下位・ARC-C完答",
+            "status": s3,
+            "items": [
+                "ABC-G下位（1900〜2150）とARC-Cを重点演習し、状態削減・単調性・フロー/燃やす埋める帰着を習得",
+                "HLD（重軽分解）・Convex Hull Trick・Z-algorithm/Suffix Array・Mo's Algorithm を実戦投入",
+                "本番で「15分詰まったら別アプローチへ切り替える」撤退・言い換え判断を徹底",
+            ],
+        },
+        {
+            "id": "y-stage-4",
+            "phase": "Stage 4",
+            "period": "Rate 1950 〜 2000+",
+            "title": "入黄（Rate 2000）達成 & 黄コーダー定着",
+            "target": "Rate 2000（黄色）到達 / 安定 Perf 2000+",
+            "status": s4,
+            "items": [
+                "黄Diff（2000〜2300）の演習＋FPS/NTT・Alien DP・連結成分DPなど上級典型をカバー",
+                "ABC 6完早解き（〜55分）＋G問題45分集中で安定して黄Perf（2000〜2200）を出す型を完成",
+                "全コンテスト振り返り＆自作初見バチャで弱点ジャンルを完全にゼロ化",
+            ],
+        },
+    ]
+
+
+def sync_profile_rating_from_history(
+    state: dict[str, Any],
+    user: str,
+    cache_dir: Path,
+    data_dir: Path,
+    explicit_new_rating: int | None = None,
+) -> bool:
+    """history_<user>.json の最新Ratedコンテスト結果から profile.current_rating / highest_rating とロードマップ進捗を自動更新する。"""
+    prof = state.setdefault("profile", {})
+    changed = False
+
+    history_path = cache_dir / f"history_{user}.json"
+    hist_list = load_json(history_path) if history_path.exists() else []
+    rated_entries = [
+        h for h in (hist_list if isinstance(hist_list, list) else [])
+        if isinstance(h, dict) and h.get("IsRated") and h.get("NewRating") is not None
+    ]
+
+    latest_rate: int | None = None
+    max_rate: int | None = None
+    latest_cname = ""
+    latest_delta: int | None = None
+
+    if rated_entries:
+        try:
+            # Sort by EndTime if present, preserving list order otherwise
+            last_h = rated_entries[-1]
+            latest_rate = int(last_h["NewRating"])
+            old_r = int(last_h.get("OldRating") or latest_rate)
+            latest_delta = latest_rate - old_r
+            latest_cname = str(last_h.get("ContestName") or last_h.get("ContestScreenName") or "")
+            max_rate = max(int(h["NewRating"]) for h in rated_entries)
+        except Exception:
+            latest_rate = None
+
+    if explicit_new_rating is not None and int(explicit_new_rating) > 0:
+        exp_r = int(explicit_new_rating)
+        if latest_rate is None or exp_r != latest_rate:
+            latest_rate = exp_r
+        max_rate = max(int(max_rate or 0), exp_r)
+
+    if latest_rate is not None and latest_rate > 0:
+        if int(prof.get("current_rating") or 0) != latest_rate:
+            prof["current_rating"] = latest_rate
+            changed = True
+        new_high = max(int(prof.get("highest_rating") or 0), int(max_rate or latest_rate), latest_rate)
+        if int(prof.get("highest_rating") or 0) != new_high:
+            prof["highest_rating"] = new_high
+            changed = True
+        if latest_cname and prof.get("latest_contest_name") != latest_cname:
+            prof["latest_contest_name"] = latest_cname
+            changed = True
+        if latest_delta is not None and prof.get("latest_rating_delta") != latest_delta:
+            prof["latest_rating_delta"] = latest_delta
+            changed = True
+
+    cur_r = int(prof.get("current_rating") or 0)
+    high_r = max(cur_r, int(prof.get("highest_rating") or 0))
+
+    # Dynamically update overall roadmap statuses based on rating
+    roadmap = state.get("roadmap")
+    if isinstance(roadmap, list) and len(roadmap) >= 4:
+        if cur_r >= 2000:
+            new_statuses = ["completed", "completed", "completed", "completed"]
+        elif cur_r >= 1800:
+            new_statuses = ["completed", "completed", "completed", "active"]
+        elif high_r >= 1600 or cur_r >= 1600:
+            new_statuses = ["completed", "completed", "active", "upcoming"]
+        elif cur_r >= 1550:
+            new_statuses = ["completed", "active", "upcoming", "upcoming"]
+        else:
+            new_statuses = ["active", "upcoming", "upcoming", "upcoming"]
+        for idx, st_val in enumerate(new_statuses):
+            if roadmap[idx].get("status") != st_val:
+                roadmap[idx]["status"] = st_val
+                changed = True
+
+    # Attach/refresh Blue->Yellow dedicated roadmap
+    new_yellow_rm = build_blue_to_yellow_roadmap(cur_r, high_r)
+    if state.get("roadmap_yellow") != new_yellow_rm:
+        state["roadmap_yellow"] = new_yellow_rm
+        changed = True
+
+    if changed:
+        state["updated_at_jst"] = datetime.now(JST).strftime("%Y-%m-%d %H:%M:%S JST")
+        save_json(data_dir / "dashboard_state.json", state)
+    return changed
+
+
 
 def fetch_or_load_contests(
     cache_dir: Path, force_refresh: bool = False, offline: bool = False
@@ -2026,16 +2217,511 @@ def fetch_or_load_contests(
     contests_path = cache_dir / "contests.json"
     if offline:
         return load_json(contests_path) if contests_path.exists() else []
-    if force_refresh or not is_cache_fresh(contests_path, META_TTL_SEC):
-        print("[sync] Fetching contests.json ...", file=sys.stderr)
+
+
+def fetch_or_load_user_history(
+    user: str, cache_dir: Path, force_refresh: bool = False, offline: bool = False
+) -> list[dict[str, Any]]:
+    history_path = cache_dir / f"history_{user}.json"
+    if offline:
+        return load_json(history_path) if history_path.exists() else []
+    if force_refresh or not is_cache_fresh(history_path, 900):
+        url = f"https://atcoder.jp/users/{quote(user)}/history/json"
+        print(f"[sync] Fetching AtCoder user history ({user}) ...", file=sys.stderr)
         try:
-            contests = rate_limited_get_json(CONTESTS_URL)
-            if isinstance(contests, list):
-                save_json(contests_path, contests)
-                return contests
+            req = Request(url, headers={"User-Agent": "AtCoderCoach/2.27.0 (+https://github.com/kuro00128/atcoder-coach)"})
+            with urlopen(req, timeout=12) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            if isinstance(data, list):
+                save_json(history_path, data)
+                return data
         except Exception as exc:
-            print(f"[warn] Failed to fetch contests.json ({exc}); continuing without live contest check.", file=sys.stderr)
-    return load_json(contests_path) if contests_path.exists() else []
+            print(f"[warn] Failed to fetch AtCoder user history ({exc}); using cache.", file=sys.stderr)
+    return load_json(history_path) if history_path.exists() else []
+
+
+def compute_bayesian_practice_profile(
+    catalog: dict[str, dict[str, Any]],
+    stats: dict[str, Any],
+    data_dir: Path | None = None,
+    tag_map: dict[str, list[str]] | None = None,
+) -> dict[str, Any]:
+    """階層ベイズ（正規-正規共役更新）で、
+    (A) コンテスト本番中の自力戦績（時間外Upsolveを完全除外）と
+    (B) このコーチシステム内で解いている問題の解かれ具合（バチャ・今日のプラン・レビュー・体感投票・苦手カルテ）
+    の2つの純粋な自力実戦データを主軸に、コンテスト系列別(ABC/ARC/AGC/他)＆分野別(6分野)の
+    最適出題オフセットを算出する。査定Diff自体は一切変更しない。
+    符号規約: 正(+)=得意なので高めDiffを出題 / 負(-)=苦手なので低めDiffで無理なく練習。
+    """
+    ac_map = stats.get("ac_problems") or {}
+    att_set = stats.get("attempted_only") or set()
+    ddir = data_dir or (REPO_ROOT / "data")
+    cdir = ddir / "cache"
+    tmap = tag_map if tag_map is not None else load_merged_problem_tags(ddir)
+    topic_keys = ("dp", "ds", "graph", "math", "adhoc", "special")
+
+    def _p75(vals: list[int]) -> float | None:
+        if not vals:
+            return None
+        sv = sorted(vals)
+        idx = min(len(sv) - 1, int(round(0.75 * (len(sv) - 1))))
+        return float(sv[idx])
+
+    def _pid_series(pid_l: str, fallback: str | None = None) -> str:
+        s = (catalog.get(pid_l) or {}).get("series") or fallback or ""
+        s = str(s).strip().lower()
+        if s in {"abc", "arc", "agc"}:
+            return s
+        if pid_l.startswith("abc"):
+            return "abc"
+        if pid_l.startswith("arc"):
+            return "arc"
+        if pid_l.startswith("agc"):
+            return "agc"
+        return "other"
+
+    def _pid_topics(pid_l: str) -> list[str]:
+        return [fk for fk in topic_keys if problem_matches_focus(pid_l, fk, tmap)]
+
+    # --- Extract strictly In-Contest (non-Upsolve) performance from contests.json + submissions_*.json ---
+    in_contest_ac: dict[str, int] = {}
+    in_contest_fail: dict[str, int] = {}
+    contest_ac_set: dict[str, set[str]] = defaultdict(set)
+    contest_att_set: dict[str, set[str]] = defaultdict(set)
+    contest_start: dict[str, int] = {}
+    try:
+        c_path = cdir / "contests.json"
+        sub_files = sorted(cdir.glob("submissions_*.json"))
+        if c_path.exists() and sub_files:
+            contests_raw = load_json(c_path)
+            cmap = {
+                str(c["id"]): (int(c.get("start_epoch_second") or 0), int(c.get("duration_second") or 0))
+                for c in (contests_raw if isinstance(contests_raw, list) else [])
+                if isinstance(c, dict) and c.get("id")
+            }
+            subs_raw = load_json(sub_files[0])
+            for s in (subs_raw if isinstance(subs_raw, list) else []):
+                if not isinstance(s, dict):
+                    continue
+                cid = str(s.get("contest_id") or "")
+                pid_l = str(s.get("problem_id") or "").lower()
+                ep = int(s.get("epoch_second") or 0)
+                res = str(s.get("result") or "")
+                if cid in cmap and pid_l:
+                    st_ep, dur_sec = cmap[cid]
+                    if st_ep > 0 and dur_sec > 0 and st_ep <= ep <= st_ep + dur_sec:
+                        contest_start[cid] = st_ep
+                        contest_att_set[cid].add(pid_l)
+                        if res == "AC":
+                            if pid_l not in in_contest_ac or ep < in_contest_ac[pid_l]:
+                                in_contest_ac[pid_l] = ep
+                            contest_ac_set[cid].add(pid_l)
+            for cid, pids in contest_att_set.items():
+                st_ep = contest_start.get(cid, 0)
+                for pid_l in pids:
+                    if pid_l not in in_contest_ac:
+                        if pid_l not in in_contest_fail or st_ep > in_contest_fail[pid_l]:
+                            in_contest_fail[pid_l] = st_ep
+    except Exception:
+        pass
+
+    # Compute recent ABC in-contest reference ceiling (average of top solved diff over last 20 rated/participated ABCs)
+    recent_abc_cids = sorted([c for c in contest_start if c.startswith("abc")], key=lambda c: contest_start[c], reverse=True)[:20]
+    abc_contest_maxes = []
+    for cid in recent_abc_cids:
+        ds = [int(catalog[p]["difficulty"]) for p in contest_ac_set[cid] if p in catalog and catalog[p].get("difficulty") is not None]
+        if ds:
+            abc_contest_maxes.append(max(ds))
+    abc_in_contest_ref = (sum(abc_contest_maxes) / len(abc_contest_maxes)) if abc_contest_maxes else 1300.0
+
+    # --- Layer 1: Weak Prior (strictly conservative on ARC/AGC; gently zero-centered on topics) ---
+    tagged_ac_diffs = [
+        int(catalog[pid]["difficulty"])
+        for pid in ac_map
+        if pid in catalog
+        and catalog[pid].get("difficulty") is not None
+        and any(problem_matches_focus(pid, fk, tmap) for fk in topic_keys)
+    ]
+    tagged_ref = _p75(tagged_ac_diffs) or 1650.0
+
+    # --- Layer 2: Pure Self-Solve Evidence (In-Contest + Coach-System Live Data; NO Upsolve inflation) ---
+    ser_wy: dict[str, float] = defaultdict(float)
+    ser_w: dict[str, float] = defaultdict(float)
+    ser_n: dict[str, int] = defaultdict(int)
+    top_wy: dict[str, float] = defaultdict(float)
+    top_w: dict[str, float] = defaultdict(float)
+    top_n: dict[str, int] = defaultdict(int)
+    source_counts: dict[str, int] = {
+        "vcon": 0,
+        "daily_plan": 0,
+        "diff_feedback": 0,
+        "review_queue": 0,
+        "contest_reviews": 0,
+        "weakness_logs": 0,
+        "weekly_tasks": 0,
+        "in_contest": 0,
+    }
+
+    def _add_obs(pid_l: str, y_val: float, weight: float, source_key: str, extra_topics: list[str] | None = None, ser_hint: str | None = None) -> None:
+        if weight <= 0.0:
+            return
+        y_c = max(-350.0, min(260.0, float(y_val)))
+        ser = _pid_series(pid_l, ser_hint)
+        ser_wy[ser] += weight * y_c
+        ser_w[ser] += weight
+        ser_n[ser] += 1
+        topics = _pid_topics(pid_l)
+        if extra_topics:
+            for et in extra_topics:
+                if et in topic_keys and et not in topics:
+                    topics.append(et)
+        for fk in topics:
+            top_wy[fk] += weight * y_c
+            top_w[fk] += weight
+            top_n[fk] += 1
+        source_counts[source_key] = source_counts.get(source_key, 0) + 1
+
+    def _add_series_only_obs(ser: str, y_val: float, weight: float, source_key: str) -> None:
+        if weight <= 0.0:
+            return
+        y_c = max(-350.0, min(260.0, float(y_val)))
+        ser_wy[ser] += weight * y_c
+        ser_w[ser] += weight
+        ser_n[ser] += 1
+        source_counts[source_key] = source_counts.get(source_key, 0) + 1
+
+    # 2a. Virtual Contest history (data/vcon_history.json) — primary coach self-solve data
+    try:
+        vh_path = ddir / "vcon_history.json"
+        if vh_path.exists():
+            vh_list = load_json(vh_path)
+            if isinstance(vh_list, list):
+                for idx, entry in enumerate(vh_list[:30]):
+                    if not isinstance(entry, dict):
+                        continue
+                    decay = 0.88 ** idx
+                    for pr in (entry.get("problems") or []):
+                        if not isinstance(pr, dict):
+                            continue
+                        pid_l = str(pr.get("id") or pr.get("problem_id") or "").lower()
+                        if not pid_l:
+                            continue
+                        res = str(pr.get("result") or "").upper()
+                        wa = int(pr.get("wa") or 0)
+                        was_ac = bool(pr.get("was_already_ac"))
+                        w_base = (0.55 if was_ac else 1.6) * decay
+                        if res == "AC":
+                            if wa == 0:
+                                _add_obs(pid_l, 135.0, w_base, "vcon")
+                            elif wa == 1:
+                                _add_obs(pid_l, 20.0, w_base * 0.85, "vcon")
+                            else:
+                                _add_obs(pid_l, -65.0, w_base * 0.9, "vcon")
+                        elif res in {"WA", "TLE", "RE", "未AC", "UNSOLVED", "ATTEMPTED", "FAIL"}:
+                            _add_obs(pid_l, -185.0, w_base, "vcon")
+    except Exception:
+        pass
+
+    # 2b. Difficulty felt feedback (data/diff_feedback.json)
+    try:
+        fb_map = load_diff_feedback(ddir)
+        for pid_k, fb_v in (fb_map.items() if isinstance(fb_map, dict) else []):
+            if not isinstance(fb_v, dict):
+                continue
+            pid_l = str(pid_k).lower()
+            felt = fb_v.get("felt_diff")
+            base = fb_v.get("base_diff")
+            if base is None and pid_l in catalog:
+                base = catalog[pid_l].get("difficulty")
+            if felt is not None and base is not None:
+                felt_delta = float(base) - float(felt)
+                _add_obs(pid_l, felt_delta, 1.35, "diff_feedback", ser_hint=fb_v.get("series"))
+    except Exception:
+        pass
+
+    # 2c. Review queue (data/review_queue.json)
+    try:
+        rq_path = ddir / "review_queue.json"
+        if rq_path.exists():
+            rq_list = load_json(rq_path)
+            if isinstance(rq_list, list):
+                for idx, item in enumerate(rq_list[:40]):
+                    if not isinstance(item, dict):
+                        continue
+                    pid_l = str(item.get("problem_id") or "").lower()
+                    if not pid_l:
+                        continue
+                    cat = str(item.get("category") or "")
+                    done_mult = 0.45 if str(item.get("status") or "") == "done" else 1.0
+                    decay = 0.94 ** idx
+                    if cat == "未AC":
+                        _add_obs(pid_l, -135.0, 1.0 * done_mult * decay, "review_queue")
+                    elif cat == "苦戦AC":
+                        _add_obs(pid_l, -65.0, 0.8 * done_mult * decay, "review_queue")
+                    elif cat == "時間超過AC":
+                        _add_obs(pid_l, -45.0, 0.7 * done_mult * decay, "review_queue")
+    except Exception:
+        pass
+
+    # 2d. Contest AI code reviews (data/contest_reviews.json)
+    try:
+        cr_path = ddir / "contest_reviews.json"
+        if cr_path.exists():
+            cr_obj = load_json(cr_path)
+            for _cid_k, cval in (cr_obj.items() if isinstance(cr_obj, dict) else []):
+                if not isinstance(cval, dict):
+                    continue
+                pr_map = cval.get("problem_reviews") or {}
+                for pid_k, r in (pr_map.items() if isinstance(pr_map, dict) else []):
+                    if not isinstance(r, dict):
+                        continue
+                    pid_l = str(pid_k).lower()
+                    ctags = [str(t) for t in (r.get("cause_tags") or [])]
+                    extra_t = ["adhoc"] if "考察漏れ" in ctags else []
+                    if r.get("verdict") == "AC" and "特に無し" in ctags and not r.get("wa_to_ac"):
+                        _add_obs(pid_l, 115.0, 1.2, "contest_reviews")
+                    elif r.get("wa_to_ac"):
+                        _add_obs(pid_l, -60.0, 1.0, "contest_reviews", extra_topics=extra_t)
+                    elif any(t in ctags for t in ("考察漏れ", "実装バグ", "コーナーケース")):
+                        _add_obs(pid_l, -140.0, 1.25, "contest_reviews", extra_topics=extra_t)
+    except Exception:
+        pass
+
+    # 2e. Coach dashboard state (weakness_logs + weekly_tasks)
+    try:
+        st_path = ddir / "dashboard_state.json"
+        if st_path.exists():
+            st_obj = load_json(st_path)
+            for idx, wl in enumerate((st_obj.get("weakness_logs") or [])[:45]):
+                if not isinstance(wl, dict):
+                    continue
+                pid_l = str(wl.get("problem_id") or "").lower()
+                if not pid_l:
+                    continue
+                tags = [str(t) for t in (wl.get("tags") or [])]
+                st_txt = str(wl.get("status") or "")
+                decay = 0.94 ** idx
+                extra_t = ["adhoc"] if "考察漏れ" in tags else []
+                if "未AC" in st_txt:
+                    _add_obs(pid_l, -125.0, 0.95 * decay, "weakness_logs", extra_topics=extra_t)
+                else:
+                    _add_obs(pid_l, -50.0, 0.65 * decay, "weakness_logs", extra_topics=extra_t)
+            for wt in (st_obj.get("weekly_tasks") or []):
+                if not isinstance(wt, dict) or not wt.get("done"):
+                    continue
+                pid_l = str(wt.get("problem_id") or "").lower()
+                if pid_l:
+                    _add_obs(pid_l, 80.0, 0.85, "weekly_tasks")
+    except Exception:
+        pass
+
+    # 2f. Daily Plan completion & SR ratings (data/daily_plan.json: plans[date].items)
+    try:
+        dp_path = ddir / "daily_plan.json"
+        if dp_path.exists():
+            dp_obj = load_json(dp_path)
+            plans_dict = (dp_obj.get("plans") or {}) if isinstance(dp_obj, dict) else {}
+            plan_dates = sorted(plans_dict.keys(), reverse=True)[:14]
+            seen_dp_pids: set[str] = set()
+            for d_idx, d_key in enumerate(plan_dates):
+                day_plan = plans_dict.get(d_key) or {}
+                if not isinstance(day_plan, dict):
+                    continue
+                decay = 0.90 ** d_idx
+                for it in (day_plan.get("items") or []):
+                    if not isinstance(it, dict):
+                        continue
+                    pid_l = str(it.get("problem_id") or it.get("id") or "").lower()
+                    if not pid_l or pid_l in seen_dp_pids:
+                        continue
+                    sr = str(it.get("sr_rating") or "").strip().lower()
+                    is_done = bool(it.get("done"))
+                    is_reac = str(it.get("kind") or "") == "reac"
+                    w_mult = 0.7 if is_reac else 1.15
+                    if sr == "easy":
+                        _add_obs(pid_l, 145.0, 1.25 * w_mult * decay, "daily_plan")
+                        seen_dp_pids.add(pid_l)
+                    elif sr == "good":
+                        _add_obs(pid_l, 85.0, 1.0 * w_mult * decay, "daily_plan")
+                        seen_dp_pids.add(pid_l)
+                    elif sr == "hard":
+                        _add_obs(pid_l, -75.0, 1.1 * w_mult * decay, "daily_plan")
+                        seen_dp_pids.add(pid_l)
+                    elif sr == "again":
+                        _add_obs(pid_l, -155.0, 1.25 * w_mult * decay, "daily_plan")
+                        seen_dp_pids.add(pid_l)
+                    elif is_done:
+                        _add_obs(pid_l, 90.0, 0.95 * w_mult * decay, "daily_plan")
+                        seen_dp_pids.add(pid_l)
+                    elif pid_l in att_set:
+                        _add_obs(pid_l, -125.0, 1.05 * decay, "daily_plan")
+                        seen_dp_pids.add(pid_l)
+    except Exception:
+        pass
+
+    # 2g. Strictly In-Contest performance (NO Upsolve!): recent in-contest ACs, in-contest fails, and 0-AC contests
+    try:
+        # Recent in-contest ACs (top 20 most recent with Diff >= 1000)
+        ic_ac_sorted = sorted(
+            [(ep, pid_l, int(catalog[pid_l]["difficulty"])) for pid_l, ep in in_contest_ac.items() if pid_l in catalog and catalog[pid_l].get("difficulty") is not None and int(catalog[pid_l]["difficulty"]) >= 1000],
+            reverse=True,
+        )[:20]
+        for idx, (_ep, pid_l, diff_v) in enumerate(ic_ac_sorted):
+            decay = 0.92 ** idx
+            # Relative to recent ABC in-contest reference
+            rel_y = max(-100.0, min(160.0, (diff_v - abc_in_contest_ref) * 0.45 + 65.0))
+            _add_obs(pid_l, rel_y, 0.75 * decay, "in_contest")
+
+        # Recent in-contest failures (submitted during contest but failed to AC)
+        ic_fail_sorted = sorted(
+            [(ep, pid_l) for pid_l, ep in in_contest_fail.items() if pid_l in catalog],
+            reverse=True,
+        )[:20]
+        for idx, (_ep, pid_l) in enumerate(ic_fail_sorted):
+            decay = 0.92 ** idx
+            _add_obs(pid_l, -150.0, 0.85 * decay, "in_contest")
+
+        # Explicit 0-AC contest penalty (especially impactful for ARC/AGC where 0-AC occurs)
+        for ser_k in ("arc", "agc", "abc"):
+            ser_cids = sorted([c for c in contest_start if c.startswith(ser_k)], key=lambda c: contest_start[c], reverse=True)[:10]
+            for idx, cid in enumerate(ser_cids):
+                if len(contest_ac_set[cid]) == 0:
+                    decay = 0.88 ** idx
+                    _add_series_only_obs(ser_k, -320.0, 1.5 * decay, "in_contest")
+    except Exception:
+        pass
+
+    # --- Posterior Computation: Series (ABC / ARC / AGC / other) ---
+    # Conservative ad-hoc priors for ARC (-250) and AGC (-400) until in-contest/coach self-solves prove otherwise
+    series_cfg = {
+        "abc": (0.0, 10.0, -75, 100),
+        "arc": (-250.0, 4.5, -450, 100),
+        "agc": (-400.0, 4.0, -500, 50),
+        "other": (-150.0, 4.5, -300, 150),
+    }
+    series_deltas: dict[str, int] = {}
+    series_meta: dict[str, dict[str, Any]] = {}
+    for ser_k, (prior_mu, coach_tau, lo_b, hi_b) in series_cfg.items():
+        if ser_k == "other":
+            s_ic_ac = [
+                int(catalog[pid]["difficulty"])
+                for pid in in_contest_ac
+                if pid in catalog and catalog[pid].get("series") not in {"abc", "arc", "agc"} and catalog[pid].get("difficulty") is not None
+            ]
+            s_ic_fail = sum(1 for pid in in_contest_fail if pid in catalog and catalog[pid].get("series") not in {"abc", "arc", "agc"})
+        else:
+            s_ic_ac = [
+                int(catalog[pid]["difficulty"])
+                for pid in in_contest_ac
+                if pid in catalog and catalog[pid].get("series") == ser_k and catalog[pid].get("difficulty") is not None
+            ]
+            s_ic_fail = sum(1 for pid in in_contest_fail if pid in catalog and catalog[pid].get("series") == ser_k)
+
+        cw = ser_w.get(ser_k, 0.0)
+        cwy = ser_wy.get(ser_k, 0.0)
+        post_mean = (coach_tau * prior_mu + cwy) / (coach_tau + cw)
+        val = int(round(post_mean))
+        val = max(lo_b, min(hi_b, val))
+        series_deltas[ser_k] = val
+        series_meta[ser_k] = {
+            "delta": val,
+            "prior_delta": int(round(prior_mu)),
+            "coach_samples": ser_n.get(ser_k, 0),
+            "coach_weight": round(cw, 2),
+            "coach_mean": round(cwy / cw, 1) if cw > 0 else None,
+            "in_contest_ac": len(s_ic_ac),
+            "in_contest_fail": s_ic_fail,
+            "in_contest_p75": round(_p75(s_ic_ac)) if s_ic_ac else None,
+        }
+
+    # --- Posterior Computation: 6 Genres (very weak prior + pure self-solve/coach Bayesian update) ---
+    topic_deltas: dict[str, int] = {}
+    topic_meta: dict[str, dict[str, Any]] = {}
+    coach_tau_t = 3.5
+    hist_tau_t = 35.0  # weak prior so Upsolve history never dominates coach self-solve results
+    for fk in topic_keys:
+        t_ac = [
+            int(catalog[pid]["difficulty"])
+            for pid in ac_map
+            if pid in catalog and catalog[pid].get("difficulty") is not None and problem_matches_focus(pid, fk, tmap)
+        ]
+        t_ic_ac = sum(1 for pid in in_contest_ac if pid in catalog and problem_matches_focus(pid, fk, tmap))
+        t_ic_fail = sum(1 for pid in in_contest_fail if pid in catalog and problem_matches_focus(pid, fk, tmap))
+        t_p75 = _p75(t_ac)
+        n_t = len(t_ac)
+        if t_p75 is not None and n_t >= 3:
+            emp_delta = float(t_p75 - tagged_ref)
+            prior_mu = (hist_tau_t * 0.0 + n_t * emp_delta) / (hist_tau_t + n_t)
+            prior_mu = max(-75.0, min(75.0, prior_mu))
+        else:
+            prior_mu = 0.0
+
+        cw = top_w.get(fk, 0.0)
+        cwy = top_wy.get(fk, 0.0)
+        post_mean = (coach_tau_t * prior_mu + cwy) / (coach_tau_t + cw)
+        val = int(round(post_mean))
+        val = max(-250, min(225, val))
+        topic_deltas[fk] = val
+        topic_meta[fk] = {
+            "label": FOCUS_MODES[fk]["short_label"],
+            "delta": val,
+            "prior_delta": int(round(prior_mu)),
+            "coach_samples": top_n.get(fk, 0),
+            "coach_weight": round(cw, 2),
+            "coach_mean": round(cwy / cw, 1) if cw > 0 else None,
+            "in_contest_ac": t_ic_ac,
+            "in_contest_fail": t_ic_fail,
+            "p75_diff": round(t_p75) if t_p75 is not None else None,
+        }
+
+    total_coach_events = sum(source_counts.values())
+    return {
+        "series_deltas": series_deltas,
+        "topic_deltas": topic_deltas,
+        "series_meta": series_meta,
+        "topic_meta": topic_meta,
+        "abc_in_contest_ref": round(abc_in_contest_ref),
+        "tagged_p75_diff": round(tagged_ref),
+        "coach_total_events": total_coach_events,
+        "coach_sources": source_counts,
+        # Backward-compatible summary keys (positive magnitude of downward cushion)
+        "arc": max(0, -series_deltas.get("arc", -250)),
+        "agc": max(0, -series_deltas.get("agc", -400)),
+    }
+
+
+def compute_adaptive_adhoc_offsets(
+    catalog: dict[str, dict[str, Any]],
+    stats: dict[str, Any],
+    data_dir: Path | None = None,
+    tag_map: dict[str, list[str]] | None = None,
+) -> dict[str, Any]:
+    """Backward-compatible alias returning the full Bayesian practice profile."""
+    return compute_bayesian_practice_profile(catalog, stats, data_dir=data_dir, tag_map=tag_map)
+
+
+def _problem_bayesian_diff_delta(
+    p: dict[str, Any],
+    tag_map: dict[str, list[str]] | None = None,
+    bayes_profile: dict[str, Any] | None = None,
+) -> int:
+    """問題ごとの階層ベイズ出題シフト量（+なら高めを出題、-なら低めを出題）。査定Diff自体は変えない。"""
+    if not bayes_profile:
+        s = str(p.get("series") or "").strip().lower()
+        return -200 if s == "arc" else (-350 if s == "agc" else 0)
+    ser = str(p.get("series") or "").strip().lower()
+    s_key = ser if ser in {"abc", "arc", "agc"} else "other"
+    s_delta = int((bayes_profile.get("series_deltas") or {}).get(s_key, 0))
+
+    t_deltas_map = bayes_profile.get("topic_deltas") or {}
+    t_vals: list[int] = []
+    if tag_map:
+        pid_l = str(p.get("id") or "").lower()
+        for fk in ("dp", "ds", "graph", "math", "adhoc", "special"):
+            if problem_matches_focus(pid_l, fk, tag_map) and fk in t_deltas_map:
+                t_vals.append(int(t_deltas_map[fk]))
+    t_delta = int(round(sum(t_vals) / len(t_vals))) if t_vals else 0
+    return max(-500, min(300, s_delta + t_delta))
 
 
 FOCUS_MODES: dict[str, dict[str, Any]] = {
@@ -2373,7 +3059,7 @@ WEEKDAY_THEMES: dict[int, dict[str, Any]] = {
         "desc": "土曜ABCの取りこぼし回収と、過去苦戦した既AC問題の再定着を最優先",
         "unsolved_focus": [
             {"role": "直近取りこぼし/Attempted回収", "min_diff": 1100, "max_diff": 1850, "prefer_recent": True, "target_min": 30},
-            {"role": "水〜青下位 補強", "min_diff": 1350, "max_diff": 1750, "prefer_recent": False, "target_min": 25},
+            {"role": "水〜青下位 補強（全コンテスト）", "min_diff": 1350, "max_diff": 1750, "series": "all", "prefer_recent": False, "target_min": 25},
         ],
     },
     1: {
@@ -2382,7 +3068,7 @@ WEEKDAY_THEMES: dict[int, dict[str, Any]] = {
         "desc": "年度内入青（Rate 1600）に向けた青下位〜中位（ABC-E/F・ARC-B/C）の集中突破",
         "unsolved_focus": [
             {"role": "青Diff 主戦場（ABC-E/F）", "min_diff": 1600, "max_diff": 1850, "series": "abc", "target_min": 35},
-            {"role": "青上位 ストレッチ", "min_diff": 1750, "max_diff": 1999, "series": "abc_arc", "target_min": 40},
+            {"role": "青上位 ストレッチ（全コンテスト）", "min_diff": 1750, "max_diff": 1999, "series": "all", "target_min": 40},
         ],
     },
     2: {
@@ -2401,7 +3087,7 @@ WEEKDAY_THEMES: dict[int, dict[str, Any]] = {
         "desc": "3回に1回の事故を根絶するため、未ACで残っている緑〜水Diff（Attempted優先）を潰す",
         "unsolved_focus": [
             {"role": "緑Diff 穴埋め（ノーペナ目標）", "min_diff": 800, "max_diff": 1199, "series": "abc_arc", "target_min": 15},
-            {"role": "水Diff 穴埋め（Attempted優先）", "min_diff": 1200, "max_diff": 1599, "series": "abc_arc", "target_min": 25},
+            {"role": "水Diff 穴埋め（全コンテスト・Attempted優先）", "min_diff": 1200, "max_diff": 1599, "series": "all", "target_min": 25},
         ],
     },
     4: {
@@ -2428,7 +3114,7 @@ WEEKDAY_THEMES: dict[int, dict[str, Any]] = {
         "desc": "まとまった時間を活かして ARC / 青上位(1750–2100) で考察力と発想の幅を広げる",
         "unsolved_focus": [
             {"role": "ARC 考察トレーニング", "min_diff": 1500, "max_diff": 1950, "series": "arc", "target_min": 40},
-            {"role": "青上位〜黄入門チャレンジ", "min_diff": 1800, "max_diff": 2120, "series": "abc_arc", "target_min": 45},
+            {"role": "青上位〜黄入門チャレンジ（全コンテスト）", "min_diff": 1800, "max_diff": 2120, "series": "all", "target_min": 45},
         ],
     },
 }
@@ -2562,6 +3248,85 @@ def collect_beneficial_reac_candidates(
     return candidates
 
 
+def compute_feedback_practice_profile(
+    data_dir: Path,
+    state: dict[str, Any],
+    review_queue: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Subtly model future practice preferences from contest retrospectives, weakness logs, and felt-diff feedback."""
+    tag_counts: Counter[str] = Counter()
+    for wl in (state.get("weakness_logs") or [])[:30]:
+        if not isinstance(wl, dict):
+            continue
+        for t in wl.get("tags") or []:
+            ts = str(t).strip()
+            if ts and ts not in {"特に無し", "未分析"}:
+                tag_counts[ts] += 1
+
+    # Also scan recent contest review memos/AI summaries for recurring algorithm/mistake themes
+    cr_path = data_dir / "contest_reviews.json"
+    if cr_path.exists():
+        try:
+            cr_map = json.loads(cr_path.read_text(encoding="utf-8"))
+            if isinstance(cr_map, dict):
+                recent_crs = sorted(
+                    cr_map.values(),
+                    key=lambda x: str((x or {}).get("updated_at") or ""),
+                    reverse=True,
+                )[:10]
+                theme_kws = [
+                    ("DP", ["dp", "動的計画", "期待値"]),
+                    ("グラフ", ["グラフ", "最短路", "bfs", "dfs", "木", "tree", "scc", "フロー"]),
+                    ("二分探索", ["二分探索", "単調性", "めぐる式"]),
+                    ("整数・数学", ["素数", "mod", "数学", "数え上げ", "組合せ", "gcd", "xor"]),
+                    ("データ構造", ["セグ木", "segtree", "union-find", "dsu", "bit", "heap"]),
+                    ("コーナーケース", ["コーナーケース", "オーバーフロー", "境界", "制約"]),
+                    ("考察漏れ", ["考察", "言い換え", "実験", "法則"]),
+                ]
+                for cr in recent_crs:
+                    if not isinstance(cr, dict):
+                        continue
+                    blob = (str(cr.get("memo") or "") + " " + str(cr.get("ai_summary") or "")).lower()
+                    if not blob.strip():
+                        continue
+                    for label, kws in theme_kws:
+                        if any(kw in blob for kw in kws):
+                            tag_counts[label] += 1
+        except Exception:
+            pass
+
+    top_weak_tags = [t for t, _ in tag_counts.most_common(5)]
+
+    # Gentle difficulty comfort shift from user felt-diff feedback (clamped to [-120, +120])
+    diff_bias = 0
+    fb_map = load_diff_feedback(data_dir)
+    if fb_map:
+        deltas: list[float] = []
+        for rec in fb_map.values():
+            if not isinstance(rec, dict):
+                continue
+            felt = rec.get("felt_diff")
+            base = rec.get("base_diff")
+            if isinstance(felt, (int, float)) and isinstance(base, (int, float)):
+                deltas.append(float(felt) - float(base))
+        if len(deltas) >= 3:
+            avg_delta = sum(deltas) / len(deltas)
+            # If user feels problems are harder (+delta), slightly soften target window (-shift)
+            diff_bias = max(-120, min(120, int(round(-0.35 * avg_delta))))
+
+    parts: list[str] = []
+    if top_weak_tags:
+        parts.append(f"弱点補強: {'・'.join(top_weak_tags[:3])}")
+    if diff_bias != 0:
+        parts.append(f"体感Diff微調整: {diff_bias:+d}")
+    return {
+        "weak_tags": top_weak_tags,
+        "diff_bias": diff_bias,
+        "feedback_count": len(fb_map),
+        "summary_note": " / ".join(parts) if parts else "標準バランス（フィードバック蓄積で自動微調整）",
+    }
+
+
 def _pick_daily_unsolved(
     catalog: dict[str, dict[str, Any]],
     stats: dict[str, Any],
@@ -2570,11 +3335,14 @@ def _pick_daily_unsolved(
     review_queue: list[dict[str, Any]],
     focus: str = "balanced",
     tag_map: dict[str, list[str]] | None = None,
+    practice_profile: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     ac_set = set(stats["ac_problems"].keys())
     att_set = stats["attempted_only"]
-    lo = int(spec.get("min_diff", 1200))
-    hi = int(spec.get("max_diff", 1850))
+    bias = int((practice_profile or {}).get("diff_bias") or 0)
+    weak_tags_set = {str(t).lower() for t in ((practice_profile or {}).get("weak_tags") or [])}
+    lo = max(0, int(spec.get("min_diff", 1200)) + bias)
+    hi = min(3800, max(lo + 200, int(spec.get("max_diff", 1850)) + bias))
     series = str(spec.get("series") or "abc_arc")
     prefer_recent = bool(spec.get("prefer_recent", False))
     fk = normalize_focus_mode(focus)
@@ -2621,8 +3389,8 @@ def _pick_daily_unsolved(
             return {
                 "problem_id": chosen["id"],
                 "title": chosen["title"],
-                "difficulty": chosen["difficulty"],
-                "color": chosen["color"],
+                "difficulty": eff_d if eff_d is not None else chosen["difficulty"],
+                "color": eff_col if eff_d is not None else chosen["color"],
                 "band": chosen["band"],
                 "url": chosen["url"],
                 "reason": reason,
@@ -2659,13 +3427,17 @@ def _pick_daily_unsolved(
                 "target_min": int(spec.get("target_min", 25)),
             }
 
+    adaptive_offsets = compute_bayesian_practice_profile(catalog, stats, data_dir=None, tag_map=tmap)
     def collect(d_lo: int, d_hi: int, sc: str) -> list[dict[str, Any]]:
         out = []
         for pid, p in catalog.items():
             if pid in ac_set or pid in exclude_ids:
                 continue
             d = p.get("modern_diff") if p.get("modern_diff") is not None else p["difficulty"]
-            if d is None or d < d_lo or d > d_hi:
+            b_delta = _problem_bayesian_diff_delta(p, tmap, adaptive_offsets)
+            eff_lo = max(0, d_lo + b_delta)
+            eff_hi = max(200, d_hi + b_delta)
+            if d is None or d < eff_lo or d > eff_hi:
                 continue
             if sc == "abc" and p["series"] != "abc":
                 continue
@@ -2694,8 +3466,24 @@ def _pick_daily_unsolved(
         reason = f"直近ABC（{chosen['contest_id'].upper()}）の未AC回収"
     else:
         pool.sort(key=lambda x: -x["contest_num"])
-        chosen = random.choice(pool[: min(45, len(pool))])
-        reason = f"今日のテーマ『{spec.get('role', '未AC演習')}』（Diff {chosen['difficulty']} {chosen['color']}）"
+        top_cands = pool[: min(45, len(pool))]
+        if weak_tags_set:
+            scored = []
+            for cand in top_cands:
+                ctags = {str(t).lower() for t in tmap.get(cand["id"].lower(), [])}
+                ov = [t for t in ctags if any(wt in t or t in wt for wt in weak_tags_set)]
+                scored.append((len(ov), cand, ov))
+            scored.sort(key=lambda x: -x[0])
+            if scored and scored[0][0] > 0:
+                matched_top = [x for x in scored if x[0] > 0][:10]
+                _, chosen, ov_tags = random.choice(matched_top)
+                reason = f"フィードバック補強({'/'.join(ov_tags[:2])})×『{spec.get('role', '未AC演習')}』（Diff {chosen.get('modern_diff') or chosen['difficulty']} {chosen.get('modern_color') or chosen['color']}）"
+            else:
+                chosen = random.choice(top_cands)
+                reason = f"今日のテーマ『{spec.get('role', '未AC演習')}』（Diff {chosen.get('modern_diff') or chosen['difficulty']} {chosen.get('modern_color') or chosen['color']}）"
+        else:
+            chosen = random.choice(top_cands)
+            reason = f"今日のテーマ『{spec.get('role', '未AC演習')}』（Diff {chosen.get('modern_diff') or chosen['difficulty']} {chosen.get('modern_color') or chosen['color']}）"
 
     return {
         "problem_id": chosen["id"],
@@ -2751,6 +3539,9 @@ def generate_daily_plan(
         if "focus" not in existing:
             existing["focus"] = fk
             existing["focus_label"] = focus_label
+            auto_changed = True
+        if "practice_profile" not in existing:
+            existing["practice_profile"] = compute_feedback_practice_profile(data_dir, state, review_queue)
             auto_changed = True
         for it in existing.get("items", []):
             if it.get("problem_id") in today_ac_pids and not it.get("done"):
@@ -2829,11 +3620,81 @@ def generate_daily_plan(
         )
         slot_idx += 1
 
+    practice_profile = compute_feedback_practice_profile(data_dir, state, review_queue)
+    ac_set_for_retry = set(stats.get("ac_problems", set()))
+    due_unsolved_retries: list[tuple[int, str, str, dict[str, Any]]] = []
+    for r_pid, r_entry in (store.get("sr_schedule", {}) or {}).items():
+        if not isinstance(r_entry, dict):
+            continue
+        if r_pid in used_ids or r_pid in ac_set_for_retry or r_pid not in catalog:
+            continue
+        is_retry_rec = (r_entry.get("kind") in {"unsolved_retry", "unsolved_stuck"}) or (r_entry.get("rating") == "unsolved")
+        due_str = str(r_entry.get("next_due_date") or "")
+        if not is_retry_rec or not due_str or due_str > today_iso:
+            continue
+        focus_priority = 0 if (fk == "balanced" or problem_matches_focus(r_pid, fk, tag_map)) else 1
+        due_unsolved_retries.append((focus_priority, due_str, r_pid, r_entry))
+    due_unsolved_retries.sort(key=lambda x: (x[0], x[1], x[2]))
+
     focus_specs = theme["unsolved_focus"]
     for i in range(m_cfg["unsolved_count"]):
         spec = focus_specs[i % len(focus_specs)]
+        retry_pick = None
+        while due_unsolved_retries:
+            _, r_due, r_pid, r_entry = due_unsolved_retries.pop(0)
+            if r_pid in used_ids or r_pid in ac_set_for_retry or r_pid not in catalog:
+                continue
+            p_cat = catalog[r_pid]
+            last_d = str(r_entry.get("last_rated_date") or "")
+            retry_reason = (
+                f"未ACリベンジ（前回 {last_d} にギブアップ / 期日 {r_due} 到来・再挑戦のチャンス）"
+                if last_d
+                else f"未ACリベンジ（期日 {r_due} 到来・再挑戦のチャンス）"
+            )
+            retry_pick = {
+                "problem_id": p_cat["id"],
+                "title": p_cat["title"],
+                "difficulty": p_cat["difficulty"],
+                "color": p_cat["color"],
+                "band": p_cat["band"],
+                "url": p_cat["url"],
+                "reason": retry_reason,
+                "tags": tag_map.get(p_cat["id"].lower(), []),
+                "target_min": int(spec.get("target_min", 25)),
+                "is_retry": True,
+                "retry_from_date": last_d or None,
+            }
+            break
+
+        if retry_pick:
+            used_ids.add(retry_pick["problem_id"])
+            items.append(
+                {
+                    "slot_id": f"dm-{slot_idx}",
+                    "kind": "unsolved",
+                    "is_retry": True,
+                    "retry_from_date": retry_pick.get("retry_from_date"),
+                    "role": "未AC再挑戦（リベンジ枠）",
+                    "problem_id": retry_pick["problem_id"],
+                    "title": retry_pick["title"],
+                    "difficulty": retry_pick["difficulty"],
+                    "color": retry_pick["color"],
+                    "band": retry_pick["band"],
+                    "url": retry_pick["url"],
+                    "reason": retry_pick["reason"],
+                    "tags": retry_pick.get("tags", []),
+                    "target_min": retry_pick["target_min"],
+                    "done": False,
+                    "sr_rating": None,
+                    "next_due_date": None,
+                    "slot_spec": {"kind": "unsolved", "focus": fk, **spec},
+                }
+            )
+            slot_idx += 1
+            continue
+
         picked = _pick_daily_unsolved(
-            catalog, stats, spec, used_ids, review_queue, focus=fk, tag_map=tag_map
+            catalog, stats, spec, used_ids, review_queue, focus=fk, tag_map=tag_map, practice_profile=practice_profile
         )
         if not picked:
             continue
@@ -2860,9 +3721,17 @@ def generate_daily_plan(
         )
         slot_idx += 1
 
-    # Anti-overfitting unseen slot: draw from full 65+ external seed pool (CSES / CF / USACO / Library Checker)
+    # Anti-overfitting unseen slot: match user's current rating (+50 + Bayesian bias, within +-200)
     manual_done = set(str(x) for x in (state.get("curriculum_done") or []))
-    ext_pick = pick_random_external_seed(done_ids=manual_done, exclude_ids=used_ids, data_dir=data_dir)
+    _prof = state.get("profile") if isinstance(state, dict) else {}
+    _cur_rate = int((_prof or {}).get("current_rating") or (_prof or {}).get("highest_rating") or 1600)
+    _ext_target = max(800, min(2800, _cur_rate + 50 + int((practice_profile or {}).get("diff_bias") or 0)))
+    ext_pick = pick_random_external_seed(
+        done_ids=manual_done,
+        target_diff=_ext_target,
+        exclude_ids=used_ids,
+        data_dir=data_dir,
+    )
     if ext_pick:
         used_ids.add(ext_pick["id"])
         items.append(
@@ -2902,6 +3771,7 @@ def generate_daily_plan(
         "focus_label": focus_label,
         "total_target_min": sum(int(x.get("target_min") or 20) for x in items),
         "generated_at_jst": now_jst.strftime("%Y-%m-%d %H:%M JST"),
+        "practice_profile": practice_profile,
         "items": items,
     }
     store["selected_focus"] = fk
@@ -2953,7 +3823,15 @@ def reroll_daily_slot(
 
     if cur.get("kind") == "anti_overfit":
         manual_done = set(str(x) for x in (state.get("curriculum_done") or []))
-        ext_pick = pick_random_external_seed(done_ids=manual_done, exclude_ids=used_ids, data_dir=data_dir)
+        _prof = state.get("profile") if isinstance(state, dict) else {}
+        _cur_rate = int((_prof or {}).get("current_rating") or (_prof or {}).get("highest_rating") or 1600)
+        _ext_target = max(800, min(2800, _cur_rate + 50 + int((practice_profile or {}).get("diff_bias") or 0)))
+        ext_pick = pick_random_external_seed(
+            done_ids=manual_done,
+            target_diff=_ext_target,
+            exclude_ids=used_ids,
+            data_dir=data_dir,
+        )
         if not ext_pick:
             raise ValueError("差し替え可能な外部良問候補が見つかりませんでした。")
         items[idx] = {
@@ -3055,6 +3933,20 @@ def record_problem_activity(
 
     store = load_daily_plan_store(data_dir)
     plan = store.get("plans", {}).get(today_iso)
+    if not plan:
+        try:
+            cat_init, stats_init, subs_init, _ = load_cached_full_state(user, cache_dir)
+            st_init = load_or_init_dashboard_state(data_dir, user, cat_init, stats_init)
+            rq_init = load_review_queue(data_dir)
+            cur_focus = normalize_focus_mode(st_init.get("daily_focus"))
+            built_dp = get_or_build_today_mission(
+                data_dir, cat_init, subs_init, stats_init, st_init, rq_init,
+                mode="standard", focus=cur_focus, date_str=today_iso,
+            )
+            store = load_daily_plan_store(data_dir)
+            plan = store.get("plans", {}).get(today_iso) or (built_dp.get("today") if isinstance(built_dp, dict) else None)
+        except Exception:
+            plan = store.get("plans", {}).get(today_iso)
     if plan and isinstance(plan.get("items"), list):
         for it in plan["items"]:
             if str(it.get("problem_id") or "").lower() == pid:
@@ -3123,24 +4015,45 @@ def update_daily_item_status(
     if not target:
         raise ValueError(f"指定枠が見つかりません: {slot_id}")
 
+    sr_days_map = {"easy": 90, "slightly_stuck": 21, "unsolved": 7}
+    pid = str(target.get("problem_id") or "")
+    sr_sched = store.setdefault("sr_schedule", {})
+
     if done is not None:
         target["done"] = bool(done)
+        if sr_rating not in sr_days_map:
+            if not target["done"]:
+                target["sr_rating"] = None
+                target["next_due_date"] = None
+                prev_entry = sr_sched.get(pid)
+                if (
+                    isinstance(prev_entry, dict)
+                    and prev_entry.get("last_rated_date") == today_iso
+                ):
+                    sr_sched.pop(pid, None)
 
-    sr_days_map = {"easy": 90, "slightly_stuck": 21, "unsolved": 7}
     if sr_rating in sr_days_map:
         days = sr_days_map[sr_rating]
         due = (today_dt + timedelta(days=days)).isoformat()
         target["done"] = True
         target["sr_rating"] = sr_rating
         target["next_due_date"] = due
-        pid = target["problem_id"]
-        prev = store.setdefault("sr_schedule", {}).get(pid, {})
-        store["sr_schedule"][pid] = {
+        prev = sr_sched.get(pid, {})
+        slot_kind = str(target.get("kind") or "")
+        if slot_kind == "unsolved":
+            entry_kind = "unsolved_retry" if sr_rating == "unsolved" else ("unsolved_stuck" if sr_rating == "slightly_stuck" else "reac_sr")
+        elif slot_kind == "anti_overfit":
+            entry_kind = "anti_overfit_sr"
+        else:
+            entry_kind = "reac_sr"
+        same_day = isinstance(prev, dict) and prev.get("last_rated_date") == today_iso
+        sr_sched[pid] = {
             "last_rated_date": today_iso,
             "rating": sr_rating,
+            "kind": entry_kind,
             "interval_days": days,
             "next_due_date": due,
-            "review_count": int(prev.get("review_count") or 0) + 1,
+            "review_count": int(prev.get("review_count") or 0) + (0 if same_day else 1),
         }
 
     save_daily_plan_store(data_dir, store)
@@ -3150,6 +4063,55 @@ def update_daily_item_status(
         "flash_drill_logs": store.get("flash_drill_logs", [])[:30],
         "modes": DAILY_MODES,
         "focus_modes": list(FOCUS_MODES.values()),
+    }
+
+
+def schedule_unsolved_retry(
+    data_dir: Path,
+    problem_id: str,
+    days: int = 7,
+    date_str: str | None = None,
+) -> dict[str, Any]:
+    """Schedule a +N day retry for an unsolved/give-up problem and sync today's mission slot if present."""
+    pid = str(problem_id or "").strip().lower()
+    if not pid:
+        return {"retry_scheduled": False, "retry_due_date": None, "updated_daily": False}
+    today_iso = date_str or datetime.now(JST).date().isoformat()
+    today_dt = datetime.strptime(today_iso, "%Y-%m-%d").date()
+    interval = max(1, int(days or 7))
+    due = (today_dt + timedelta(days=interval)).isoformat()
+
+    store = load_daily_plan_store(data_dir)
+    sr_sched = store.setdefault("sr_schedule", {})
+    prev = sr_sched.get(pid, {}) if isinstance(sr_sched.get(pid), dict) else {}
+    same_day_retry = (prev.get("kind") == "unsolved_retry" and prev.get("last_rated_date") == today_iso)
+    sr_sched[pid] = {
+        "last_rated_date": today_iso,
+        "rating": "unsolved",
+        "kind": "unsolved_retry",
+        "interval_days": interval,
+        "next_due_date": due,
+        "review_count": int(prev.get("review_count") or 0) + (0 if same_day_retry else 1),
+    }
+
+    updated_daily = False
+    plan = (store.get("plans") or {}).get(today_iso)
+    if isinstance(plan, dict) and isinstance(plan.get("items"), list):
+        for it in plan["items"]:
+            if not isinstance(it, dict):
+                continue
+            if str(it.get("problem_id") or "").strip().lower() == pid and it.get("kind") == "unsolved":
+                if not it.get("done") or it.get("sr_rating") == "unsolved":
+                    it["done"] = True
+                    it["sr_rating"] = "unsolved"
+                    it["next_due_date"] = due
+                    updated_daily = True
+
+    save_daily_plan_store(data_dir, store)
+    return {
+        "retry_scheduled": True,
+        "retry_due_date": due,
+        "updated_daily": updated_daily,
     }
 
 
@@ -3543,28 +4505,116 @@ VCON_PRESETS: dict[str, dict[str, Any]] = {
 }
 
 
+def _pick_custom_vcon_slot(
+    slot_spec: dict[str, Any],
+    exclude_ids: set[str],
+    data_dir: Path | None = None,
+    ac_mode: str = "mix",
+) -> dict[str, Any]:
+    lo = int(slot_spec["min_diff"])
+    hi = int(slot_spec["max_diff"])
+    target_diff = int((lo + hi) // 2)
+    ddir = data_dir or (REPO_ROOT / "data")
+
+    # 1. Prefer saved custom problems matching diff range
+    saved = load_custom_problems(ddir)
+    saved_cands = []
+    for cp in saved:
+        cid = str(cp.get("id") or "")
+        if not cid or cid in exclude_ids:
+            continue
+        is_ac = str(cp.get("status") or "") == "AC"
+        if ac_mode == "unsolved" and is_ac:
+            continue
+        cdiff = int(cp.get("difficulty") or cp.get("estimated_diff") or target_diff)
+        if abs(cdiff - target_diff) <= 350:
+            saved_cands.append((cp, cdiff, is_ac))
+    if saved_cands:
+        # Prefer un-AC saved custom problems first
+        unac_saved = [x for x in saved_cands if not x[2]]
+        cp, cdiff, is_ac = random.choice(unac_saved if unac_saved else saved_cands)
+        return {
+            "slot": slot_spec["label"],
+            "target_min": slot_spec.get("target_min"),
+            "alert_min": int(slot_spec.get("alert_min") or (25 if slot_spec.get("alert25") else 0)),
+            "alert25": bool(slot_spec.get("alert25", False)),
+            "min_diff": lo,
+            "max_diff": hi,
+            "id": str(cp["id"]),
+            "contest_id": "custom",
+            "band": f"自作問題 ({cp.get('topic') or 'オリジナル'})",
+            "title": str(cp.get("title") or cp["id"]),
+            "difficulty": cdiff,
+            "color": diff_color_label(cdiff),
+            "status": "既AC(自作)" if is_ac else "自作初見",
+            "url": "",
+            "tags": [str(cp.get("topic") or "自作問題")],
+            "focus_matched": True,
+            "is_custom": True,
+            "custom_generated": True,
+            "custom_problem_id": str(cp["id"]),
+            "seed_id": str(cp.get("source_item_id") or ""),
+            "was_already_ac": is_ac,
+        }
+
+    # 2. Otherwise pick an unseen external seed (generated on-demand inside the contest page)
+    seed_excl = {x.replace("custom_seed_", "", 1) for x in exclude_ids if str(x).startswith("custom_seed_")} | exclude_ids
+    seed = pick_random_external_seed(target_diff=target_diff, exclude_ids=seed_excl, data_dir=ddir)
+    seed_id = str(seed["id"]) if seed else f"orig_{slot_spec['label'].lower()}_{random.randint(1000, 9999)}"
+    sdiff = int(seed.get("diff") or target_diff) if seed else target_diff
+    return {
+        "slot": slot_spec["label"],
+        "target_min": slot_spec.get("target_min"),
+        "alert_min": int(slot_spec.get("alert_min") or (25 if slot_spec.get("alert25") else 0)),
+        "alert25": bool(slot_spec.get("alert25", False)),
+        "min_diff": lo,
+        "max_diff": hi,
+        "id": f"custom_seed_{seed_id}",
+        "contest_id": "custom",
+        "band": "自作初見（競技画面でAI生成）",
+        "title": f"オリジナル初見問題（{slot_spec['label']}枠）",
+        "difficulty": sdiff,
+        "color": diff_color_label(sdiff),
+        "status": "自作初見(未生成)",
+        "url": "",
+        "tags": ["自作初見"],
+        "focus_matched": True,
+        "is_custom": True,
+        "custom_generated": False,
+        "custom_problem_id": "",
+        "seed_id": str(seed["id"]) if seed else "",
+        "was_already_ac": False,
+    }
+
+
 def _pick_slot_problem(
     catalog: dict[str, dict[str, Any]],
     ac_set: set[str],
     attempted_set: set[str],
     slot_spec: dict[str, Any],
     exclude_ids: set[str],
-    attempted_mode: str = "prefer",
+    attempted_mode: str = "include",
     contest_scope: str = "abc_arc",
     focus: str = "balanced",
     tag_map: dict[str, list[str]] | None = None,
+    ac_mode: str = "unsolved",
+    adaptive_offsets: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     lo = int(slot_spec["min_diff"])
     hi = int(slot_spec["max_diff"])
     fb_hi = int(slot_spec.get("fallback_max", hi + 200))
     fk = normalize_focus_mode(focus)
     tmap = tag_map or {}
+    norm_ac_mode = str(ac_mode or "unsolved").strip().lower()
+    if norm_ac_mode not in {"unsolved", "mix", "all"}:
+        norm_ac_mode = "unsolved"
 
     def collect(
         min_d: int,
         max_d: int,
         scope: str,
         allow_ac_fallback: bool = False,
+        ac_only: bool = False,
         focus_only: bool = False,
         allow_unrated_focus: bool = False,
     ) -> list[dict[str, Any]]:
@@ -3572,18 +4622,25 @@ def _pick_slot_problem(
         for pid, p in catalog.items():
             if pid in exclude_ids:
                 continue
-            if not allow_ac_fallback and pid in ac_set:
+            in_ac = pid in ac_set
+            if ac_only:
+                if not in_ac:
+                    continue
+            elif not allow_ac_fallback and in_ac:
                 continue
             if focus_only and not problem_matches_focus(pid, fk, tmap):
                 continue
             d = p["difficulty"]
+            b_delta = _problem_bayesian_diff_delta(p, tmap, adaptive_offsets)
+            eff_lo = max(0, min_d + b_delta)
+            eff_hi = max(200, max_d + b_delta)
             if d is None:
                 if not (focus_only and allow_unrated_focus):
                     continue
-            elif d < min_d or d > max_d:
+            elif d < eff_lo or d > eff_hi:
                 continue
             is_att = pid in attempted_set
-            if attempted_mode == "exclude" and is_att:
+            if not ac_only and attempted_mode == "exclude" and is_att:
                 continue
             if scope == "abc" and p["series"] != "abc":
                 continue
@@ -3592,28 +4649,41 @@ def _pick_slot_problem(
             out.append(p)
         return out
 
+    allow_ac_main = norm_ac_mode == "all"
+    want_mix_ac = norm_ac_mode == "mix" and random.random() < 0.35
+
     pool: list[dict[str, Any]] = []
-    if fk != "balanced":
-        pool = collect(lo, hi, contest_scope, focus_only=True)
+    if want_mix_ac:
+        if fk != "balanced":
+            pool = collect(lo, hi, contest_scope, ac_only=True, focus_only=True)
+            if not pool and contest_scope != "all":
+                pool = collect(lo, hi, "all", ac_only=True, focus_only=True)
+        if not pool:
+            pool = collect(lo, hi, contest_scope, ac_only=True)
         if not pool and contest_scope != "all":
-            pool = collect(lo, hi, "all", focus_only=True)
+            pool = collect(lo, hi, "all", ac_only=True)
+
+    if not pool and fk != "balanced":
+        pool = collect(lo, hi, contest_scope, allow_ac_fallback=allow_ac_main, focus_only=True)
+        if not pool and contest_scope != "all":
+            pool = collect(lo, hi, "all", allow_ac_fallback=allow_ac_main, focus_only=True)
         if not pool:
-            pool = collect(max(0, lo - 150), fb_hi, "all", focus_only=True, allow_unrated_focus=True)
+            pool = collect(max(0, lo - 150), fb_hi, "all", allow_ac_fallback=allow_ac_main, focus_only=True, allow_unrated_focus=True)
         if not pool:
-            pool = collect(max(0, lo - 300), fb_hi + 200, "all", focus_only=True, allow_unrated_focus=True)
+            pool = collect(max(0, lo - 300), fb_hi + 200, "all", allow_ac_fallback=allow_ac_main, focus_only=True, allow_unrated_focus=True)
 
     if not pool:
-        pool = collect(lo, hi, contest_scope)
+        pool = collect(lo, hi, contest_scope, allow_ac_fallback=allow_ac_main)
     if not pool and contest_scope != "all":
-        pool = collect(lo, hi, "all")
+        pool = collect(lo, hi, "all", allow_ac_fallback=allow_ac_main)
     if not pool:
-        pool = collect(max(0, lo - 100), fb_hi, "all")
+        pool = collect(max(0, lo - 100), fb_hi, "all", allow_ac_fallback=allow_ac_main)
     if not pool:
         pool = collect(lo, hi, "abc_arc", allow_ac_fallback=True)
     if not pool:
         return None
 
-    if attempted_mode == "prefer":
+    if attempted_mode == "prefer" and not want_mix_ac:
         att_pool = [p for p in pool if p["id"] in attempted_set]
         if att_pool:
             if random.random() < 0.7 or len(att_pool) == len(pool):
@@ -3623,6 +4693,12 @@ def _pick_slot_problem(
     is_att = chosen["id"] in attempted_set
     is_ac_fb = chosen["id"] in ac_set
     matched_tags = problem_matches_focus(chosen["id"], fk, tmap)
+    if is_ac_fb:
+        st_label = "既AC(復習)" if norm_ac_mode != "unsolved" else "AC済(補充)"
+    elif is_att:
+        st_label = "Attempted"
+    else:
+        st_label = "Unsolved"
     return {
         "slot": slot_spec["label"],
         "target_min": slot_spec.get("target_min"),
@@ -3636,7 +4712,9 @@ def _pick_slot_problem(
         "title": chosen["title"],
         "difficulty": chosen["difficulty"],
         "color": chosen["color"],
-        "status": "AC済(補充)" if is_ac_fb else ("Attempted" if is_att else "Unsolved"),
+        "status": st_label,
+        "was_already_ac": bool(is_ac_fb),
+        "is_custom": False,
         "url": chosen["url"],
         "tags": tmap.get(chosen["id"].lower(), []),
         "focus_matched": bool(matched_tags),
@@ -3647,11 +4725,14 @@ def generate_vcon_set(
     catalog: dict[str, dict[str, Any]],
     stats: dict[str, Any],
     preset_id: str,
-    attempted_mode: str = "prefer",
+    attempted_mode: str = "include",
     contest_scope: str = "abc_arc",
     exclude_ids: set[str] | None = None,
     focus: str = "balanced",
     tag_map: dict[str, list[str]] | None = None,
+    ac_mode: str = "unsolved",
+    custom_count: int | str = 0,
+    data_dir: Path | None = None,
 ) -> dict[str, Any]:
     if preset_id not in VCON_PRESETS:
         raise ValueError(f"Unknown vcon preset: {preset_id}")
@@ -3660,14 +4741,47 @@ def generate_vcon_set(
     ac_set = set(stats["ac_problems"].keys())
     attempted_set = stats["attempted_only"]
     used = set(exclude_ids or set())
+    slots = preset["slots"]
+    adaptive_offsets = compute_bayesian_practice_profile(catalog, stats, data_dir=data_dir, tag_map=tag_map)
+    raw_cc = str(custom_count if custom_count is not None else "0").strip().lower()
+
+    # Pick which slot indices become original custom problems
+    custom_indices: set[int] = set()
+    if raw_cc == "all":
+        custom_indices = set(range(len(slots)))
+    elif raw_cc == "random":
+        custom_indices = {i for i in range(len(slots)) if random.random() < 0.4}
+    else:
+        try:
+            n_req = max(0, min(int(raw_cc), len(slots)))
+        except Exception:
+            n_req = 0
+        if n_req > 0:
+            custom_indices = set(random.sample(range(len(slots)), n_req))
+    c_cnt = len(custom_indices)
 
     picked: list[dict[str, Any]] = []
-    for spec in preset["slots"]:
-        item = _pick_slot_problem(
-            catalog, ac_set, attempted_set, spec, used, attempted_mode, contest_scope, focus=fk, tag_map=tag_map
-        )
+    for idx, spec in enumerate(slots):
+        if idx in custom_indices:
+            item = _pick_custom_vcon_slot(spec, used, data_dir=data_dir, ac_mode=ac_mode)
+        else:
+            item = _pick_slot_problem(
+                catalog,
+                ac_set,
+                attempted_set,
+                spec,
+                used,
+                attempted_mode,
+                contest_scope,
+                focus=fk,
+                tag_map=tag_map,
+                ac_mode=ac_mode,
+                adaptive_offsets=adaptive_offsets,
+            )
         if item is not None:
             used.add(item["id"])
+            if item.get("seed_id"):
+                used.add(str(item["seed_id"]))
             picked.append(item)
 
     return {
@@ -3677,8 +4791,11 @@ def generate_vcon_set(
         "description": preset["description"],
         "attempted_mode": attempted_mode,
         "contest_scope": contest_scope,
+        "ac_mode": ac_mode,
+        "custom_count": c_cnt,
         "focus": fk,
         "focus_label": FOCUS_MODES[fk]["label"],
+        "adaptive_adhoc_offsets": adaptive_offsets,
         "problems": picked,
     }
 
@@ -3688,20 +4805,26 @@ def reroll_vcon_slot(
     stats: dict[str, Any],
     preset_id: str,
     slot_index: int,
-    attempted_mode: str = "prefer",
+    attempted_mode: str = "include",
     contest_scope: str = "abc_arc",
     exclude_ids: set[str] | None = None,
     focus: str = "balanced",
     tag_map: dict[str, list[str]] | None = None,
+    ac_mode: str = "unsolved",
+    is_custom: bool = False,
+    data_dir: Path | None = None,
 ) -> dict[str, Any]:
     if preset_id not in VCON_PRESETS:
         raise ValueError(f"Unknown vcon preset: {preset_id}")
     slots = VCON_PRESETS[preset_id]["slots"]
     if slot_index < 0 or slot_index >= len(slots):
         raise ValueError(f"Invalid slot_index: {slot_index}")
+    if is_custom:
+        return _pick_custom_vcon_slot(slots[slot_index], set(exclude_ids or set()), data_dir=data_dir, ac_mode=ac_mode)
     fk = normalize_focus_mode(focus)
     ac_set = set(stats["ac_problems"].keys())
     attempted_set = stats["attempted_only"]
+    adaptive_offsets = compute_bayesian_practice_profile(catalog, stats, data_dir=data_dir, tag_map=tag_map)
     item = _pick_slot_problem(
         catalog,
         ac_set,
@@ -3712,6 +4835,8 @@ def reroll_vcon_slot(
         contest_scope,
         focus=fk,
         tag_map=tag_map,
+        ac_mode=ac_mode,
+        adaptive_offsets=adaptive_offsets,
     )
     if item is None:
         raise ValueError("該当条件で差し替え可能な候補が見つかりませんでした。")
@@ -3726,9 +4851,10 @@ def sync_check_vcon(
     problem_ids: list[str],
     offline: bool = False,
 ) -> dict[str, Any]:
+    atcoder_pids = [pid for pid in problem_ids if not str(pid).startswith("custom_")]
     submissions, added = sync_submissions(user, cache_dir, full=False, offline=offline)
     end_epoch = started_at_epoch + duration_sec
-    pid_set = set(problem_ids)
+    pid_set = set(atcoder_pids)
     per_prob: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for s in submissions:
         pid = str(s["problem_id"])
@@ -3737,7 +4863,7 @@ def sync_check_vcon(
             per_prob[pid].append(s)
 
     results: dict[str, dict[str, Any]] = {}
-    for pid in problem_ids:
+    for pid in atcoder_pids:
         subs = sorted(per_prob.get(pid, []), key=lambda x: (int(x["epoch_second"]), int(x["id"])))
         wa_before_ac = 0
         ac_lap: int | None = None
@@ -5284,7 +6410,11 @@ def pick_random_external_seed(
     unsolved = [x for x in pool if x["id"] not in done_set]
     cands = unsolved if unsolved else pool
     if target_diff is not None:
-        near = [x for x in cands if abs(int(x.get("diff") or 1600) - target_diff) <= 250]
+        near = [x for x in cands if abs(int(x.get("diff") or 1600) - target_diff) <= 200]
+        if not near:
+            near = [x for x in cands if abs(int(x.get("diff") or 1600) - target_diff) <= 350]
+        if not near:
+            near = sorted(cands, key=lambda x: abs(int(x.get("diff") or 1600) - target_diff))[:10]
         if near:
             cands = near
     return random.choice(cands)
@@ -5385,8 +6515,169 @@ def save_custom_problems(data_dir: Path, items: list[dict[str, Any]]) -> Path:
     return path
 
 
+def save_custom_problem_tests(data_dir: Path, problem_id: str, hidden_tests: list[dict[str, Any]]) -> Path:
+    """Persist full hidden test payloads (including large cases) separately from custom_problems.json."""
+    tests_dir = data_dir / "custom_tests"
+    tests_dir.mkdir(parents=True, exist_ok=True)
+    safe_pid = re.sub(r"[^A-Za-z0-9_.-]+", "_", str(problem_id or "custom"))
+    path = tests_dir / f"{safe_pid}.json"
+    save_json(path, hidden_tests)
+    return path
+
+
+def load_custom_problem_tests(data_dir: Path, problem: dict[str, Any]) -> list[dict[str, Any]]:
+    """Load full hidden tests from data/custom_tests/<pid>.json, falling back to inline hidden_tests."""
+    pid = str(problem.get("id") or "").strip()
+    if pid:
+        safe_pid = re.sub(r"[^A-Za-z0-9_.-]+", "_", pid)
+        path = data_dir / "custom_tests" / f"{safe_pid}.json"
+        if path.exists():
+            try:
+                raw = json.loads(path.read_text(encoding="utf-8-sig"))
+                if isinstance(raw, list) and raw:
+                    return [x for x in raw if isinstance(x, dict)]
+            except Exception:
+                pass
+    return [x for x in (problem.get("hidden_tests") or []) if isinstance(x, dict) and x.get("input") is not None]
+
+
+def delete_custom_problem_tests(data_dir: Path, problem_id: str) -> None:
+    pid = str(problem_id or "").strip()
+    if not pid:
+        return
+    safe_pid = re.sub(r"[^A-Za-z0-9_.-]+", "_", pid)
+    path = data_dir / "custom_tests" / f"{safe_pid}.json"
+    try:
+        if path.exists():
+            path.unlink()
+    except Exception:
+        pass
+
+
+def strip_custom_tests_for_metadata(hidden_tests: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Return lightweight metadata entries so custom_problems.json and dashboard bundles stay fast."""
+    out: list[dict[str, Any]] = []
+    for i, h in enumerate(hidden_tests, 1):
+        if not isinstance(h, dict):
+            continue
+        out.append({
+            "name": str(h.get("name") or f"Hidden {i}"),
+            "kind": "hidden",
+            "category": str(h.get("category") or "hidden"),
+            "size_bytes": len(str(h.get("input") or "").encode("utf-8")),
+        })
+    return out
+
+
 def _normalize_judge_tokens(s: str) -> list[str]:
     return str(s or "").strip().split()
+
+
+def _find_acl_include_dirs(use_wsl: bool) -> list[str]:
+    """Locate AtCoder Library (ac-library) include directories (bundled first, then local env/home)."""
+    candidates: list[Path] = [REPO_ROOT / "ac-library"]
+    env_acl = os.environ.get("ATCODER_ACL_DIR", "").strip()
+    if env_acl:
+        candidates.append(Path(env_acl))
+    env_cplus = os.environ.get("CPLUS_INCLUDE_PATH", "").strip()
+    if env_cplus:
+        for seg in env_cplus.split(os.pathsep):
+            if seg.strip():
+                candidates.append(Path(seg.strip()))
+    home = Path.home()
+    candidates.extend([
+        home / "ac-library",
+        home / "atcoder" / "ac-library",
+        REPO_ROOT.parent / "ac-library",
+    ])
+    found: list[str] = []
+    seen: set[str] = set()
+    for c in candidates:
+        try:
+            if (c / "atcoder").is_dir():
+                inc = _windows_to_wsl_path(c) if use_wsl else str(c.resolve())
+                if inc not in seen:
+                    seen.add(inc)
+                    found.append(inc)
+        except Exception:
+            continue
+    return found
+
+
+def _run_wsl_cpp_batch(
+    src_file: Path,
+    tmp_path: Path,
+    acl_flags: list[str],
+    cases_payload: list[dict[str, Any]],
+    timeout_sec: float,
+    creationflags: int,
+) -> dict[str, Any]:
+    """Compile into WSL native /tmp and run all test cases inside a single WSL Python process for true Linux timing."""
+    import uuid
+
+    wsl_src = _windows_to_wsl_path(src_file)
+    req_file = tmp_path / "wsl_req.json"
+    res_file = tmp_path / "wsl_res.json"
+    runner_file = tmp_path / "wsl_runner.py"
+    req_file.write_text(
+        json.dumps(
+            {
+                "src": wsl_src,
+                "acl_flags": acl_flags,
+                "cases": cases_payload,
+                "timeout_sec": timeout_sec,
+                "work_tag": uuid.uuid4().hex[:10],
+            },
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    runner_src = (
+        "import json, os, shutil, subprocess, sys, time\n"
+        "req = json.loads(open(sys.argv[1], encoding='utf-8').read())\n"
+        "work_dir = '/tmp/ac_judge_' + str(req['work_tag'])\n"
+        "os.makedirs(work_dir, exist_ok=True)\n"
+        "bin_path = os.path.join(work_dir, 'main_bin')\n"
+        "out = {'ok': True, 'compile_error': '', 'results': []}\n"
+        "try:\n"
+        "    cmd = ['g++', '-std=gnu++20', '-O2', '-pipe'] + list(req.get('acl_flags') or []) + [req['src'], '-o', bin_path]\n"
+        "    comp = subprocess.run(cmd, capture_output=True, text=True, timeout=30)\n"
+        "    if comp.returncode != 0:\n"
+        "        out['compile_error'] = (comp.stderr or comp.stdout or 'Compilation Error').strip()[:3000]\n"
+        "    else:\n"
+        "        t_sec = float(req.get('timeout_sec') or 2.0)\n"
+        "        for tc in req.get('cases') or []:\n"
+        "            t0 = time.perf_counter()\n"
+        "            try:\n"
+        "                pr = subprocess.run([bin_path], input=str(tc.get('input') or ''), capture_output=True, text=True, timeout=t_sec)\n"
+        "                ms = int(round((time.perf_counter() - t0) * 1000))\n"
+        "                out['results'].append({'status': 'OK' if pr.returncode == 0 else 'RE', 'returncode': pr.returncode, 'stdout': pr.stdout or '', 'stderr': (pr.stderr or '').strip()[:300], 'time_ms': ms})\n"
+        "            except subprocess.TimeoutExpired:\n"
+        "                out['results'].append({'status': 'TLE', 'returncode': -1, 'stdout': '', 'stderr': '', 'time_ms': int(round(t_sec * 1000))})\n"
+        "except subprocess.TimeoutExpired:\n"
+        "    out['compile_error'] = 'コンパイルがタイムアウトしました。'\n"
+        "except Exception as exc:\n"
+        "    out['compile_error'] = str(exc)\n"
+        "finally:\n"
+        "    shutil.rmtree(work_dir, ignore_errors=True)\n"
+        "open(sys.argv[2], 'w', encoding='utf-8').write(json.dumps(out, ensure_ascii=False))\n"
+    )
+    runner_file.write_text(runner_src, encoding="utf-8")
+
+    wsl_runner = _windows_to_wsl_path(runner_file)
+    wsl_req = _windows_to_wsl_path(req_file)
+    wsl_res = _windows_to_wsl_path(res_file)
+    total_timeout = max(35.0, 30.0 + len(cases_payload) * (timeout_sec + 0.5))
+    proc = subprocess.run(
+        ["wsl", "python3", wsl_runner, wsl_req, wsl_res],
+        capture_output=True,
+        text=True,
+        timeout=total_timeout,
+        creationflags=creationflags,
+    )
+    if proc.returncode == 0 and res_file.exists():
+        return json.loads(res_file.read_text(encoding="utf-8"))
+    return {"ok": False, "compile_error": (proc.stderr or proc.stdout or "WSL runner failed").strip()[:1000], "results": []}
 
 
 def judge_cpp_submission(
@@ -5394,7 +6685,7 @@ def judge_cpp_submission(
     test_cases: list[dict[str, Any]],
     time_limit_ms: int = 2000,
 ) -> dict[str, Any]:
-    """Compile and judge C++ code against sample + hidden test cases (native g++ or WSL g++)."""
+    """Compile and judge C++ code against sample + hidden test cases (native g++ or WSL g++, with ACL)."""
     import shutil
     import tempfile
     import time as _time
@@ -5418,6 +6709,12 @@ def judge_cpp_submission(
             "cases": [],
         }
 
+    acl_dirs = _find_acl_include_dirs(use_wsl=use_wsl)
+    acl_flags: list[str] = []
+    for d in acl_dirs:
+        acl_flags.extend(["-I", d])
+    acl_suffix = ", ACL" if acl_dirs else ""
+
     timeout_sec = max(0.5, min(10.0, float(time_limit_ms or 2000) / 1000.0))
     creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
 
@@ -5427,23 +6724,97 @@ def judge_cpp_submission(
         src_file.write_text(code_text, encoding="utf-8")
 
         if use_wsl:
+            compiler_label = f"WSL g++ (-std=gnu++20 -O2{acl_suffix})"
+            try:
+                batch_res = _run_wsl_cpp_batch(
+                    src_file=src_file,
+                    tmp_path=tmp_path,
+                    acl_flags=acl_flags,
+                    cases_payload=[{"input": str(tc.get("input") or "")} for tc in test_cases],
+                    timeout_sec=timeout_sec,
+                    creationflags=creationflags,
+                )
+            except Exception as exc:
+                batch_res = {"ok": False, "compile_error": str(exc), "results": []}
+            if batch_res.get("ok"):
+                if batch_res.get("compile_error"):
+                    return {
+                        "ok": True,
+                        "verdict": "CE",
+                        "compiler": compiler_label,
+                        "compile_error": str(batch_res["compile_error"]),
+                        "passed": 0,
+                        "total": len(test_cases),
+                        "max_time_ms": 0,
+                        "cases": [],
+                    }
+                cases_out_w: list[dict[str, Any]] = []
+                passed_w = 0
+                max_time_ms_w = 0
+                overall_w = "AC"
+                for idx, (tc, r) in enumerate(zip(test_cases, batch_res.get("results") or []), 1):
+                    tc_name = str(tc.get("name") or f"Case {idx}")
+                    tc_kind = str(tc.get("kind") or "hidden")
+                    tc_cat = str(tc.get("category") or tc_kind)
+                    tc_exp = str(tc.get("output") or "")
+                    elapsed_ms = int(r.get("time_ms") or 0)
+                    max_time_ms_w = max(max_time_ms_w, elapsed_ms)
+                    st_raw = str(r.get("status") or "RE")
+                    if st_raw == "TLE":
+                        if overall_w == "AC":
+                            overall_w = "TLE"
+                        cases_out_w.append({"name": tc_name, "kind": tc_kind, "category": tc_cat, "status": "TLE", "time_ms": elapsed_ms})
+                    elif st_raw != "OK":
+                        if overall_w == "AC":
+                            overall_w = "RE"
+                        cases_out_w.append({
+                            "name": tc_name,
+                            "kind": tc_kind,
+                            "category": tc_cat,
+                            "status": "RE",
+                            "time_ms": elapsed_ms,
+                            "detail": str(r.get("stderr") or f"exit code {r.get('returncode')}"),
+                        })
+                    else:
+                        actual_out = str(r.get("stdout") or "")
+                        if _normalize_judge_tokens(actual_out) == _normalize_judge_tokens(tc_exp):
+                            passed_w += 1
+                            cases_out_w.append({"name": tc_name, "kind": tc_kind, "category": tc_cat, "status": "AC", "time_ms": elapsed_ms})
+                        else:
+                            if overall_w == "AC":
+                                overall_w = "WA"
+                            item_res_w: dict[str, Any] = {"name": tc_name, "kind": tc_kind, "category": tc_cat, "status": "WA", "time_ms": elapsed_ms}
+                            if tc_kind == "sample":
+                                item_res_w["expected"] = tc_exp.strip()[:400]
+                                item_res_w["actual"] = actual_out.strip()[:400]
+                            cases_out_w.append(item_res_w)
+                return {
+                    "ok": True,
+                    "verdict": overall_w,
+                    "compiler": compiler_label,
+                    "compile_error": "",
+                    "passed": passed_w,
+                    "total": len(test_cases),
+                    "max_time_ms": max_time_ms_w,
+                    "cases": cases_out_w,
+                }
+            # Fallback if WSL python3 is unavailable
             wsl_src = _windows_to_wsl_path(src_file)
             wsl_bin = _windows_to_wsl_path(tmp_path / "main_bin")
-            compile_cmd = ["wsl", "g++", "-std=gnu++20", "-O2", "-pipe", wsl_src, "-o", wsl_bin]
+            compile_cmd = ["wsl", "g++", "-std=gnu++20", "-O2", "-pipe", *acl_flags, wsl_src, "-o", wsl_bin]
             run_cmd = ["wsl", wsl_bin]
-            compiler_label = "WSL g++ (-std=gnu++20 -O2)"
         else:
             bin_file = tmp_path / ("main.exe" if os.name == "nt" else "main")
-            compile_cmd = [native_gpp, "-std=gnu++20", "-O2", "-pipe", str(src_file), "-o", str(bin_file)]
+            compile_cmd = [native_gpp, "-std=gnu++20", "-O2", "-pipe", *acl_flags, str(src_file), "-o", str(bin_file)]
             run_cmd = [str(bin_file)]
-            compiler_label = "g++ (-std=gnu++20 -O2)"
+            compiler_label = f"g++ (-std=gnu++20 -O2{acl_suffix})"
 
         try:
             comp = subprocess.run(
                 compile_cmd,
                 capture_output=True,
                 text=True,
-                timeout=20,
+                timeout=30,
                 creationflags=creationflags,
             )
         except subprocess.TimeoutExpired:
@@ -5472,6 +6843,7 @@ def judge_cpp_submission(
         for idx, tc in enumerate(test_cases, 1):
             tc_name = str(tc.get("name") or f"Case {idx}")
             tc_kind = str(tc.get("kind") or "hidden")
+            tc_cat = str(tc.get("category") or tc_kind)
             tc_in = str(tc.get("input") or "")
             tc_exp = str(tc.get("output") or "")
             t0 = _time.perf_counter()
@@ -5493,6 +6865,7 @@ def judge_cpp_submission(
                     cases_out.append({
                         "name": tc_name,
                         "kind": tc_kind,
+                        "category": tc_cat,
                         "status": st,
                         "time_ms": elapsed_ms,
                         "detail": (proc.stderr or f"exit code {proc.returncode}").strip()[:300],
@@ -5504,6 +6877,7 @@ def judge_cpp_submission(
                         cases_out.append({
                             "name": tc_name,
                             "kind": tc_kind,
+                            "category": tc_cat,
                             "status": "AC",
                             "time_ms": elapsed_ms,
                         })
@@ -5513,6 +6887,7 @@ def judge_cpp_submission(
                         item_res: dict[str, Any] = {
                             "name": tc_name,
                             "kind": tc_kind,
+                            "category": tc_cat,
                             "status": "WA",
                             "time_ms": elapsed_ms,
                         }
@@ -5528,6 +6903,7 @@ def judge_cpp_submission(
                 cases_out.append({
                     "name": tc_name,
                     "kind": tc_kind,
+                    "category": tc_cat,
                     "status": "TLE",
                     "time_ms": elapsed_ms,
                 })
@@ -5544,6 +6920,210 @@ def judge_cpp_submission(
         }
 
 
+def compute_reference_outputs(
+    ref_cpp: str,
+    test_cases: list[dict[str, Any]],
+    time_limit_ms: int = 3000,
+) -> dict[str, Any]:
+    """Compile reference_cpp once (with ACL) and compute exact ground-truth outputs for all test cases."""
+    import shutil
+    import tempfile
+    import time as _time
+
+    code_text = str(ref_cpp or "").strip()
+    if not code_text or not test_cases:
+        return {"ok": False, "compile_error": "empty", "results": []}
+
+    native_gpp = shutil.which("g++")
+    use_wsl = False
+    if not native_gpp and os.name == "nt" and shutil.which("wsl"):
+        use_wsl = True
+    if not native_gpp and not use_wsl:
+        return {"ok": False, "compile_error": "g++ not found", "results": []}
+
+    acl_dirs = _find_acl_include_dirs(use_wsl=use_wsl)
+    acl_flags: list[str] = []
+    for d in acl_dirs:
+        acl_flags.extend(["-I", d])
+
+    timeout_sec = max(1.0, min(10.0, float(time_limit_ms or 3000) / 1000.0))
+    creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
+
+    with tempfile.TemporaryDirectory(prefix="ac_ref_") as tmp_dir:
+        tmp_path = Path(tmp_dir)
+        src_file = tmp_path / "ref.cpp"
+        src_file.write_text(code_text, encoding="utf-8")
+
+        if use_wsl:
+            try:
+                batch_res = _run_wsl_cpp_batch(
+                    src_file=src_file,
+                    tmp_path=tmp_path,
+                    acl_flags=acl_flags,
+                    cases_payload=[{"input": str(tc.get("input") or "")} for tc in test_cases],
+                    timeout_sec=timeout_sec,
+                    creationflags=creationflags,
+                )
+                if batch_res.get("ok"):
+                    if batch_res.get("compile_error"):
+                        return {"ok": False, "compile_error": str(batch_res["compile_error"])[:1000], "results": []}
+                    results_w: list[dict[str, Any]] = []
+                    for r in (batch_res.get("results") or []):
+                        out_s = str(r.get("stdout") or "")
+                        if r.get("status") == "OK" and out_s.strip() != "":
+                            if not out_s.endswith("\n"):
+                                out_s += "\n"
+                            results_w.append({"ok": True, "output": out_s, "time_ms": int(r.get("time_ms") or 0)})
+                        else:
+                            results_w.append({"ok": False, "status": str(r.get("status") or "RE"), "time_ms": int(r.get("time_ms") or 0)})
+                    return {"ok": True, "compile_error": "", "results": results_w}
+            except Exception:
+                pass
+            wsl_src = _windows_to_wsl_path(src_file)
+            wsl_bin = _windows_to_wsl_path(tmp_path / "ref_bin")
+            compile_cmd = ["wsl", "g++", "-std=gnu++20", "-O2", "-pipe", *acl_flags, wsl_src, "-o", wsl_bin]
+            run_cmd = ["wsl", wsl_bin]
+        else:
+            bin_file = tmp_path / ("ref.exe" if os.name == "nt" else "ref")
+            compile_cmd = [native_gpp, "-std=gnu++20", "-O2", "-pipe", *acl_flags, str(src_file), "-o", str(bin_file)]
+            run_cmd = [str(bin_file)]
+
+        try:
+            comp = subprocess.run(compile_cmd, capture_output=True, text=True, timeout=30, creationflags=creationflags)
+        except Exception as exc:
+            return {"ok": False, "compile_error": str(exc), "results": []}
+
+        if comp.returncode != 0:
+            return {"ok": False, "compile_error": (comp.stderr or comp.stdout or "CE").strip()[:1000], "results": []}
+
+        results: list[dict[str, Any]] = []
+        for tc in test_cases:
+            tc_in = str(tc.get("input") or "")
+            t0 = _time.perf_counter()
+            try:
+                proc = subprocess.run(
+                    run_cmd,
+                    input=tc_in,
+                    capture_output=True,
+                    text=True,
+                    timeout=timeout_sec,
+                    creationflags=creationflags,
+                )
+                elapsed_ms = int(round((_time.perf_counter() - t0) * 1000))
+                if proc.returncode == 0 and (proc.stdout or "").strip() != "":
+                    out_str = proc.stdout
+                    if not out_str.endswith("\n"):
+                        out_str += "\n"
+                    results.append({"ok": True, "output": out_str, "time_ms": elapsed_ms})
+                else:
+                    results.append({"ok": False, "status": "RE", "time_ms": elapsed_ms})
+            except subprocess.TimeoutExpired:
+                results.append({"ok": False, "status": "TLE", "time_ms": int(round(timeout_sec * 1000))})
+        return {"ok": True, "compile_error": "", "results": results}
+
+
+def run_custom_test_generator(
+    generator_py: str,
+    max_cases: int = 12,
+    timeout_sec: float = 8.0,
+    max_input_bytes: int = 2_500_000,
+    max_total_bytes: int = 8_000_000,
+) -> tuple[list[dict[str, Any]], str]:
+    """Execute LLM-generated generator_py in an isolated subprocess to produce diverse medium/large test cases."""
+    import tempfile
+
+    src = str(generator_py or "").strip()
+    if not src:
+        return [], ""
+
+    creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
+    runner_code = """import importlib.util, json, sys
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location("gen_mod", sys.argv[1])
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+fn = getattr(mod, "generate_cases", None)
+if not callable(fn):
+    raise RuntimeError("generate_cases() not found")
+raw = fn()
+out = []
+for idx, item in enumerate(raw or [], 1):
+    if isinstance(item, dict):
+        name = str(item.get("name") or f"Gen {idx}")
+        cat = str(item.get("category") or "generated")
+        inp = item.get("input")
+    elif isinstance(item, (list, tuple)) and len(item) >= 2:
+        name = str(item[0] or f"Gen {idx}")
+        cat = "generated"
+        inp = item[1]
+    else:
+        continue
+    if inp is None:
+        continue
+    inp_s = str(inp)
+    if not inp_s.strip():
+        continue
+    if not inp_s.endswith("\\n"):
+        inp_s += "\\n"
+    out.append({"name": name, "category": cat, "input": inp_s})
+Path(sys.argv[2]).write_text(json.dumps(out, ensure_ascii=False), encoding="utf-8")
+"""
+    with tempfile.TemporaryDirectory(prefix="ac_gen_") as tmp_dir:
+        tmp_path = Path(tmp_dir)
+        gen_file = tmp_path / "gen.py"
+        runner_file = tmp_path / "runner.py"
+        out_file = tmp_path / "cases.json"
+        gen_file.write_text(src, encoding="utf-8")
+        runner_file.write_text(runner_code, encoding="utf-8")
+        try:
+            proc = subprocess.run(
+                [sys.executable, str(runner_file), str(gen_file), str(out_file)],
+                capture_output=True,
+                text=True,
+                timeout=timeout_sec,
+                creationflags=creationflags,
+            )
+        except subprocess.TimeoutExpired:
+            return [], "generator_py timed out"
+        except Exception as exc:
+            return [], str(exc)
+
+        if proc.returncode != 0 or not out_file.exists():
+            return [], (proc.stderr or proc.stdout or "generator_py failed").strip()[:300]
+
+        try:
+            raw_list = json.loads(out_file.read_text(encoding="utf-8"))
+        except Exception as exc:
+            return [], f"invalid generator output: {exc}"
+
+        accepted: list[dict[str, Any]] = []
+        total_bytes = 0
+        for item in raw_list:
+            if len(accepted) >= max_cases:
+                break
+            if not isinstance(item, dict):
+                continue
+            inp_s = str(item.get("input") or "")
+            b_len = len(inp_s.encode("utf-8"))
+            if b_len == 0 or b_len > max_input_bytes:
+                continue
+            if total_bytes + b_len > max_total_bytes:
+                continue
+            total_bytes += b_len
+            cat = str(item.get("category") or "generated").strip().lower()
+            if cat not in ("small", "corner", "medium", "large", "stress", "random", "generated"):
+                cat = "generated"
+            accepted.append({
+                "name": str(item.get("name") or f"Gen {len(accepted) + 1}"),
+                "kind": "hidden",
+                "category": cat,
+                "input": inp_s,
+                "output": "",
+            })
+        return accepted, ""
+
+
 def build_dashboard_bundle(
     user: str,
     data_dir: Path,
@@ -5555,6 +7135,7 @@ def build_dashboard_bundle(
     contests: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     state = load_or_init_dashboard_state(data_dir, user, catalog, stats)
+    sync_profile_rating_from_history(state, user, cache_dir, data_dir)
     ac_set = set(stats["ac_problems"].keys())
     attempted_set = stats["attempted_only"]
 
@@ -5607,12 +7188,17 @@ def build_dashboard_bundle(
             "mcol": p.get("modern_color") or p["color"],
             "u": p["url"],
             "ac": pid in ac_set,
+            **({"aid": 1} if (p.get("ai_diff_info") and "AI暴落" in str(p["ai_diff_info"].get("r") or "")) else {}),
         }
 
     vcon_history = load_vcon_history(data_dir)
     vcon_analytics = compute_vcon_analytics(vcon_history)
     review_queue = load_review_queue(data_dir)
     pending_requests = load_pending_requests(data_dir)
+    try:
+        contest_retrospectives = build_live_contest_retrospectives(user, cache_dir, data_dir, limit=30)
+    except Exception:
+        contest_retrospectives = []
     problem_tags = load_merged_problem_tags(data_dir)
     pattern_book = load_pattern_book(data_dir)
     daily_store = load_daily_plan_store(data_dir)
@@ -5657,9 +7243,12 @@ def build_dashboard_bundle(
         "vcon_presets": list(VCON_PRESETS.values()),
         "vcon_history": vcon_history,
         "vcon_analytics": vcon_analytics,
+        "adaptive_adhoc_offsets": compute_bayesian_practice_profile(catalog, stats, data_dir=data_dir, tag_map=problem_tags),
         "review_queue": review_queue,
         "recent_ac_problems": recent_ac_problems,
         "pending_requests": pending_requests,
+        "contest_retrospectives": contest_retrospectives,
+        "diff_feedbacks": load_diff_feedback(data_dir),
     }
     save_json(cache_dir / "dashboard_data.json", bundle)
     build_standalone_dashboard_html(bundle, output_path=STANDALONE_DASHBOARD_PATH)
@@ -5678,9 +7267,8 @@ def build_github_pages_files(
     if not template_path.exists():
         return None
     docs_index_path.parent.mkdir(parents=True, exist_ok=True)
-    html_src = template_path.read_text(encoding="utf-8")
     tmp_html = docs_index_path.with_suffix(".html.tmp")
-    tmp_html.write_text(html_src, encoding="utf-8")
+    tmp_html.write_bytes(template_path.read_bytes())
     tmp_html.replace(docs_index_path)
 
     compact_json = json.dumps(bundle, ensure_ascii=False, separators=(",", ":"))
@@ -5721,7 +7309,7 @@ def build_extension_files(
     manifest = {
         "manifest_version": 3,
         "name": "AtCoder Coach Dashboard",
-        "version": "2.17.13",
+        "version": "2.30.1",
         "description": "AtCoder専属コーチ（ワンクリック「解いた！」蓄え・まとめ反映・Shadow DOMバー・即時AIフィードバック）",
         "action": {
             "default_title": "AtCoder Coach を開く",
@@ -5838,17 +7426,36 @@ async function sendEntryToServer(base, entry) {
     });
     return r.ok;
   }
-  const rWl = await postToLocalServer(base, "/api/weakness", {
+  const wlBody = {
     id: entry.id,
     problem_id: entry.problem_id,
     title: entry.title || entry.problem_id,
     url: entry.problem_url,
     status: entry.status || "AC済",
     tags: Array.isArray(entry.tags) ? entry.tags : [],
-    memo: entry.memo || (entry.kind === "solved" ? "拡張機能からワンクリック記録" : (entry.status || "問題ページ記録")),
+    memo: entry.memo || (entry.kind === "solved" ? "拡張機能から記録" : (entry.status || "問題ページ記録")),
     prevention: entry.prevention || "",
     elapsed_sec: entry.elapsed_sec || 0,
-  });
+  };
+  if (entry.felt_delta !== undefined && entry.felt_delta !== null && entry.felt_delta !== "") {
+    wlBody.felt_delta = Number(entry.felt_delta);
+  }
+  if (entry.felt_diff !== undefined && entry.felt_diff !== null && entry.felt_diff !== "") {
+    wlBody.felt_diff = Number(entry.felt_diff);
+  }
+  if (entry.ai_review) wlBody.ai_review = String(entry.ai_review);
+  const rWl = await postToLocalServer(base, "/api/weakness", wlBody);
+  const wlJson = rWl.ok ? await rWl.json().catch(() => ({})) : {};
+  if (rWl.ok) {
+    entry._updated_daily = Boolean(wlJson.updated_daily);
+    entry._felt_saved = Boolean(wlJson.felt_saved);
+    entry._merged = Boolean(wlJson.merged);
+    entry._retry_scheduled = Boolean(wlJson.retry_scheduled);
+    entry._retry_due_date = wlJson.retry_due_date ? String(wlJson.retry_due_date) : "";
+    if (wlJson.entry && wlJson.entry.id) {
+      entry._server_id = String(wlJson.entry.id);
+    }
+  }
   if (rWl.ok && entry.send_ai) {
     await postToLocalServer(base, "/api/requests", {
       id: "req-" + entry.id,
@@ -5925,23 +7532,38 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       const p = msg.payload || {};
       const sec = Number(p.elapsed_sec || 0);
       const minStr = sec > 0 ? (" [所要" + Math.max(1, Math.round(sec / 60)) + "分]") : "";
+      const rawMemo = String(p.memo || "").trim();
       const entry = {
-        id: "ext-solved-" + Date.now() + "-" + Math.floor(Math.random() * 1000),
+        id: p.id || ("ext-solved-" + Date.now() + "-" + Math.floor(Math.random() * 1000)),
         kind: "solved",
         created_at: new Date().toLocaleString("ja-JP"),
         problem_id: p.problem_id || "",
         title: p.title || p.problem_id || "",
         problem_url: p.problem_url || "",
         status: "AC済",
-        tags: [],
-        memo: "✓ 解いた！" + minStr,
+        tags: Array.isArray(p.tags) ? p.tags : [],
+        memo: rawMemo ? ("✓ " + rawMemo + minStr) : ("✓ 解いた！" + minStr),
         prevention: "",
         elapsed_sec: sec,
+        felt_delta: p.felt_delta !== undefined ? p.felt_delta : null,
+        felt_diff: p.felt_diff !== undefined ? p.felt_diff : null,
+        ai_review: p.ai_review || "",
         send_ai: false,
         syncedToServer: false,
       };
       const { entry: saved, unsyncedCount } = await appendAndSyncExtLog(entry);
-      sendResponse({ ok: true, syncedToServer: saved.syncedToServer, unsyncedCount, entry: saved });
+      sendResponse({
+        ok: true,
+        syncedToServer: saved.syncedToServer,
+        updated_daily: Boolean(saved._updated_daily),
+        felt_saved: Boolean(saved._felt_saved),
+        merged: Boolean(saved._merged),
+        retry_scheduled: Boolean(saved._retry_scheduled),
+        retry_due_date: saved._retry_due_date || "",
+        server_id: saved._server_id || saved.id,
+        unsyncedCount,
+        entry: saved,
+      });
     })();
     return true;
   }
@@ -5950,7 +7572,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     (async () => {
       const p = msg.payload || {};
       const entry = {
-        id: "ext-qr-" + Date.now() + "-" + Math.floor(Math.random() * 1000),
+        id: p.id || ("ext-qr-" + Date.now() + "-" + Math.floor(Math.random() * 1000)),
         kind: "quick_review",
         created_at: new Date().toLocaleString("ja-JP"),
         problem_id: p.problem_id || "",
@@ -5961,12 +7583,26 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         memo: p.memo || "",
         prevention: p.prevention || "",
         elapsed_sec: Number(p.elapsed_sec || 0),
+        felt_delta: p.felt_delta !== undefined ? p.felt_delta : null,
+        felt_diff: p.felt_diff !== undefined ? p.felt_diff : null,
+        ai_review: p.ai_review || "",
         code_snippet: p.code_snippet || "",
         send_ai: Boolean(p.send_ai),
         syncedToServer: false,
       };
       const { entry: saved, unsyncedCount } = await appendAndSyncExtLog(entry);
-      sendResponse({ ok: true, syncedToServer: saved.syncedToServer, unsyncedCount, entry: saved });
+      sendResponse({
+        ok: true,
+        syncedToServer: saved.syncedToServer,
+        updated_daily: Boolean(saved._updated_daily),
+        felt_saved: Boolean(saved._felt_saved),
+        merged: Boolean(saved._merged),
+        retry_scheduled: Boolean(saved._retry_scheduled),
+        retry_due_date: saved._retry_due_date || "",
+        server_id: saved._server_id || saved.id,
+        unsyncedCount,
+        entry: saved,
+      });
     })();
     return true;
   }
@@ -6010,6 +7646,24 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     return true;
   }
 
+  if (msg.type === "IMPORT_CONTEST_SUBMISSIONS") {
+    (async () => {
+      const base = await detectLocalServerBase();
+      if (!base) {
+        sendResponse({ ok: false, error: "ローカルサーバー(127.0.0.1:8000)が起動していません" });
+        return;
+      }
+      try {
+        const res = await postToLocalServer(base, "/api/contest_review/import_submissions", msg.payload || {});
+        const json = await res.json().catch(() => ({}));
+        sendResponse({ ok: res.ok, ...json });
+      } catch (e) {
+        sendResponse({ ok: false, error: String(e) });
+      }
+    })();
+    return true;
+  }
+
   if (msg.type === "OPEN_VSCODE") {
     (async () => {
       const base = await detectLocalServerBase();
@@ -6041,9 +7695,84 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     content_js = r"""(function () {
   if (document.getElementById("ac-coach-ext-host")) return;
 
-  const taskMatch = location.pathname.match(/^\/contests\/([^/]+)\/tasks\/([^/]+)/);
+  const editorialMatch = location.pathname.match(/^\/contests\/([^/]+)\/tasks\/([^/]+)\/editorial(?:\/|$)/);
+  const taskMatch = editorialMatch ? null : location.pathname.match(/^\/contests\/([^/]+)\/tasks\/([^/]+)\/?$/);
   const subMatch = location.pathname.match(/^\/contests\/([^/]+)\/submissions(?:\/(\d+))?/);
-  if (!taskMatch && !subMatch) return;
+  if (!editorialMatch && !taskMatch && !subMatch) return;
+
+  if (editorialMatch) {
+    const edCid = editorialMatch[1].toLowerCase();
+    const edPid = editorialMatch[2].toLowerCase();
+    if (location.hash === "#coach-giveup") {
+      try { history.replaceState(null, "", location.pathname + location.search); } catch (_) {}
+      return;
+    }
+    (async () => {
+      try {
+        const res = await chrome.storage.local.get(["ac_coach_timers", "ac_coach_spoiler_guard"]);
+        const guardOn = (res && typeof res.ac_coach_spoiler_guard === "boolean") ? res.ac_coach_spoiler_guard : true;
+        if (!guardOn) return;
+        const map = (res && res.ac_coach_timers) || {};
+        const st = map[edPid];
+        if (!st || !st.running) return;
+        const elapsed = (st.accumSec || 0) + Math.max(0, Math.floor((Date.now() - (st.startEpochMs || Date.now())) / 1000));
+        const mm = String(Math.floor(elapsed / 60)).padStart(2, "0");
+        const ss = String(elapsed % 60).padStart(2, "0");
+        const ovHost = document.createElement("div");
+        ovHost.id = "ac-coach-ext-host";
+        ovHost.style.cssText = "position:fixed;inset:0;z-index:2147483640;";
+        const sh = ovHost.attachShadow({ mode: "open" });
+        sh.innerHTML = `
+          <style>
+            .bg{position:fixed;inset:0;background:rgba(2,6,23,0.92);backdrop-filter:blur(8px);display:flex;align-items:center;justify-content:center;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Hiragino Sans",sans-serif;color:#e2e8f0;}
+            .box{max-width:420px;width:92%;background:#0f172a;border:1px solid rgba(56,189,248,0.45);border-radius:14px;padding:20px;box-shadow:0 20px 50px rgba(0,0,0,0.65);text-align:center;}
+            h2{margin:0 0 8px;font-size:17px;color:#fde047;}
+            p{margin:0 0 16px;font-size:13px;line-height:1.6;color:#cbd5e1;}
+            .row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;}
+            button{border-radius:8px;padding:8px 14px;font-size:13px;font-weight:700;cursor:pointer;border:1px solid rgba(148,163,184,0.35);background:#1e293b;color:#f8fafc;}
+            button:hover{background:#334155;}
+            .giveup{background:linear-gradient(135deg,#f59e0b,#d97706);border-color:transparent;color:#0f172a;}
+          </style>
+          <div class="bg">
+            <div class="box">
+              <h2>🔒 計測中の解説ページ（ネタバレ防止）</h2>
+              <p><strong>${edPid}</strong> を現在計測中（${mm}:${ss}）です。<br>まだ考察中なら問題へ戻れます。解説を見る場合は自動でギブアップとして記録します。</p>
+              <div class="row">
+                <button type="button" id="ov-back">← 問題に戻る</button>
+                <button type="button" class="giveup" id="ov-giveup">🏳 ギブアップして解説を見る</button>
+              </div>
+            </div>
+          </div>
+        `;
+        document.body.appendChild(ovHost);
+        sh.getElementById("ov-back").addEventListener("click", () => {
+          location.href = location.origin + "/contests/" + edCid + "/tasks/" + edPid;
+        });
+        sh.getElementById("ov-giveup").addEventListener("click", async () => {
+          map[edPid] = { running: false, accumSec: 0, startEpochMs: 0 };
+          try { await chrome.storage.local.set({ ac_coach_timers: map }); } catch (_) {}
+          try {
+            chrome.runtime.sendMessage({
+              type: "SAVE_QUICK_REVIEW",
+              payload: {
+                problem_id: edPid,
+                title: edPid,
+                problem_url: location.origin + "/contests/" + edCid + "/tasks/" + edPid,
+                status: "ギブアップ",
+                tags: [],
+                memo: "[所要" + Math.max(1, Math.round(elapsed / 60)) + "分] 解説ページを開いてギブアップ",
+                prevention: "",
+                elapsed_sec: elapsed,
+                send_ai: false,
+              },
+            });
+          } catch (_) {}
+          ovHost.remove();
+        });
+      } catch (_) {}
+    })();
+    return;
+  }
 
   let problemId = "";
   let problemUrl = "";
@@ -6069,6 +7798,309 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     const judgeEl = document.getElementById("judge-status");
     const judgeTxt = judgeEl ? (judgeEl.textContent || "").trim() : "";
     if (judgeTxt === "AC") detectedAcOnSub = true;
+  } else if (subMatch && !subMatch[2]) {
+    // Submissions list page (/contests/<cid>/submissions or /submissions/me): instant retrospective import
+    const cid = subMatch[1].toLowerCase();
+
+    function parseSubmissionsTable() {
+      const rows = Array.from(document.querySelectorAll("table tbody tr"));
+      const subs = [];
+      const probMap = {};
+      for (const tr of rows) {
+        const timeEl = tr.querySelector("time.fixtime, time");
+        const timeTxt = timeEl ? (timeEl.textContent || "").trim() : "";
+        let epochSec = 0;
+        if (timeTxt) {
+          const iso = timeTxt.replace(" ", "T").replace(/([+-]\d{2})(\d{2})$/, "$1:$2");
+          const ms = Date.parse(iso);
+          if (!Number.isNaN(ms)) epochSec = Math.floor(ms / 1000);
+        }
+        const taskA = tr.querySelector('a[href*="/tasks/"]');
+        if (!taskA || epochSec <= 0) continue;
+        const hrefM = (taskA.getAttribute("href") || "").match(/\/tasks\/([^/?#]+)/);
+        if (!hrefM) continue;
+        const pid = hrefM[1].toLowerCase();
+        const titleTxt = (taskA.textContent || pid).trim();
+        const pIdx = titleTxt.includes(" - ") ? titleTxt.split(" - ")[0].trim() : pid.split("_").pop().toUpperCase();
+        probMap[pid] = { id: pid, problem_index: pIdx, title: titleTxt };
+
+        let subId = null;
+        for (const a of Array.from(tr.querySelectorAll('a[href*="/submissions/"]'))) {
+          const m = (a.getAttribute("href") || "").match(/\/submissions\/(\d+)(?:$|[?#])/);
+          if (m) { subId = Number(m[1]); break; }
+        }
+
+        const labelEls = Array.from(tr.querySelectorAll("span.label"));
+        let resTxt = labelEls.map(el => (el.textContent || "").trim()).find(t => /^(AC|WA|TLE|MLE|RE|CE|OLE|QLE|IE)$/.test(t)) || "";
+        if (!resTxt) {
+          const tds = Array.from(tr.querySelectorAll("td"));
+          for (const td of tds) {
+            const t = (td.textContent || "").trim();
+            if (/^(AC|WA|TLE|MLE|RE|CE|OLE|QLE|IE)$/.test(t)) { resTxt = t; break; }
+          }
+        }
+        if (!resTxt || resTxt === "WJ" || /^\d+\/\d+/.test(resTxt)) continue;
+        subs.push({ id: subId, epoch_second: epochSec, problem_id: pid, result: resTxt });
+      }
+      const cTitleEl = document.querySelector(".contest-title");
+      return {
+        contest_id: cid,
+        contest_title: cTitleEl ? (cTitleEl.textContent || cid.toUpperCase()).trim() : cid.toUpperCase(),
+        submissions: subs,
+        problems: Object.values(probMap),
+      };
+    }
+
+    const parsed = parseSubmissionsTable();
+    const hostSub = document.createElement("div");
+    hostSub.id = "ac-coach-ext-host";
+    // Anchor on bottom-right so it never covers AtCoder's left-side submission timestamp column
+    hostSub.style.cssText = "position:fixed;right:16px;bottom:16px;z-index:2147483000;";
+    const sh = hostSub.attachShadow({ mode: "open" });
+    sh.innerHTML = `
+      <style>
+        .bar{background:rgba(15,23,42,.96);border:1px solid rgba(56,189,248,.45);border-radius:12px;padding:7px 11px;display:flex;align-items:center;gap:8px;color:#e2e8f0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:12.5px;box-shadow:0 12px 28px rgba(0,0,0,.45);}
+        .bar.mini{padding:5px 9px;gap:6px;}
+        .bar.mini .hide-mini{display:none !important;}
+        .cid{font-family:ui-monospace,monospace;font-weight:700;color:#67e8f9;}
+        .tmr{font-family:ui-monospace,monospace;font-weight:700;color:#fde047;font-size:12px;display:none;}
+        .btn{background:linear-gradient(135deg,#0284c7,#0ea5e9);border:none;color:#fff;border-radius:8px;padding:5px 10px;font-weight:700;font-size:12px;cursor:pointer;}
+        .btn-min{background:rgba(30,41,59,.9);border:1px solid rgba(148,163,184,.35);color:#cbd5e1;border-radius:7px;padding:3px 7px;font-weight:700;font-size:11.5px;cursor:pointer;}
+        .btn:disabled{opacity:.6;cursor:wait;}
+        .msg{font-size:11.5px;color:#94a3b8;}
+      </style>
+      <div class="bar" id="sub-bar">
+        <span class="cid">${cid.toUpperCase()}</span>
+        <span class="tmr" id="sub-tmr"></span>
+        <button class="btn hide-mini" id="imp-btn">🏆 振り返りに取込 (${parsed.submissions.length}件)</button>
+        <span class="msg hide-mini" id="imp-msg">${parsed.submissions.length ? "AtCoder Problems待ち不要" : "提出行が見つかりません"}</span>
+        <button class="btn-min" id="sub-min-btn" title="折りたたむ / 展開">_</button>
+      </div>
+    `;
+    document.body.appendChild(hostSub);
+    const subBar = sh.getElementById("sub-bar");
+    const subTmr = sh.getElementById("sub-tmr");
+    const subMinBtn = sh.getElementById("sub-min-btn");
+    const impBtn = sh.getElementById("imp-btn");
+    const impMsg = sh.getElementById("imp-msg");
+    subMinBtn.addEventListener("click", () => {
+      const mini = subBar.classList.toggle("mini");
+      subMinBtn.textContent = mini ? "↗" : "_";
+    });
+    async function refreshSubActiveTimer() {
+      try {
+        const res = await chrome.storage.local.get(["ac_coach_timers"]);
+        const tMap = (res && res.ac_coach_timers) || {};
+        const active = Object.entries(tMap)
+          .filter(([k, v]) => v && (v.running || (v.accumSec || 0) > 0))
+          .sort((a, b) => (b[1].startEpochMs || 0) - (a[1].startEpochMs || 0));
+        if (!active.length) {
+          subTmr.style.display = "none";
+          return;
+        }
+        const [apid, st] = active[0];
+        const sec = st.running
+          ? ((st.accumSec || 0) + Math.max(0, Math.floor((Date.now() - (st.startEpochMs || Date.now())) / 1000)))
+          : (st.accumSec || 0);
+        const mm = String(Math.floor(sec / 60)).padStart(2, "0");
+        const ss = String(sec % 60).padStart(2, "0");
+        subTmr.textContent = (st.running ? "⏱ " : "⏸ ") + apid + " " + mm + ":" + ss;
+        subTmr.style.display = "inline";
+      } catch (_) {}
+    }
+    refreshSubActiveTimer();
+    setInterval(refreshSubActiveTimer, 1000);
+    async function fetchAllContestTasks() {
+      try {
+        const res = await fetch(location.origin + "/contests/" + cid + "/tasks", { credentials: "same-origin" });
+        if (!res.ok) return [];
+        const html = await res.text();
+        const doc = new DOMParser().parseFromString(html, "text/html");
+        const taskRows = Array.from(doc.querySelectorAll("table tbody tr"));
+        const out = [];
+        const seen = new Set();
+        for (const tr of taskRows) {
+          const aIdx = tr.querySelector('td:first-child a[href*="/tasks/"]');
+          const aTitle = tr.querySelector('td:nth-child(2) a[href*="/tasks/"]') || tr.querySelector('a[href*="/tasks/"]');
+          const link = aTitle || aIdx;
+          if (!link) continue;
+          const m = (link.getAttribute("href") || "").match(/\/tasks\/([^/?#]+)/);
+          if (!m) continue;
+          const pid = m[1].toLowerCase();
+          if (seen.has(pid)) continue;
+          seen.add(pid);
+          const idxTxt = aIdx ? (aIdx.textContent || "").trim().toUpperCase() : pid.split("_").pop().toUpperCase();
+          const tTxt = (link.textContent || pid).trim();
+          out.push({ id: pid, problem_index: idxTxt, title: idxTxt + ". " + tTxt });
+        }
+        return out;
+      } catch (_) {
+        return [];
+      }
+    }
+
+    impBtn.addEventListener("click", async () => {
+      const latestPayload = parseSubmissionsTable();
+      impBtn.disabled = true;
+      impMsg.textContent = "全問題取得・Diff推定中 (数秒)...";
+      const allTasks = await fetchAllContestTasks();
+      if (allTasks.length > 0) {
+        const byId = {};
+        for (const t of allTasks) byId[t.id] = t;
+        for (const p of (latestPayload.problems || [])) {
+          if (!byId[p.id]) byId[p.id] = p;
+        }
+        latestPayload.problems = Object.values(byId);
+      }
+      if (!latestPayload.submissions.length && !latestPayload.problems.length) {
+        impBtn.disabled = false;
+        impMsg.textContent = "取り込める提出・問題が見つかりません";
+        impMsg.style.color = "#f87171";
+        return;
+      }
+      chrome.runtime.sendMessage({ type: "IMPORT_CONTEST_SUBMISSIONS", payload: latestPayload }, resp => {
+        impBtn.disabled = false;
+        if (chrome.runtime.lastError || !resp || !resp.ok) {
+          impMsg.textContent = (resp && resp.error) || "送信失敗";
+          impMsg.style.color = "#f87171";
+          return;
+        }
+        const estN = resp.estimated_count || 0;
+        impMsg.textContent = `✓ 取込完了 (+${resp.added_submissions || 0}提出 / 全${resp.total_problems || latestPayload.problems.length}問 / 推定Diff ${estN}問)`;
+        impMsg.style.color = "#4ade80";
+      });
+    });
+
+    // Live WJ -> AC auto-detection on /submissions/me (auto-stop timer + auto-record AC + Today's Mission!)
+    if (/^\/contests\/[^/]+\/submissions\/me\/?$/.test(location.pathname)) {
+      const autoSeenAc = new Set();
+      const observedWjSubs = new Set();
+      let autoScanBusy = false;
+
+      function parseAtCoderTimeMs(txt) {
+        const s = String(txt || "").trim();
+        const m1 = s.match(/^(\d{4}-\d{2}-\d{2})[ T](\d{2}:\d{2}:\d{2})\s*([+-]\d{2}):?(\d{2})?$/);
+        if (m1) return Date.parse(m1[1] + "T" + m1[2] + m1[3] + ":" + (m1[4] || "00"));
+        const m2 = s.match(/^(\d{4})[-/](\d{2})[-/](\d{2})[ T](\d{2}:\d{2}:\d{2})$/);
+        if (m2) return Date.parse(m2[1] + "-" + m2[2] + "-" + m2[3] + "T" + m2[4]);
+        return NaN;
+      }
+
+      async function scanLiveAcRows() {
+        if (autoScanBusy) return;
+        autoScanBusy = true;
+        try {
+          const latestCount = parseSubmissionsTable().submissions.length;
+          if (!impBtn.disabled) {
+            impBtn.textContent = "🏆 振り返りに取込 (" + latestCount + "件)";
+          }
+          const res = await chrome.storage.local.get(["ac_coach_timers", "ac_coach_recent_ac"]);
+          const tMap = (res && res.ac_coach_timers) || {};
+          const recentAcMap = (res && res.ac_coach_recent_ac) || {};
+          const activePids = Object.keys(tMap).filter(k => tMap[k] && (tMap[k].running || (tMap[k].accumSec || 0) > 0));
+          if (!activePids.length) return;
+
+          const rows = Array.from(document.querySelectorAll("table tbody tr"));
+          const seenTopRowForPid = new Set();
+          for (const tr of rows) {
+            const taskA = tr.querySelector('a[href*="/tasks/"]');
+            const tm = taskA ? (taskA.getAttribute("href") || "").match(/\/tasks\/([^/?#]+)/) : null;
+            if (!tm) continue;
+            const pid = tm[1].toLowerCase();
+            // Only ever inspect the newest (topmost) submission row for each problem so old AC rows never wipe an active timer!
+            if (seenTopRowForPid.has(pid)) continue;
+            seenTopRowForPid.add(pid);
+
+            if (!tMap[pid] || (!tMap[pid].running && !(tMap[pid].accumSec || 0))) continue;
+            const subA = Array.from(tr.querySelectorAll('a[href*="/submissions/"]')).find(a => /\/submissions\/\d+(?:$|[?#])/.test(a.getAttribute("href") || ""));
+            const subHref = subA ? (subA.getAttribute("href") || "") : "";
+            const subId = (subHref.match(/\/submissions\/(\d+)/) || [])[1] || "";
+            const labelTxts = Array.from(tr.querySelectorAll(".label")).map(l => (l.textContent || "").trim());
+            const isWj = labelTxts.some(t => t === "WJ" || /^\d+\/\d+$/.test(t));
+            if (isWj && subId) {
+              observedWjSubs.add(subId);
+              continue;
+            }
+            const isAc = labelTxts.some(t => t === "AC");
+            if (!isAc) continue;
+
+            const seenKey = pid + ":" + (subId || "ac");
+            if (autoSeenAc.has(seenKey)) continue;
+            if (subId && recentAcMap[pid] && String(recentAcMap[pid].subId || "") === subId) continue;
+
+            const st = tMap[pid];
+            const subMs = parseAtCoderTimeMs(tr.querySelector("time")?.textContent || "");
+            const baseStartMs = st.firstStartEpochMs || st.startEpochMs || ((st.accumSec || 0) > 0 ? (Date.now() - (st.accumSec * 1000)) : 0);
+            const watchedLiveTransition = Boolean(subId && observedWjSubs.has(subId));
+            const validRecentTimestamp = !Number.isNaN(subMs) && baseStartMs > 0 && subMs >= (baseStartMs - 5000);
+            if (!watchedLiveTransition && !validRecentTimestamp) continue;
+
+            autoSeenAc.add(seenKey);
+            const elapsedSec = st.running
+              ? ((st.accumSec || 0) + Math.max(0, Math.floor((Date.now() - (st.startEpochMs || Date.now())) / 1000)))
+              : (st.accumSec || 0);
+            tMap[pid] = { running: false, accumSec: 0, startEpochMs: 0, firstStartEpochMs: 0 };
+            try { await chrome.storage.local.set({ ac_coach_timers: tMap }); } catch (_) {}
+
+            const mm = String(Math.floor(elapsedSec / 60)).padStart(2, "0");
+            const ss = String(elapsedSec % 60).padStart(2, "0");
+            const probTitle = (taskA.textContent || pid).trim();
+            const probUrl = location.origin + "/contests/" + cid + "/tasks/" + pid;
+            const autoLogId = "ext-solved-" + Date.now() + "-" + Math.floor(Math.random() * 1000);
+            chrome.runtime.sendMessage(
+              {
+                type: "SAVE_SOLVED_QUICK",
+                payload: {
+                  id: autoLogId,
+                  problem_id: pid,
+                  title: probTitle,
+                  problem_url: probUrl,
+                  elapsed_sec: elapsedSec,
+                },
+              },
+              async saveRes => {
+                const canonId = (saveRes && saveRes.server_id) || autoLogId;
+                const nowTs = Date.now();
+                for (const k of Object.keys(recentAcMap)) {
+                  if (!recentAcMap[k] || (nowTs - (recentAcMap[k].atMs || 0)) > 7200000) delete recentAcMap[k];
+                }
+                recentAcMap[pid] = { logId: canonId, elapsedSec, subId, atMs: nowTs };
+                try { await chrome.storage.local.set({ ac_coach_recent_ac: recentAcMap }); } catch (_) {}
+
+                const missionTxt = (saveRes && saveRes.updated_daily) ? " · 🎯 Today's Mission達成！" : "";
+                impMsg.innerHTML = "";
+                const txtNode = document.createTextNode("🎉 " + pid + " AC自動記録（" + mm + ":" + ss + "）" + missionTxt + " ");
+                impMsg.appendChild(txtNode);
+                if (subHref) {
+                  const revA = document.createElement("a");
+                  revA.href = (subHref.startsWith("http") ? subHref : (location.origin + subHref)) + "#coach-review";
+                  revA.textContent = "🤖 AI講評を開く →";
+                  revA.style.cssText = "display:inline-block;background:linear-gradient(135deg,#0284c7,#10b981);color:#fff;font-weight:700;text-decoration:none;padding:3px 9px;border-radius:6px;margin-left:4px;font-size:11.5px;";
+                  impMsg.appendChild(revA);
+                }
+                const dashA = document.createElement("button");
+                dashA.type = "button";
+                dashA.textContent = "🏠 ダッシュボード";
+                dashA.style.cssText = "background:rgba(30,41,59,0.95);border:1px solid rgba(148,163,184,0.35);color:#e2e8f0;border-radius:6px;padding:3px 8px;margin-left:5px;font-size:11.5px;font-weight:600;cursor:pointer;";
+                dashA.addEventListener("click", () => {
+                  try { chrome.runtime.sendMessage({ type: "OPEN_DASHBOARD" }); } catch (_) {}
+                });
+                impMsg.appendChild(dashA);
+                impMsg.style.color = "#4ade80";
+              }
+            );
+          }
+        } catch (_) {
+        } finally {
+          autoScanBusy = false;
+        }
+      }
+
+      scanLiveAcRows();
+      const tbodyEl = document.querySelector("table tbody") || document.body;
+      new MutationObserver(() => scanLiveAcRows()).observe(tbodyEl, { subtree: true, childList: true, characterData: true });
+    }
+    return;
   } else {
     return;
   }
@@ -6084,9 +8116,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   const isLiveContest = detectLiveContest();
 
   const TIMER_KEY = "ac_coach_timers";
+  const RECENT_AC_KEY = "ac_coach_recent_ac";
   const AUTO_TIMER_KEY = "ac_coach_auto_timer";
   const COLLAPSED_KEY = "ac_coach_bar_collapsed";
-  let timerState = { running: false, accumSec: 0, startEpochMs: 0 };
+  let timerState = { running: false, accumSec: 0, startEpochMs: 0, firstStartEpochMs: 0 };
   let tickId = null;
 
   const host = document.createElement("div");
@@ -6135,6 +8168,20 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       color: #e2e8f0;
     }
     .pill-min.show { display: inline-flex; }
+    .pill-min.running {
+      opacity: 0.92;
+      background: rgba(15, 23, 42, 0.92);
+      border-color: rgba(56, 189, 248, 0.65);
+      color: #67e8f9;
+      font-family: ui-monospace, SFMono-Regular, monospace;
+    }
+    .pill-min.paused {
+      opacity: 0.85;
+      background: rgba(15, 23, 42, 0.88);
+      border-color: rgba(250, 204, 21, 0.45);
+      color: #fde047;
+      font-family: ui-monospace, SFMono-Regular, monospace;
+    }
     .pid { font-family: ui-monospace, SFMono-Regular, monospace; font-weight: 700; color: #67e8f9; font-size: 12px; }
     .clock { font-family: ui-monospace, SFMono-Regular, monospace; font-weight: 700; font-size: 14px; color: #e2e8f0; min-width: 44px; text-align: center; }
     .btn {
@@ -6349,8 +8396,21 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     clockSpan.title = timerState.running ? ("計測中: " + mmss) : "計測タイマー（▶で開始）";
     btnTimer.textContent = timerState.running ? "⏸" : "▶";
     if (pillBtn.classList.contains("show")) {
-      pillBtn.textContent = "Coach";
-      pillBtn.title = "AtCoder Coach を開く" + ((timerState.running || sec > 0) ? ("（" + mmss + "）") : "");
+      if (timerState.running) {
+        pillBtn.textContent = "⏱ " + mmss;
+        pillBtn.classList.add("running");
+        pillBtn.classList.remove("paused");
+        pillBtn.title = "計測中（クリックで AtCoder Coach を開く）";
+      } else if (sec > 0) {
+        pillBtn.textContent = "⏸ " + mmss;
+        pillBtn.classList.remove("running");
+        pillBtn.classList.add("paused");
+        pillBtn.title = "一時停止中（クリックで AtCoder Coach を開く）";
+      } else {
+        pillBtn.textContent = "Coach";
+        pillBtn.classList.remove("running", "paused");
+        pillBtn.title = "AtCoder Coach を開く";
+      }
     }
   }
 
@@ -6365,7 +8425,11 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       timerState.accumSec = getElapsedSec();
       timerState.running = false;
     } else {
-      timerState.startEpochMs = Date.now();
+      const nowMs = Date.now();
+      if (!timerState.firstStartEpochMs || (timerState.accumSec || 0) === 0) {
+        timerState.firstStartEpochMs = nowMs;
+      }
+      timerState.startEpochMs = nowMs;
       timerState.running = true;
       startTick();
     }
@@ -6373,9 +8437,27 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     await saveTimerState();
   });
 
+  let resetArmed = false;
+  let resetArmTimer = null;
   btnReset.addEventListener("click", async () => {
+    if (getElapsedSec() >= 30 && !resetArmed) {
+      resetArmed = true;
+      btnReset.textContent = "リセット？";
+      btnReset.style.color = "#fde047";
+      clearTimeout(resetArmTimer);
+      resetArmTimer = setTimeout(() => {
+        resetArmed = false;
+        btnReset.textContent = "↺";
+        btnReset.style.color = "";
+      }, 3000);
+      return;
+    }
+    resetArmed = false;
+    clearTimeout(resetArmTimer);
+    btnReset.textContent = "↺";
+    btnReset.style.color = "";
     if (tickId) { clearInterval(tickId); tickId = null; }
-    timerState = { running: false, accumSec: 0, startEpochMs: 0 };
+    timerState = { running: false, accumSec: 0, startEpochMs: 0, firstStartEpochMs: 0 };
     renderClock();
     await saveTimerState();
     showExtToast("↺ 計測時間をリセットしました");
@@ -6384,11 +8466,23 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   // Settings Popover
   const gearPanel = document.createElement("div");
   gearPanel.className = "panel panel-sm";
+  const SPOILER_KEY = "ac_coach_spoiler_guard";
   const autoLbl = document.createElement("label");
-  autoLbl.style.cssText = "display:flex;align-items:center;gap:6px;font-size:12px;color:#cbd5e1;cursor:pointer;margin-bottom:8px;";
+  autoLbl.style.cssText = "display:flex;align-items:center;gap:6px;font-size:12px;color:#cbd5e1;cursor:pointer;margin-bottom:6px;";
   const autoChk = document.createElement("input");
   autoChk.type = "checkbox";
   autoLbl.append(autoChk, document.createTextNode("ページを開いたら自動計測"));
+
+  const spoilerLbl = document.createElement("label");
+  spoilerLbl.style.cssText = "display:flex;align-items:center;gap:6px;font-size:12px;color:#cbd5e1;cursor:pointer;margin-bottom:8px;";
+  const spoilerChk = document.createElement("input");
+  spoilerChk.type = "checkbox";
+  spoilerChk.checked = true;
+  spoilerLbl.append(spoilerChk, document.createTextNode("計測中の解説ネタバレ防止"));
+  spoilerChk.addEventListener("change", async () => {
+    try { await chrome.storage.local.set({ [SPOILER_KEY]: spoilerChk.checked }); } catch (_) {}
+    showExtToast(spoilerChk.checked ? "🔒 計測中の解説ネタバレ防止をONにしました" : "🔓 解説ネタバレ防止をOFFにしました");
+  });
 
   const btnVscode = document.createElement("button");
   btnVscode.type = "button";
@@ -6415,7 +8509,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   btnMin.style.cssText = "width:100%;text-align:left;";
   btnMin.textContent = "＿ バーを小さく折りたたむ";
 
-  gearPanel.append(autoLbl, btnVscode, btnDash, btnMin);
+  gearPanel.append(autoLbl, spoilerLbl, btnVscode, btnDash, btnMin);
 
   async function setCollapsed(collapsed, persist = true) {
     bar.classList.toggle("hidden", collapsed);
@@ -6433,7 +8527,11 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   autoChk.addEventListener("change", async () => {
     try { await chrome.storage.local.set({ [AUTO_TIMER_KEY]: autoChk.checked }); } catch (_) {}
     if (autoChk.checked && !timerState.running && taskMatch) {
-      timerState.startEpochMs = Date.now();
+      const nowMs = Date.now();
+      if (!timerState.firstStartEpochMs || (timerState.accumSec || 0) === 0) {
+        timerState.firstStartEpochMs = nowMs;
+      }
+      timerState.startEpochMs = nowMs;
       timerState.running = true;
       startTick();
       await saveTimerState();
@@ -6442,13 +8540,31 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 
   async function initBarState() {
     try {
-      const res = await chrome.storage.local.get([TIMER_KEY, AUTO_TIMER_KEY, COLLAPSED_KEY]);
+      const res = await chrome.storage.local.get([TIMER_KEY, RECENT_AC_KEY, AUTO_TIMER_KEY, COLLAPSED_KEY, SPOILER_KEY]);
       const map = (res && res[TIMER_KEY]) || {};
       if (map[problemId]) timerState = map[problemId];
+      const recentAcMap = (res && res[RECENT_AC_KEY]) || {};
+      const recAc = recentAcMap[problemId];
+      if (recAc && (Date.now() - (recAc.atMs || 0)) < 3600000) {
+        autoRecordedAcInfo = recAc;
+        if (recAc.logId) lastAcLogId = recAc.logId;
+        if (recAc.elapsedSec > 0) lastAcElapsedSec = recAc.elapsedSec;
+        if (!isLiveContest) {
+          acConfirmReviewBtn.textContent = "🤖 AI講評して追記保存";
+          acConfirmOnlyBtn.textContent = "💾 メモ・体感Diffを追記";
+        }
+        if (detectedAcOnSub) {
+          const mmssRec = recAc.elapsedSec > 0 ? ("（所要 " + formatElapsedMmSs(recAc.elapsedSec) + "）") : "";
+          updateAcGateUi(true, "✅ AC自動記録済" + mmssRec + " · 体感Diff・メモ・AI講評を追記統合できます");
+        }
+      }
       const autoOn = Boolean(res && res[AUTO_TIMER_KEY]);
       autoChk.checked = autoOn;
-      if (autoOn && taskMatch && !timerState.running && (timerState.accumSec || 0) === 0) {
-        timerState.startEpochMs = Date.now();
+      spoilerChk.checked = (res && typeof res[SPOILER_KEY] === "boolean") ? res[SPOILER_KEY] : true;
+      if (autoOn && taskMatch && !timerState.running && (timerState.accumSec || 0) === 0 && !autoRecordedAcInfo) {
+        const nowMs = Date.now();
+        timerState.firstStartEpochMs = nowMs;
+        timerState.startEpochMs = nowMs;
         timerState.running = true;
         await saveTimerState();
       }
@@ -6459,14 +8575,40 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     }
     if (timerState.running) startTick();
     else renderClock();
+    if (subMatch && subMatch[2] && !detectedAcOnSub) {
+      const jEl = document.getElementById("judge-status");
+      if (jEl) {
+        const obsSub = new MutationObserver(() => {
+          if ((jEl.textContent || "").trim() === "AC") {
+            detectedAcOnSub = true;
+            pidSpan.textContent = "🎉 " + problemId;
+            updateAcGateUi(true, "✅ この提出ページでACを確認済み");
+            obsSub.disconnect();
+          }
+        });
+        obsSub.observe(jEl, { subtree: true, childList: true, characterData: true });
+      }
+    }
+    if (location.hash === "#coach-review") {
+      await setCollapsed(false, false);
+      closeAllPanels();
+      acPanel.classList.add("open");
+      if (!acVerifiedOnAtCoder) checkAtCoderAcStatus(true);
+      try { history.replaceState(null, "", location.pathname + location.search); } catch (_) {}
+    }
   }
 
-  // 1. AC & Code Review Panel (1-click AC record + instant AI code review)
+  // 1. AC & Code Review Panel (one-cushion: paste code + felt-diff + memo -> record & save AI review to dashboard)
   const acPanel = document.createElement("div");
   acPanel.className = "panel";
-  let acReviewLoaded = false;
   let acReviewBusy = false;
   let lastAcElapsedSec = 0;
+  let lastAcLogId = "";
+  let autoRecordedAcInfo = null;
+  let acSelectedDelta = null;
+  const acTags = new Set();
+  let acVerifiedOnAtCoder = Boolean(detectedAcOnSub);
+  let acCheckBusy = false;
 
   const acHead = document.createElement("div");
   acHead.className = "panel-head";
@@ -6480,107 +8622,188 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   acX.addEventListener("click", () => acPanel.classList.remove("open"));
   acHead.append(acTitle, acX);
 
-  const acConfirmBox = document.createElement("div");
-  acConfirmBox.style.cssText = "margin-bottom:8px;";
-  const acConfirmMsg = document.createElement("div");
-  acConfirmMsg.className = "sub";
-  acConfirmMsg.style.marginBottom = "8px";
-  acConfirmMsg.textContent = "ACとして記録し、ローカルの main.cpp をAIに講評してもらいます（誤押下なら右上の ✕ で閉じられます）。";
-  const acConfirmBtnRow = document.createElement("div");
-  acConfirmBtnRow.style.cssText = "display:flex;gap:6px;";
-  const acConfirmBtn = document.createElement("button");
-  acConfirmBtn.type = "button";
-  acConfirmBtn.className = "btn btn-solved";
-  acConfirmBtn.style.flex = "1";
-  acConfirmBtn.textContent = isLiveContest ? "✓ ACを確定する" : "✓ ACを確定してAI講評をもらう";
+  const acGateBox = document.createElement("div");
+  acGateBox.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 8px;border-radius:8px;margin-bottom:8px;font-size:11.5px;border:1px solid rgba(250,204,21,0.35);background:rgba(250,204,21,0.08);color:#fde047;";
+  const acGateMsg = document.createElement("span");
+  acGateMsg.textContent = acVerifiedOnAtCoder ? "✅ AtCoder上でAC提出を確認済み" : "🔒 AtCoder上でAC提出を確認中...";
+  const acRecheckBtn = document.createElement("button");
+  acRecheckBtn.type = "button";
+  acRecheckBtn.className = "btn btn-ghost";
+  acRecheckBtn.style.cssText = "font-size:11px;padding:2px 6px;";
+  acRecheckBtn.textContent = "↻ AC再確認";
+  acGateBox.append(acGateMsg, acRecheckBtn);
+
+  const acLead = document.createElement("div");
+  acLead.className = "sub";
+  acLead.textContent = "AC確認後に実行すると、AC記録・Today's Mission達成・AI講評がまとめてダッシュボードへ保存されます。";
+
+  const acMemoLabel = document.createElement("div");
+  acMemoLabel.className = "sub";
+  acMemoLabel.style.cssText = "margin-top:4px;margin-bottom:4px;font-weight:700;color:#e2e8f0;";
+  acMemoLabel.textContent = "💬 考察・振り返りコメント（解法メモやAIに見てほしい点・複数行OK）";
+
+  const acMemoIn = document.createElement("textarea");
+  acMemoIn.className = "textarea";
+  acMemoIn.style.cssText = "min-height:76px;font-family:system-ui,-apple-system,'Segoe UI',sans-serif;line-height:1.5;margin-bottom:8px;";
+  acMemoIn.placeholder = "例：ヒント1を見てやったこと・実装で詰まった点・別解で気になる点など（複数行OK・任意）";
+  acMemoIn.addEventListener("keydown", e => {
+    if (e.key === "Enter" && (e.isComposing || e.keyCode === 229)) e.stopPropagation();
+  });
+
+  const acCodeLabel = document.createElement("div");
+  acCodeLabel.className = "sub";
+  acCodeLabel.style.cssText = "margin-top:2px;margin-bottom:4px;font-weight:700;color:#cbd5e1;";
+  acCodeLabel.textContent = "💻 提出コード（任意・空欄ならローカル .cpp を自動参照）";
+  const acCodeIn = document.createElement("textarea");
+  acCodeIn.className = "textarea";
+  acCodeIn.style.minHeight = "60px";
+  acCodeIn.placeholder = "ここにACコードを貼り付け（提出ページなら自動入力・空欄ならローカル main.cpp 等を参照）";
+  if (prefilledCode) acCodeIn.value = prefilledCode;
+
+  const acTagLabel = document.createElement("div");
+  acTagLabel.className = "sub";
+  acTagLabel.textContent = "AC時の状況カテゴリ（任意・複数選択可）";
+  const acTagRow = document.createElement("div");
+  acTagRow.className = "chip-row";
+  ["一発AC", "WAあり", "TLE/REあり", "時間が掛かった", "ヒント使用", "実装で詰まった", "考察で詰まった"].forEach(tg => {
+    const c = document.createElement("button");
+    c.type = "button";
+    c.className = "chip";
+    c.textContent = tg;
+    c.addEventListener("click", () => {
+      if (acTags.has(tg)) acTags.delete(tg);
+      else acTags.add(tg);
+      c.classList.toggle("active", acTags.has(tg));
+    });
+    acTagRow.appendChild(c);
+  });
+
+  const acDiffLabel = document.createElement("div");
+  acDiffLabel.className = "sub";
+  acDiffLabel.textContent = "体感Diff（任意・モデル校正に自動反映）";
+  const acDiffRow = document.createElement("div");
+  acDiffRow.className = "chip-row";
+  [[-300, "かなり易 -300"], [-150, "やや易 -150"], [0, "妥当"], [150, "やや難 +150"], [300, "かなり難 +300"]].forEach(([dv, lbl]) => {
+    const c = document.createElement("button");
+    c.type = "button";
+    c.className = "chip";
+    c.textContent = lbl;
+    c.addEventListener("click", () => {
+      if (acSelectedDelta === dv) {
+        acSelectedDelta = null;
+        c.classList.remove("active");
+      } else {
+        acSelectedDelta = dv;
+        acDiffRow.querySelectorAll(".chip").forEach(b => b.classList.remove("active"));
+        c.classList.add("active");
+      }
+    });
+    acDiffRow.appendChild(c);
+  });
+
+  const acActionRow = document.createElement("div");
+  acActionRow.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;";
+  const acConfirmReviewBtn = document.createElement("button");
+  acConfirmReviewBtn.type = "button";
+  acConfirmReviewBtn.className = "btn btn-solved";
+  acConfirmReviewBtn.style.flex = "1";
+  acConfirmReviewBtn.textContent = isLiveContest ? "✓ ACを確定する" : "✓ AC記録 + AI講評";
+
+  const acConfirmOnlyBtn = document.createElement("button");
+  acConfirmOnlyBtn.type = "button";
+  acConfirmOnlyBtn.className = "btn";
+  acConfirmOnlyBtn.textContent = "✓ ACだけ記録";
+  if (isLiveContest) acConfirmOnlyBtn.style.display = "none";
+
   const acCancelBtn = document.createElement("button");
   acCancelBtn.type = "button";
   acCancelBtn.className = "btn btn-ghost";
   acCancelBtn.textContent = "キャンセル";
   acCancelBtn.addEventListener("click", () => acPanel.classList.remove("open"));
-  acConfirmBtnRow.append(acConfirmBtn, acCancelBtn);
-  acConfirmBox.append(acConfirmMsg, acConfirmBtnRow);
+
+  const acCopyPackBtn = document.createElement("button");
+  acCopyPackBtn.type = "button";
+  acCopyPackBtn.className = "btn";
+  acCopyPackBtn.textContent = "📋 相談セットをコピー";
+  acCopyPackBtn.title = "問題ID・URL・コード・メモを外部AIチャット用に整形コピー";
+  acCopyPackBtn.addEventListener("click", async () => {
+    const codeTxt = (acCodeIn.value.trim() || prefilledCode || "").trim();
+    const memoTxt = acMemoIn.value.trim();
+    const edCid = taskMatch ? taskMatch[1] : (subMatch ? subMatch[1] : problemId.split("_")[0]);
+    const edUrl = location.origin + "/contests/" + edCid + "/tasks/" + problemId + "/editorial";
+    const lines = [
+      "以下のAtCoder AC済みコードを精密に講評してください（①良い点・計算量 ②潜在バグ・改善点 ③公式解説ベースのより簡潔な別解・1行教訓）。",
+      "",
+      "問題ID: " + problemId + (rawTitle ? (" (" + rawTitle + ")") : ""),
+      "問題URL: " + problemUrl,
+      "解説URL: " + edUrl,
+    ];
+    if (acTags.size) lines.push("AC時の状況カテゴリ: " + Array.from(acTags).join(", "));
+    if (memoTxt) lines.push("", "【考察・振り返りコメント】", memoTxt);
+    if (codeTxt) {
+      lines.push("", "【ACコード】", "```cpp", codeTxt, "```");
+    } else {
+      lines.push("", "※コード未貼付（必要ならローカルの " + problemId + ".cpp を貼り付けてください）");
+    }
+    try {
+      await navigator.clipboard.writeText(lines.join("\n"));
+      showExtToast("📋 外部AI用の相談セットをコピーしました");
+    } catch (_) {
+      showExtToast("⚠ クリップボードへのコピーに失敗しました");
+    }
+  });
+  acActionRow.append(acConfirmReviewBtn, acConfirmOnlyBtn, acCopyPackBtn, acCancelBtn);
 
   const acStatusEl = document.createElement("div");
   acStatusEl.style.cssText = "font-size:11.5px;color:#86efac;margin-bottom:6px;display:none;";
 
   const acMetaEl = document.createElement("div");
-  acMetaEl.style.cssText = "font-size:11px;color:#94a3b8;margin-bottom:4px;display:none;";
+  acMetaEl.style.cssText = "font-size:11px;color:#94a3b8;margin-bottom:4px;line-height:1.45;display:none;";
+
+  function formatAiResultMeta(prefix, res) {
+    const parts = [prefix];
+    const modelStr = (res && res.model) ? String(res.model) : "";
+    const isLite = /lite/i.test(modelStr);
+    if (modelStr) {
+      parts.push(modelStr + (isLite ? " ※軽量モデル（無料枠切替）" : ""));
+    }
+    if (res && typeof res.used_editorial === "boolean") {
+      parts.push(res.used_editorial ? "📖 解説参照済" : "⚠ 解説なし");
+    }
+    if (res && res.auto_loaded_file) parts.push("📂 " + res.auto_loaded_file);
+    if (res && res.saved_to_log) parts.push("💾 保存済");
+    return {
+      text: parts.join(" · "),
+      warn: isLite || (res && res.used_editorial === false),
+    };
+  }
 
   const acOutEl = document.createElement("div");
   acOutEl.className = "ai-box";
 
-  const acCodeDetails = document.createElement("details");
-  acCodeDetails.style.cssText = "margin-top:8px;font-size:11.5px;color:#94a3b8;";
-  const acCodeSum = document.createElement("summary");
-  acCodeSum.style.cssText = "cursor:pointer;user-select:none;margin-bottom:6px;";
-  acCodeSum.textContent = "⚙ コードを手動貼付して講評（通常はローカル.cppを自動参照）";
-  const acCodeIn = document.createElement("textarea");
-  acCodeIn.className = "textarea";
-  acCodeIn.placeholder = "講評してほしいコードを貼り付け（空欄ならローカルの main.cpp 等を自動読込）";
-  if (prefilledCode) acCodeIn.value = prefilledCode;
+  const acFooterRow = document.createElement("div");
+  acFooterRow.style.cssText = "display:none;gap:6px;margin-top:8px;";
   const acReRunBtn = document.createElement("button");
   acReRunBtn.type = "button";
   acReRunBtn.className = "btn";
-  acReRunBtn.style.cssText = "width:100%;margin-bottom:6px;";
-  acReRunBtn.textContent = "🔍 このコードで再講評する";
-  acCodeDetails.append(acCodeSum, acCodeIn, acReRunBtn);
+  acReRunBtn.style.cssText = "flex:1;";
+  acReRunBtn.textContent = "🔍 再講評・上書き";
+  const acBackDashBtn = document.createElement("button");
+  acBackDashBtn.type = "button";
+  acBackDashBtn.className = "btn btn-solved";
+  acBackDashBtn.textContent = "🏠 ダッシュボードへ →";
+  acBackDashBtn.addEventListener("click", () => safeSendMessage({ type: "OPEN_DASHBOARD" }));
+  acFooterRow.append(acReRunBtn, acBackDashBtn);
 
-  const acMemoRow = document.createElement("div");
-  acMemoRow.style.cssText = "display:none;gap:6px;margin-top:8px;";
-  const acMemoIn = document.createElement("input");
-  acMemoIn.className = "input";
-  acMemoIn.style.marginBottom = "0";
-  acMemoIn.style.flex = "1";
-  acMemoIn.placeholder = "残したい1行メモ（任意・空欄のまま閉じてOK）";
-  acMemoIn.addEventListener("keydown", e => {
-    if (e.key === "Enter" && (e.isComposing || e.keyCode === 229)) e.preventDefault();
-  });
-  const acMemoSaveBtn = document.createElement("button");
-  acMemoSaveBtn.type = "button";
-  acMemoSaveBtn.className = "btn";
-  acMemoSaveBtn.textContent = "💾 保存";
-  acMemoSaveBtn.addEventListener("click", () => {
-    const rawMemo = acMemoIn.value.trim();
-    if (!rawMemo) {
-      showExtToast("メモが空です（未入力ならそのまま閉じてOK）");
-      return;
-    }
-    acMemoSaveBtn.disabled = true;
-    const timeTag = lastAcElapsedSec > 0 ? "[所要" + Math.max(1, Math.round(lastAcElapsedSec / 60)) + "分] " : "";
-    safeSendMessage(
-      {
-        type: "SAVE_QUICK_REVIEW",
-        payload: {
-          problem_id: problemId,
-          title: rawTitle,
-          problem_url: problemUrl,
-          status: "AC済",
-          tags: [],
-          memo: timeTag + rawMemo,
-          prevention: rawMemo,
-          elapsed_sec: lastAcElapsedSec,
-          code_snippet: acCodeIn.value.trim() || prefilledCode,
-          send_ai: false,
-        },
-      },
-      res => {
-        acMemoSaveBtn.disabled = false;
-        if (!res) return;
-        acMemoIn.value = "";
-        showExtToast(res.syncedToServer ? "✓ 1行メモを保存しました" : "✓ メモを蓄えました（更新時に反映）");
-      }
-    );
-  });
-  acMemoRow.append(acMemoIn, acMemoSaveBtn);
-
-  function runAcCodeReview(elapsedSec) {
+  function runAcCodeReview(elapsedSec, logId) {
     if (acReviewBusy) return;
     acReviewBusy = true;
+    acConfirmReviewBtn.disabled = true;
     acReRunBtn.disabled = true;
-    acMetaEl.textContent = "🤖 ACコードを講評中（ローカル.cppを自動参照）...";
+    acMetaEl.style.color = "#94a3b8";
+    acMetaEl.textContent = "🤖 ACコードを講評中（公式解説を確認しつつ分析しています）...";
     acMetaEl.style.display = "block";
-    acOutEl.textContent = "⏳ 良かった点・反省点・別解を分析しています...";
+    acOutEl.textContent = "⏳ 良かった点・反省点・公式解説との比較を分析しています...";
     acOutEl.classList.add("show");
     safeSendMessage(
       {
@@ -6591,21 +8814,28 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           problem_url: problemUrl,
           hint_level: "review",
           symptom: "review",
-          user_note: "AC済みコードの良かった点・反省点・潜在バグ・より良い別解を講評してください",
+          user_note: acMemoIn.value.trim() || "AC済みコードの良かった点・反省点・潜在バグ・より良い別解を講評してください",
+          context_tags: Array.from(acTags),
           code_snippet: acCodeIn.value.trim() || prefilledCode,
           elapsed_sec: elapsedSec,
+          save_to_log: true,
+          log_id: logId || "",
         },
       },
       res => {
         acReviewBusy = false;
+        acConfirmReviewBtn.disabled = false;
         acReRunBtn.disabled = false;
+        acFooterRow.style.display = "flex";
+        acReRunBtn.style.display = "inline-block";
+        if (res && res.log_id) lastAcLogId = res.log_id;
         if (res && res.mode === "live" && res.feedback) {
-          acReviewLoaded = true;
-          const fileTag = res.auto_loaded_file ? (" · 📂 " + res.auto_loaded_file + " を自動参照") : "";
-          acMetaEl.textContent = "🤖 ACコード講評" + fileTag;
+          const metaInfo = formatAiResultMeta("🤖 AC講評", res);
+          acMetaEl.textContent = metaInfo.text;
+          acMetaEl.style.color = metaInfo.warn ? "#fde047" : "#7dd3fc";
           acOutEl.textContent = res.feedback;
           acOutEl.classList.add("show");
-          showExtToast("🤖 ACコード講評を表示しました");
+          showExtToast(res.saved_to_log ? "🤖 AI講評をダッシュボードへ保存しました" : "🤖 ACコード講評を表示しました");
         } else if (res && res.mode === "server_error") {
           acMetaEl.textContent = "⚠ 講評エラー";
           acOutEl.textContent = "⚠ サーバーエラー: " + (res.error || "応答に失敗しました");
@@ -6620,61 +8850,161 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     );
   }
 
-  acConfirmBtn.addEventListener("click", async () => {
-    if (acConfirmBtn.disabled) return;
-    acConfirmBtn.disabled = true;
-    acConfirmBox.style.display = "none";
-    acMemoRow.style.display = "flex";
+  async function submitAcFlow(withAiReview) {
+    if (acConfirmReviewBtn.disabled || acConfirmOnlyBtn.disabled) return;
+    acConfirmReviewBtn.disabled = true;
+    acConfirmOnlyBtn.disabled = true;
 
     const sec = getElapsedSec();
-    lastAcElapsedSec = sec;
+    if (sec > 0) lastAcElapsedSec = sec;
+    else if (lastAcElapsedSec === 0 && autoRecordedAcInfo && autoRecordedAcInfo.elapsedSec > 0) {
+      lastAcElapsedSec = autoRecordedAcInfo.elapsedSec;
+    }
     if (tickId) { clearInterval(tickId); tickId = null; }
-    timerState = { running: false, accumSec: 0, startEpochMs: 0 };
+    timerState = { running: false, accumSec: 0, startEpochMs: 0, firstStartEpochMs: 0 };
     renderClock();
     await saveTimerState();
 
-    const mmss = sec > 0 ? ("（所要 " + formatElapsedMmSs(sec) + "）") : "";
-    acStatusEl.textContent = "✓ ACを記録しました" + mmss;
+    const logId = lastAcLogId || ("ext-solved-" + Date.now() + "-" + Math.floor(Math.random() * 1000));
+    lastAcLogId = logId;
+    const mmss = lastAcElapsedSec > 0 ? ("（所要 " + formatElapsedMmSs(lastAcElapsedSec) + "）") : "";
+    acStatusEl.textContent = autoRecordedAcInfo
+      ? ("⏳ ACログへ追記統合しています" + mmss + "...")
+      : ("⏳ ACを記録しています" + mmss + "...");
     acStatusEl.style.display = "block";
 
     safeSendMessage(
       {
         type: "SAVE_SOLVED_QUICK",
         payload: {
+          id: logId,
           problem_id: problemId,
           title: rawTitle,
           problem_url: problemUrl,
-          elapsed_sec: sec,
+          elapsed_sec: lastAcElapsedSec,
+          tags: Array.from(acTags),
+          memo: acMemoIn.value.trim(),
+          felt_delta: acSelectedDelta,
         },
       },
       res => {
+        acConfirmReviewBtn.disabled = false;
+        acConfirmOnlyBtn.disabled = false;
         if (!res) return;
+        const actualLogId = res.server_id || logId;
+        lastAcLogId = actualLogId;
         bar.classList.add("flash-ok");
         setTimeout(() => bar.classList.remove("flash-ok"), 1800);
+        const missionTag = res.updated_daily ? " · 🎯 Today's Mission達成！" : "";
+        const feltTag = res.felt_saved ? " · 体感Diff反映" : "";
         if (res.syncedToServer) {
-          acStatusEl.textContent = "✓ ACを記録しました" + mmss + "（ダッシュボード反映済）";
+          acStatusEl.textContent = (res.merged ? "✓ 既存ACログへ統合更新しました" : "✓ ACを記録しました") + mmss + missionTag + feltTag;
+          if (res.updated_daily) showExtToast("🎯 Today's Mission 達成を自動反映しました！");
         } else {
           const n = res.unsyncedCount || 1;
           acStatusEl.textContent = "✓ ACを蓄えました" + mmss + "（未反映 " + n + "件）";
         }
+        if (withAiReview && !isLiveContest) {
+          runAcCodeReview(lastAcElapsedSec, actualLogId);
+        } else {
+          acFooterRow.style.display = "flex";
+          acReRunBtn.style.display = "none";
+          if (isLiveContest) {
+            acMetaEl.textContent = "🏁 本番コンテスト中はAI講評を無効化しています";
+            acMetaEl.style.display = "block";
+          }
+        }
       }
     );
+  }
 
-    if (!isLiveContest) {
-      runAcCodeReview(sec);
+  acConfirmReviewBtn.addEventListener("click", () => submitAcFlow(true));
+  acConfirmOnlyBtn.addEventListener("click", () => submitAcFlow(false));
+  acReRunBtn.addEventListener("click", () => runAcCodeReview(lastAcElapsedSec, lastAcLogId));
+  function updateAcGateUi(verified, msg) {
+    acVerifiedOnAtCoder = Boolean(verified);
+    acConfirmReviewBtn.disabled = !acVerifiedOnAtCoder;
+    acConfirmOnlyBtn.disabled = !acVerifiedOnAtCoder;
+    if (acVerifiedOnAtCoder) {
+      acGateBox.style.borderColor = "rgba(34,197,94,0.45)";
+      acGateBox.style.background = "rgba(34,197,94,0.10)";
+      acGateBox.style.color = "#86efac";
+      acGateMsg.textContent = msg || "✅ AtCoder上でAC提出を確認済み（実行できます）";
     } else {
-      acMetaEl.textContent = "🏁 本番コンテスト中はAI講評を無効化しています";
-      acMetaEl.style.display = "block";
+      acGateBox.style.borderColor = "rgba(250,204,21,0.38)";
+      acGateBox.style.background = "rgba(250,204,21,0.08)";
+      acGateBox.style.color = "#fde047";
+      acGateMsg.textContent = msg || "🔒 AtCoder上でAC提出が未確認のためロック中（誤爆防止）。AC後に「↻ AC再確認」を押してください。";
     }
-  });
+  }
 
-  acReRunBtn.addEventListener("click", () => runAcCodeReview(lastAcElapsedSec));
-  acPanel.append(acHead, acConfirmBox, acStatusEl, acMetaEl, acOutEl, acCodeDetails, acMemoRow);
+  async function checkAtCoderAcStatus(fetchCodeIfEmpty = true) {
+    if (detectedAcOnSub) {
+      updateAcGateUi(true, "✅ この提出ページでACを確認済み");
+      return true;
+    }
+    if (acCheckBusy) return acVerifiedOnAtCoder;
+    const cidForCheck = taskMatch ? taskMatch[1] : (subMatch ? subMatch[1] : "");
+    if (!cidForCheck || !problemId) {
+      updateAcGateUi(false, "🔒 問題IDを判定できませんでした");
+      return false;
+    }
+    acCheckBusy = true;
+    acRecheckBtn.disabled = true;
+    acGateMsg.textContent = "⏳ AtCoder上のAC提出を確認中...";
+    try {
+      const checkUrl = location.origin + "/contests/" + cidForCheck + "/submissions/me?f.Task=" + encodeURIComponent(problemId) + "&f.Status=AC";
+      const r = await fetch(checkUrl, { credentials: "same-origin" });
+      if (!r.ok || (r.url && r.url.includes("/login"))) {
+        updateAcGateUi(false, "🔒 AtCoder にログインしてください（ログイン後に「↻ AC再確認」）");
+        return false;
+      }
+      const html = await r.text();
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      const subLinks = Array.from(doc.querySelectorAll('table tbody tr a[href*="/submissions/"]'));
+      const acSubLink = subLinks.find(a => /\/submissions\/\d+(?:$|[?#])/.test(a.getAttribute("href") || ""));
+      if (!acSubLink) {
+        updateAcGateUi(false, "🔒 AtCoder上でこの問題のAC提出がまだありません（AC後に「↻ AC再確認」を押してください）");
+        return false;
+      }
+      let extraMsg = "✅ AtCoder上でAC提出を確認済み";
+      if (fetchCodeIfEmpty && !acCodeIn.value.trim()) {
+        try {
+          const subHref = acSubLink.getAttribute("href") || "";
+          const subUrl = subHref.startsWith("http") ? subHref : (location.origin + subHref);
+          const sr = await fetch(subUrl, { credentials: "same-origin" });
+          if (sr.ok) {
+            const sDoc = new DOMParser().parseFromString(await sr.text(), "text/html");
+            const sCodeEl = sDoc.getElementById("submission-code");
+            if (sCodeEl && (sCodeEl.textContent || "").trim()) {
+              acCodeIn.value = (sCodeEl.textContent || "").slice(0, 24000);
+              extraMsg = "✅ AC確認済・最新のACコードを自動読込しました";
+            }
+          }
+        } catch (_) {}
+      }
+      updateAcGateUi(true, extraMsg);
+      return true;
+    } catch (_) {
+      updateAcGateUi(false, "🔒 AC確認中にエラーが発生しました（「↻ AC再確認」を試してください）");
+      return false;
+    } finally {
+      acCheckBusy = false;
+      acRecheckBtn.disabled = false;
+    }
+  }
+
+  acRecheckBtn.addEventListener("click", () => checkAtCoderAcStatus(true));
+  updateAcGateUi(acVerifiedOnAtCoder);
+  acPanel.append(acHead, acGateBox, acLead, acTagLabel, acTagRow, acDiffLabel, acDiffRow, acMemoLabel, acMemoIn, acCodeLabel, acCodeIn, acActionRow, acStatusEl, acMetaEl, acOutEl, acFooterRow);
 
   btnAcReview.addEventListener("click", () => {
     const open = !acPanel.classList.contains("open");
     closeAllPanels();
-    if (open) acPanel.classList.add("open");
+    if (open) {
+      acPanel.classList.add("open");
+      if (!acVerifiedOnAtCoder) checkAtCoderAcStatus(true);
+    }
   });
 
   // 2. Hint Panel (for when stuck: stuck / wa / tle)
@@ -6792,8 +9122,9 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
             aiOut.textContent = res.feedback;
             aiOut.classList.add("show");
             const lvTag = targetLv === "lv1" ? "Lv1 きっかけ" : (targetLv === "lv2" ? "Lv2 着眼点・反例" : "Lv3 原因特定・解法");
-            const fileTag = res.auto_loaded_file ? (" · 📂 " + res.auto_loaded_file + " を自動参照") : "";
-            aiMeta.textContent = "🤖 " + lvTag + fileTag;
+            const metaInfo = formatAiResultMeta("🤖 " + lvTag, res);
+            aiMeta.textContent = metaInfo.text;
+            aiMeta.style.color = metaInfo.warn ? "#fde047" : "#7dd3fc";
             aiMeta.style.display = "block";
             stepRow.innerHTML = "";
             if (targetLv === "lv1") {
@@ -6856,7 +9187,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     hintPanel.append(head, sitRow, noteIn, optDetails, btnRow, aiMeta, aiOut, stepRow);
   }
 
-  // 3. Later / Give-Up Panel (mark as unsolved-for-now or editorial AC)
+  // 3. Later / Give-Up Panel (auto give-up + AI diagnosis of what was missing + save to retrospective)
   const laterPanel = document.createElement("div");
   laterPanel.className = "panel";
   (function buildLater() {
@@ -6864,7 +9195,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     head.className = "panel-head";
     const t = document.createElement("div");
     t.className = "panel-title";
-    t.textContent = "⏭ また今度解く（復習リストへ）";
+    t.textContent = "🏳 ギブアップ / 不足点診断（振り返りに蓄積）";
     const xBtn = document.createElement("button");
     xBtn.type = "button";
     xBtn.className = "btn btn-ghost";
@@ -6872,12 +9203,16 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     xBtn.addEventListener("click", () => laterPanel.classList.remove("open"));
     head.append(t, xBtn);
 
-    let laterStatus = "復習中";
+    const lead = document.createElement("div");
+    lead.className = "sub";
+    lead.textContent = "ギブアップを確定すると「何が足りなかったか」をAI診断し、振り返りログへ自動蓄積します。";
+
+    let laterStatus = "ギブアップ";
     const laterTags = new Set();
 
     const stRow = document.createElement("div");
     stRow.className = "chip-row";
-    [["復習中", "⏳ 解けない・また今度"], ["解説AC", "📖 解説ACした"]].forEach(([val, lbl]) => {
+    [["ギブアップ", "🏳 ギブアップ（未AC）"], ["解説AC", "📖 解説ACした"]].forEach(([val, lbl]) => {
       const c = document.createElement("button");
       c.type = "button";
       c.className = "chip" + (val === laterStatus ? " active" : "");
@@ -6892,11 +9227,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 
     const tagHint = document.createElement("div");
     tagHint.className = "sub";
-    tagHint.textContent = "詰まり理由タグ（任意）";
-
+    tagHint.textContent = "詰まり・状況カテゴリ（任意・複数選択可）";
     const tagRow = document.createElement("div");
     tagRow.className = "chip-row";
-    ["考察漏れ", "実装バグ", "コーナーケース", "時間配分", "典型不足"].forEach(tg => {
+    ["考察漏れ", "考察が浮かばず", "実装で詰まった", "WAが取れない", "TLE/計算量", "コーナーケース", "時間切れ", "ヒント使用"].forEach(tg => {
       const c = document.createElement("button");
       c.type = "button";
       c.className = "chip";
@@ -6909,58 +9243,239 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       tagRow.appendChild(c);
     });
 
-    const memoIn = document.createElement("input");
-    memoIn.className = "input";
-    memoIn.placeholder = "1行メモ（任意・空欄のままマークしてもOK）";
-    memoIn.addEventListener("keydown", e => {
-      if (e.key === "Enter" && (e.isComposing || e.keyCode === 229)) e.preventDefault();
+    let laterSelectedDelta = null;
+    const laterDiffHint = document.createElement("div");
+    laterDiffHint.className = "sub";
+    laterDiffHint.textContent = "体感Diff（任意）";
+    const laterDiffRow = document.createElement("div");
+    laterDiffRow.className = "chip-row";
+    [[-300, "かなり易 -300"], [-150, "やや易 -150"], [0, "妥当"], [150, "やや難 +150"], [300, "かなり難 +300"]].forEach(([dv, lbl]) => {
+      const c = document.createElement("button");
+      c.type = "button";
+      c.className = "chip";
+      c.textContent = lbl;
+      c.addEventListener("click", () => {
+        if (laterSelectedDelta === dv) {
+          laterSelectedDelta = null;
+          c.classList.remove("active");
+        } else {
+          laterSelectedDelta = dv;
+          laterDiffRow.querySelectorAll(".chip").forEach(b => b.classList.remove("active"));
+          c.classList.add("active");
+        }
+      });
+      laterDiffRow.appendChild(c);
     });
 
-    const saveBtn = document.createElement("button");
-    saveBtn.type = "button";
-    saveBtn.className = "btn btn-solved";
-    saveBtn.style.width = "100%";
-    saveBtn.textContent = "⏭ マークして保存";
-    saveBtn.addEventListener("click", async () => {
-      if (saveBtn.disabled) return;
-      saveBtn.disabled = true;
+    const memoLabel = document.createElement("div");
+    memoLabel.className = "sub";
+    memoLabel.style.cssText = "margin-top:4px;margin-bottom:4px;font-weight:700;color:#e2e8f0;";
+    memoLabel.textContent = "💬 考察・詰まりコメント（コードを書けなかった時も直接ここに記入OK）";
+
+    const laterMemoIn = document.createElement("textarea");
+    laterMemoIn.className = "textarea";
+    laterMemoIn.style.cssText = "min-height:76px;font-family:system-ui,-apple-system,'Segoe UI',sans-serif;line-height:1.5;margin-bottom:8px;";
+    laterMemoIn.placeholder = "例：どこまで考察できたか、どこで実装・証明が詰まったか（複数行OK・任意）";
+    laterMemoIn.addEventListener("keydown", e => {
+      if (e.key === "Enter" && (e.isComposing || e.keyCode === 229)) e.stopPropagation();
+    });
+
+    const codeLabel = document.createElement("div");
+    codeLabel.className = "sub";
+    codeLabel.style.cssText = "margin-top:2px;margin-bottom:4px;font-weight:700;color:#cbd5e1;";
+    codeLabel.textContent = "💻 途中コード（任意・空欄ならローカル .cpp を自動参照）";
+
+    const laterCodeIn = document.createElement("textarea");
+    laterCodeIn.className = "textarea";
+    laterCodeIn.style.minHeight = "60px";
+    laterCodeIn.placeholder = "途中コードがあれば貼り付け（コードが無い場合は空欄のままでOK）";
+    if (prefilledCode) laterCodeIn.value = prefilledCode;
+
+    const laterEdDetails = document.createElement("details");
+    laterEdDetails.style.cssText = "margin-bottom:8px;font-size:11.5px;color:#94a3b8;";
+    const laterEdSummary = document.createElement("summary");
+    laterEdSummary.style.cssText = "cursor:pointer;user-select:none;margin-bottom:5px;";
+    laterEdSummary.textContent = "📖 公式解説テキストを手動貼付（任意）";
+    const laterEditorialIn = document.createElement("textarea");
+    laterEditorialIn.className = "textarea";
+    laterEditorialIn.style.minHeight = "60px";
+    laterEditorialIn.placeholder = "公式解説の本文を貼り付けると最優先で参照して差分診断します（空欄ならAtCoderから自動取得）";
+    laterEdDetails.append(laterEdSummary, laterEditorialIn);
+
+    const laterStatusEl = document.createElement("div");
+    laterStatusEl.style.cssText = "font-size:11.5px;color:#fde047;margin-top:6px;display:none;";
+    const laterMetaEl = document.createElement("div");
+    laterMetaEl.style.cssText = "font-size:11px;color:#94a3b8;margin-top:5px;line-height:1.45;display:none;";
+    const laterOutEl = document.createElement("div");
+    laterOutEl.className = "ai-box";
+
+    const btnRow = document.createElement("div");
+    btnRow.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;";
+    const diagBtn = document.createElement("button");
+    diagBtn.type = "button";
+    diagBtn.className = "btn btn-solved";
+    diagBtn.style.flex = "1";
+    diagBtn.textContent = isLiveContest ? "🏳 ギブアップを記録" : "🏳 ギブアップ & 不足点をAI診断";
+    const saveOnlyBtn = document.createElement("button");
+    saveOnlyBtn.type = "button";
+    saveOnlyBtn.className = "btn";
+    saveOnlyBtn.textContent = "⏭ メモだけ保存";
+    if (isLiveContest) saveOnlyBtn.style.display = "none";
+
+    const laterCopyPackBtn = document.createElement("button");
+    laterCopyPackBtn.type = "button";
+    laterCopyPackBtn.className = "btn";
+    laterCopyPackBtn.textContent = "📋 相談セットをコピー";
+    laterCopyPackBtn.title = "問題ID・URL・途中コード/考察コメント・メモを外部AIチャット用に整形コピー";
+    laterCopyPackBtn.addEventListener("click", async () => {
+      const codeTxt = (laterCodeIn.value.trim() || prefilledCode || "").trim();
+      const memoTxt = laterMemoIn.value.trim();
+      const edManual = laterEditorialIn.value.trim();
+      const edCid = taskMatch ? taskMatch[1] : (subMatch ? subMatch[1] : problemId.split("_")[0]);
+      const edUrl = location.origin + "/contests/" + edCid + "/tasks/" + problemId + "/editorial";
+      const lines = [
+        "以下のAtCoder問題でギブアップしました。考察・詰まりコメントと途中コードを精読し、①どこまで正しく見えていたか ②正解まであと一歩、何が足りなかったか（差分のみ） ③次回のための1行ルール を診断してください。",
+        "",
+        "問題ID: " + problemId + (rawTitle ? (" (" + rawTitle + ")") : ""),
+        "問題URL: " + problemUrl,
+        "解説URL: " + edUrl,
+        "ステータス: " + laterStatus + (laterTags.size ? (" / タグ: " + Array.from(laterTags).join(", ")) : ""),
+      ];
+      if (memoTxt) lines.push("", "【考察・詰まりコメント】", memoTxt);
+      if (edManual) lines.push("", "【公式解説メモ】", edManual);
+      if (codeTxt) {
+        lines.push("", "【途中コード】", "```cpp", codeTxt, "```");
+      } else {
+        lines.push("", "※途中コード未貼付（必要ならローカルの " + problemId + ".cpp を貼り付けてください）");
+      }
+      try {
+        await navigator.clipboard.writeText(lines.join("\n"));
+        showExtToast("📋 外部AI用の相談セットをコピーしました");
+      } catch (_) {
+        showExtToast("⚠ クリップボードへのコピーに失敗しました");
+      }
+    });
+    btnRow.append(diagBtn, saveOnlyBtn, laterCopyPackBtn);
+
+    async function runGiveUp(withAiDiag) {
+      if (diagBtn.disabled || saveOnlyBtn.disabled) return;
+      diagBtn.disabled = true;
+      saveOnlyBtn.disabled = true;
       const sec = getElapsedSec();
       const timeTag = sec > 0 ? "[所要" + Math.max(1, Math.round(sec / 60)) + "分] " : "";
-      const rawMemo = memoIn.value.trim();
-      const fullMemo = timeTag + (rawMemo || (laterStatus === "解説AC" ? "解説AC" : "また今度解く"));
+      const rawMemo = laterMemoIn.value.trim();
+      const fullMemo = timeTag + (rawMemo || (laterStatus === "解説AC" ? "解説AC" : "ギブアップ（解けなかった）"));
       if (tickId) { clearInterval(tickId); tickId = null; }
-      timerState = { running: false, accumSec: 0, startEpochMs: 0 };
+      timerState = { running: false, accumSec: 0, startEpochMs: 0, firstStartEpochMs: 0 };
       renderClock();
       await saveTimerState();
+
+      const logId = "ext-giveup-" + Date.now() + "-" + Math.floor(Math.random() * 1000);
+      laterStatusEl.textContent = "⏳ 振り返りへ記録しています...";
+      laterStatusEl.style.display = "block";
+
+      function renderLaterStatusWithLinks(mainText, edHref) {
+        laterStatusEl.innerHTML = "";
+        laterStatusEl.appendChild(document.createTextNode(mainText + " "));
+        const edLink = document.createElement("a");
+        edLink.href = edHref;
+        edLink.textContent = "📖 解説を見る →";
+        edLink.style.cssText = "color:#38bdf8;font-weight:700;text-decoration:underline;margin-left:4px;";
+        laterStatusEl.appendChild(edLink);
+        const dashBtn = document.createElement("button");
+        dashBtn.type = "button";
+        dashBtn.className = "btn btn-ghost";
+        dashBtn.style.cssText = "font-size:11px;padding:2px 6px;margin-left:4px;";
+        dashBtn.textContent = "🏠 ダッシュボード";
+        dashBtn.addEventListener("click", () => safeSendMessage({ type: "OPEN_DASHBOARD" }));
+        laterStatusEl.appendChild(dashBtn);
+      }
+
       safeSendMessage(
         {
           type: "SAVE_QUICK_REVIEW",
           payload: {
+            id: logId,
             problem_id: problemId,
             title: rawTitle,
             problem_url: problemUrl,
             status: laterStatus,
             tags: Array.from(laterTags),
             memo: fullMemo,
-            prevention: rawMemo,
+            prevention: "",
             elapsed_sec: sec,
-            code_snippet: prefilledCode,
+            felt_delta: laterSelectedDelta,
+            code_snippet: laterCodeIn.value.trim() || prefilledCode,
             send_ai: false,
           },
         },
         res => {
-          saveBtn.disabled = false;
-          if (!res) return;
-          laterPanel.classList.remove("open");
-          memoIn.value = "";
-          showExtToast(laterStatus === "解説AC"
-            ? "📖 解説ACとして復習リストへ記録しました"
-            : "⏭ 「また今度」にマークしました（復習リストへ追加）");
+          if (!res) {
+            diagBtn.disabled = false;
+            saveOnlyBtn.disabled = false;
+            return;
+          }
+          const actualLogId = res.server_id || logId;
+          const feltTag = res.felt_saved ? " · 体感Diff反映" : "";
+          const retryTag = res.retry_scheduled ? (" · 🔁 " + (res.retry_due_date ? (res.retry_due_date + " 再挑戦予約") : "7日後再挑戦予約")) : "";
+          const edCid = taskMatch ? taskMatch[1] : (subMatch ? subMatch[1] : problemId.split("_")[0]);
+          const edHref = location.origin + "/contests/" + edCid + "/tasks/" + problemId + "/editorial#coach-giveup";
+          renderLaterStatusWithLinks((laterStatus === "解説AC" ? "📖 解説ACを記録しました" : "🏳 ギブアップを振り返りへ保存しました") + feltTag + retryTag, edHref);
+          if (!withAiDiag || isLiveContest) {
+            diagBtn.disabled = false;
+            saveOnlyBtn.disabled = false;
+            showExtToast("🏳 振り返りログへ保存しました");
+            return;
+          }
+          laterMetaEl.style.color = "#94a3b8";
+          laterMetaEl.textContent = "🤖 公式解説を取得し、考察との差分を診断中...";
+          laterMetaEl.style.display = "block";
+          laterOutEl.textContent = "⏳ 途中コード・コメントと公式解説の差分を分析中...";
+          laterOutEl.classList.add("show");
+          safeSendMessage(
+            {
+              type: "AI_FEEDBACK_REQUEST",
+              payload: {
+                problem_id: problemId,
+                title: rawTitle,
+                problem_url: problemUrl,
+                hint_level: "giveup",
+                symptom: "giveup",
+                user_note: rawMemo || ("ステータス: " + laterStatus),
+                context_tags: Array.from(laterTags),
+                code_snippet: laterCodeIn.value.trim() || prefilledCode,
+                editorial_text: laterEditorialIn.value.trim(),
+                elapsed_sec: sec,
+                save_to_log: true,
+                log_id: actualLogId,
+              },
+            },
+            aiRes => {
+              diagBtn.disabled = false;
+              saveOnlyBtn.disabled = false;
+              if (aiRes && aiRes.mode === "live" && aiRes.feedback) {
+                const metaInfo = formatAiResultMeta("🏳 差分診断", aiRes);
+                laterMetaEl.textContent = metaInfo.text;
+                laterMetaEl.style.color = metaInfo.warn ? "#fde047" : "#7dd3fc";
+                laterMetaEl.style.display = "block";
+                laterOutEl.textContent = aiRes.feedback;
+                renderLaterStatusWithLinks("🏳 ギブアップ＆AI不足点診断を振り返りへ保存しました" + feltTag + retryTag, edHref);
+                showExtToast("🏳 不足点診断を振り返りへ保存しました");
+              } else {
+                laterMetaEl.style.color = "#fca5a5";
+                laterMetaEl.textContent = "⚠ AI診断エラー";
+                laterMetaEl.style.display = "block";
+                laterOutEl.textContent = "⚠ AI診断を取得できませんでした（ギブアップ記録自体は保存済みです）: " + ((aiRes && aiRes.error) || "");
+              }
+            }
+          );
         }
       );
-    });
+    }
 
-    laterPanel.append(head, stRow, tagHint, tagRow, memoIn, saveBtn);
+    diagBtn.addEventListener("click", () => runGiveUp(true));
+    saveOnlyBtn.addEventListener("click", () => runGiveUp(false));
+    laterPanel.append(head, lead, stRow, tagHint, tagRow, laterDiffHint, laterDiffRow, memoLabel, laterMemoIn, codeLabel, laterCodeIn, laterEdDetails, btnRow, laterStatusEl, laterMetaEl, laterOutEl);
   })();
 
   function closeAllPanels() {
@@ -6988,7 +9503,13 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (open) gearPanel.classList.add("open");
   });
 
-  bar.append(pidSpan, clockSpan, btnTimer, btnReset, btnAcReview, btnHint, btnLater, btnGear);
+  const btnMinBar = document.createElement("button");
+  btnMinBar.type = "button";
+  btnMinBar.className = "btn btn-ghost";
+  btnMinBar.textContent = "＿";
+  btnMinBar.title = "バーを折りたたむ（計測中の時間は表示したまま）";
+  btnMinBar.addEventListener("click", () => setCollapsed(true, true));
+  bar.append(pidSpan, clockSpan, btnTimer, btnReset, btnAcReview, btnHint, btnLater, btnGear, btnMinBar);
   wrap.append(acPanel, hintPanel, laterPanel, gearPanel, bar, pillBtn, toastEl);
   shadow.append(styleEl, wrap);
   document.body.appendChild(host);
@@ -7252,6 +9773,7 @@ def run_sync_pipeline(
     contests = fetch_or_load_contests(
         cache_dir, force_refresh=force_meta, offline=offline
     )
+    fetch_or_load_user_history(user, cache_dir, force_refresh=force_meta, offline=offline)
     merged_by_id = fetch_or_load_merged_problems(
         cache_dir, force_refresh=force_meta, offline=offline
     )
@@ -7784,6 +10306,369 @@ def build_parser() -> argparse.ArgumentParser:
 
     return parser
 
+
+
+def load_contest_reviews(data_dir: Path) -> dict[str, dict[str, Any]]:
+    path = data_dir / "contest_reviews.json"
+    if not path.exists():
+        return {}
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8-sig"))
+        return raw if isinstance(raw, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_contest_reviews(data_dir: Path, reviews: dict[str, dict[str, Any]]) -> None:
+    path = data_dir / "contest_reviews.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(reviews, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def build_live_contest_retrospectives(
+    user: str,
+    cache_dir: Path,
+    data_dir: Path,
+    limit: int = 30,
+) -> list[dict[str, Any]]:
+    """
+    Build live-contest retrospective records automatically from cached contests,
+    submissions, merged-problems, problem-models, and user notes (data/contest_reviews.json).
+    """
+    contests_path = cache_dir / "contests.json"
+    subs_path = cache_dir / f"submissions_{user}.json"
+    merged_path = cache_dir / "merged-problems.json"
+    models_path = cache_dir / "problem-models.json"
+    if not (contests_path.exists() and subs_path.exists()):
+        return []
+
+    try:
+        contests_raw = load_json(contests_path)
+        subs_raw = load_json(subs_path)
+        merged_raw = load_json(merged_path) if merged_path.exists() else []
+        models_raw = load_json(models_path) if models_path.exists() else {}
+    except Exception:
+        return []
+
+    prior_path = data_dir / "ml_diff_prior.json"
+    ml_priors: dict[str, Any] = {}
+    if prior_path.exists():
+        try:
+            mp = load_json(prior_path)
+            if isinstance(mp, dict):
+                ml_priors = mp
+        except Exception:
+            pass
+
+    saved_reviews = load_contest_reviews(data_dir)
+    ai_diff_cache_r = load_ai_diff_cache(data_dir)
+    diff_fb_r = load_diff_feedback(data_dir)
+
+    history_path = cache_dir / f"history_{user}.json"
+    history_by_cid: dict[str, dict[str, Any]] = {}
+    if history_path.exists():
+        try:
+            hist_raw = load_json(history_path)
+            if isinstance(hist_raw, list):
+                for h in hist_raw:
+                    if not isinstance(h, dict):
+                        continue
+                    screen = str(h.get("ContestScreenName") or "")
+                    h_cid = screen.split(".")[0].strip().lower()
+                    if h_cid:
+                        history_by_cid[h_cid] = h
+        except Exception:
+            pass
+
+    def _parse_iso_epoch(ts: str) -> int:
+        if not ts:
+            return 0
+        try:
+            return int(datetime.fromisoformat(str(ts)).timestamp())
+        except Exception:
+            return 0
+
+    contest_by_id: dict[str, dict[str, Any]] = {}
+    for c in (contests_raw if isinstance(contests_raw, list) else []):
+        cid = str(c.get("id") or "")
+        if cid:
+            contest_by_id[cid] = c
+
+    def _infer_series_duration(cid_s: str) -> int:
+        cl = cid_s.lower()
+        if cl.startswith("abc"):
+            return 6000
+        if cl.startswith("arc"):
+            return 7200
+        if cl.startswith("agc"):
+            return 9000
+        if cl.startswith("awc"):
+            return 3600
+        return 6000
+
+    for h_cid, h in history_by_cid.items():
+        if h_cid not in contest_by_id:
+            st_ep = _parse_iso_epoch(str(h.get("StartTime") or ""))
+            en_ep = _parse_iso_epoch(str(h.get("EndTime") or ""))
+            if st_ep > 0 and en_ep > st_ep:
+                dur_s = max(60, en_ep - st_ep)
+            elif en_ep > 0:
+                dur_s = _infer_series_duration(h_cid)
+                st_ep = en_ep - dur_s
+            else:
+                dur_s = _infer_series_duration(h_cid)
+            if st_ep > 0:
+                contest_by_id[h_cid] = {
+                    "id": h_cid,
+                    "title": str(h.get("ContestName") or h_cid.upper()),
+                    "start_epoch_second": st_ep,
+                    "duration_second": dur_s,
+                }
+
+    probs_by_contest: dict[str, list[dict[str, Any]]] = {}
+    for p in (merged_raw if isinstance(merged_raw, list) else []):
+        cid = str(p.get("contest_id") or "")
+        if cid:
+            probs_by_contest.setdefault(cid, []).append(p)
+
+    # Group all submissions by contest_id and identify live-participated contests
+    subs_by_contest: dict[str, list[dict[str, Any]]] = {}
+    live_contests: set[str] = set()
+    for s in (subs_raw if isinstance(subs_raw, list) else []):
+        cid = str(s.get("contest_id") or "")
+        if not cid or cid not in contest_by_id:
+            continue
+        subs_by_contest.setdefault(cid, []).append(s)
+        cinfo = contest_by_id[cid]
+        st = int(cinfo.get("start_epoch_second") or 0)
+        dur = int(cinfo.get("duration_second") or 0)
+        ep = int(s.get("epoch_second") or 0)
+        if st > 0 and dur > 0 and st <= ep <= st + dur:
+            live_contests.add(cid)
+    for h_cid in history_by_cid:
+        if h_cid in contest_by_id:
+            live_contests.add(h_cid)
+
+    # Sort participated contests newest first
+    ordered_cids = sorted(
+        live_contests,
+        key=lambda cid: int(contest_by_id[cid].get("start_epoch_second") or 0),
+        reverse=True,
+    )[:limit]
+
+    def _adj_diff(raw_d: Any) -> int | None:
+        if raw_d is None:
+            return None
+        try:
+            d = float(raw_d)
+        except Exception:
+            return None
+        return int(round(d if d >= 400.0 else 400.0 / math.exp((400.0 - d) / 400.0)))
+
+    def _slot_sort_key(p: dict[str, Any]) -> tuple[int, str]:
+        idx = str(p.get("problem_index") or p.get("id", "").split("_")[-1]).upper()
+        order = {"A": 1, "B": 2, "C": 3, "D": 4, "E": 5, "F": 6, "G": 7, "H": 8, "EX": 9}
+        return (order.get(idx, 50), idx)
+
+    results: list[dict[str, Any]] = []
+    for cid in ordered_cids:
+        cinfo = contest_by_id[cid]
+        st = int(cinfo.get("start_epoch_second") or 0)
+        dur = int(cinfo.get("duration_second") or 0)
+        end = st + dur
+        c_subs = sorted(subs_by_contest.get(cid, []), key=lambda x: int(x.get("epoch_second") or 0))
+        c_probs = sorted(probs_by_contest.get(cid, []), key=_slot_sort_key)
+
+        # Fallback if merged-problems didn't list problems for this contest
+        if not c_probs:
+            seen_pids = sorted({str(s.get("problem_id") or "") for s in c_subs if s.get("problem_id")})
+            c_probs = [{"id": pid, "problem_index": pid.split("_")[-1].upper(), "title": pid} for pid in seen_pids]
+
+        subs_by_pid: dict[str, list[dict[str, Any]]] = {}
+        for s in c_subs:
+            pid = str(s.get("problem_id") or "").strip().lower()
+            if pid:
+                subs_by_pid.setdefault(pid, []).append(s)
+
+        prob_rows: list[dict[str, Any]] = []
+        live_ac_events: list[tuple[int, int]] = []  # (ac_epoch, row_idx)
+        total_wa_live = 0
+        pen_on_ac = 0
+
+        for row_i, p in enumerate(c_probs):
+            pid = str(p.get("id") or "")
+            p_idx = str(p.get("problem_index") or (pid.split("_")[-1].upper() if "_" in pid else "?"))
+            title = str(p.get("title") or pid)
+            m_obj = models_raw.get(pid) if isinstance(models_raw, dict) else None
+            off_diff = _adj_diff((m_obj or {}).get("difficulty"))
+            cid_l_est = cid.lower()
+            is_awc_c = cid_l_est.startswith("awc")
+            is_cal_unrated = is_awc_c or cid_l_est in {"apg4b", "dp", "typical90", "tessoku-book", "math-and-algorithm", "practice2", "tdpc"} or cid_l_est.startswith("aalc")
+            prior_obj = None if is_cal_unrated else (ml_priors.get(pid) if isinstance(ml_priors, dict) else None)
+            est_diff = None
+            if off_diff is None:
+                c_solvers = [int(x.get("solver_count") or 0) for x in c_probs]
+                c_max_s = max(c_solvers) if c_solvers else 0
+                p_sol = int(p.get("solver_count") or 0)
+                if c_max_s >= 20 and p_sol > 0:
+                    ratio_v = max(1e-4, min(1.0, p_sol / float(c_max_s)))
+                    raw_d = max(50.0, min(3200.0, 200.0 + 460.0 * (-math.log2(ratio_v))))
+                    if is_awc_c:
+                        slope_boost_r = max(0.0, min(165.0, 70.0 * math.log2(700.0 / max(40.0, float(c_max_s)))))
+                        est_diff = max(15, min(3600, int(round(35.0 + (520.0 + slope_boost_r) * (-math.log2(ratio_v))))))
+                    elif cid_l_est in {"tessoku-book", "math-and-algorithm"}:
+                        est_diff = max(50, min(1600, int(round(raw_d * 0.58))))
+                    elif cid_l_est == "apg4b":
+                        est_diff = max(20, min(600, int(round(raw_d * 0.25))))
+                    else:
+                        est_diff = max(30, min(3200, int(round(raw_d))))
+
+                elif isinstance(prior_obj, dict) and prior_obj.get("prior_mean") is not None:
+                    est_diff = max(30, min(3800, int(round(float(prior_obj["prior_mean"])))))
+                ai_r = ai_diff_cache_r.get(pid.lower()) if isinstance(ai_diff_cache_r, dict) else None
+                if isinstance(ai_r, dict) and int(ai_r.get("schema_version") or 0) >= 2 and isinstance(ai_r.get("modern_abc_diff"), (int, float)):
+                    est_diff = max(0, min(3800, int(round(float(ai_r["modern_abc_diff"])))))
+                fb_r = diff_fb_r.get(pid.lower()) if isinstance(diff_fb_r, dict) else None
+                if isinstance(fb_r, dict) and isinstance(fb_r.get("posterior_diff") or fb_r.get("felt_diff"), (int, float)):
+                    est_diff = max(0, min(3800, int(round(float(fb_r.get("posterior_diff") or fb_r.get("felt_diff"))))))
+
+            psubs = subs_by_pid.get(pid.lower(), [])
+            # Allow 60s grace after official end for last-second judge queue submissions
+            live_subs = [s for s in psubs if st <= int(s.get("epoch_second") or 0) <= end + 60]
+            after_subs = [s for s in psubs if int(s.get("epoch_second") or 0) > end + 60]
+
+            first_live_ac = next((s for s in live_subs if str(s.get("result") or "") == "AC"), None)
+            first_after_ac = next((s for s in after_subs if str(s.get("result") or "") == "AC"), None)
+            after_wa = sum(1 for s in after_subs if str(s.get("result") or "") not in ("AC", "CE"))
+            live_results = [str(s.get("result") or "") for s in live_subs if str(s.get("result") or "")]
+
+            if first_live_ac:
+                ac_ep = int(first_live_ac.get("epoch_second") or st)
+                wa_before = sum(
+                    1 for s in live_subs
+                    if int(s.get("epoch_second") or 0) < ac_ep and str(s.get("result") or "") not in ("AC", "CE")
+                )
+                status = "AC"
+                ac_min = round(min(dur / 60.0, max(0.0, (ac_ep - st) / 60.0)), 1)
+                total_wa_live += wa_before
+                pen_on_ac += wa_before
+                live_ac_events.append((ac_ep, row_i))
+                ac_sub_id = first_live_ac.get("id")
+                wa_live = wa_before
+            else:
+                wa_live = sum(1 for s in live_subs if str(s.get("result") or "") not in ("AC", "CE"))
+                total_wa_live += wa_live
+                ac_min = None
+                ac_sub_id = first_after_ac.get("id") if first_after_ac else None
+                if first_after_ac:
+                    status = "UPSOLVE"
+                elif live_subs:
+                    status = "WA"
+                elif after_subs:
+                    status = "UPSOLVE_WA"
+                else:
+                    status = "UNATTEMPTED"
+
+            first_sub_min = round(min(dur / 60.0, max(0.0, (int(live_subs[0].get("epoch_second") or st) - st) / 60.0)), 1) if live_subs else None
+            prob_rows.append({
+                "id": pid,
+                "index": p_idx,
+                "title": title,
+                "url": f"https://atcoder.jp/contests/{cid}/tasks/{pid}",
+                "official_diff": off_diff,
+                "deflated_diff": est_diff,
+                "status": status,
+                "ac_min": ac_min,
+                "lap_min": None,
+                "wa_live": wa_live,
+                "after_wa": after_wa,
+                "live_results": live_results[:10],
+                "first_sub_min": first_sub_min,
+                "ac_submission_id": ac_sub_id,
+            })
+
+        # Compute chronological lap minutes between consecutive live ACs
+        live_ac_events.sort(key=lambda x: x[0])
+        prev_ep = st
+        last_ac_min = 0.0
+        for ac_ep, r_idx in live_ac_events:
+            lap = round(max(0.0, (ac_ep - prev_ep) / 60.0), 1)
+            prob_rows[r_idx]["lap_min"] = lap
+            prev_ep = ac_ep
+            last_ac_min = round((ac_ep - st) / 60.0, 1)
+
+        # Automatic bottleneck & upsolve target diagnosis
+        ac_rows = [r for r in prob_rows if r["status"] == "AC"]
+        wa_rows = [r for r in prob_rows if r["status"] == "WA"]
+        unsolved_rows = [r for r in prob_rows if r["status"] in ("WA", "UPSOLVE_WA", "UNATTEMPTED")]
+
+        bottleneck_parts: list[str] = []
+        if ac_rows:
+            slowest = max(ac_rows, key=lambda r: (r["lap_min"] or 0.0))
+            if (slowest["lap_min"] or 0.0) >= 15.0:
+                wa_txt = f" / {slowest['wa_live']}WA" if slowest["wa_live"] > 0 else ""
+                bottleneck_parts.append(f"最長ラップ {slowest['index']} ({slowest['lap_min']:.0f}分{wa_txt})")
+        if wa_rows:
+            worst_wa = max(wa_rows, key=lambda r: r["wa_live"])
+            bottleneck_parts.append(f"本番未AC {worst_wa['index']} ({worst_wa['wa_live']}WA)")
+        if not prob_rows:
+            bottleneck_parts.append("提出未同期（AtCoder自分の提出ページから「🏆 振り返りに取込」で即反映）")
+        elif not bottleneck_parts:
+            bottleneck_parts.append("大きな詰まりなし" if ac_rows else "本番ACなし")
+
+        upsolve_targets = [r["id"] for r in unsolved_rows[:2]]
+        date_jst = datetime.fromtimestamp(st, JST).strftime("%Y-%m-%d %H:%M")
+
+        rev = saved_reviews.get(cid) or {}
+        h_entry = history_by_cid.get(cid) or {}
+        auto_perf = rev.get("perf")
+        if auto_perf is None and h_entry:
+            try:
+                p_val = int(h_entry.get("Performance"))
+                if h_entry.get("IsRated") or p_val > 0:
+                    auto_perf = p_val
+            except Exception:
+                pass
+        auto_delta = str(rev.get("rate_delta") or "")
+        if not auto_delta and h_entry:
+            if h_entry.get("IsRated"):
+                try:
+                    d_val = int(h_entry.get("NewRating")) - int(h_entry.get("OldRating"))
+                    auto_delta = f"{d_val:+d}" if d_val != 0 else "0"
+                except Exception:
+                    pass
+            else:
+                auto_delta = "Unrated"
+        results.append({
+            "contest_id": cid,
+            "title": str(cinfo.get("title") or cid.upper()),
+            "date_jst": date_jst,
+            "start_epoch": st,
+            "duration_min": int(round(dur / 60.0)),
+            "contest_url": f"https://atcoder.jp/contests/{cid}",
+            "ac_count": len(ac_rows),
+            "upsolve_count": sum(1 for r in prob_rows if r["status"] == "UPSOLVE"),
+            "total_problems": len(prob_rows),
+            "total_wa_live": total_wa_live,
+            "pen_on_ac": pen_on_ac,
+            "last_ac_min": last_ac_min,
+            "score_min": round(last_ac_min + 5.0 * pen_on_ac, 1) if ac_rows else 0.0,
+            "bottleneck": " ・ ".join(bottleneck_parts),
+            "upsolve_targets": upsolve_targets,
+            "problems": prob_rows,
+            "review": {
+                "perf": auto_perf,
+                "rate_delta": auto_delta,
+                "memo": str(rev.get("memo") or ""),
+                "next_rule": str(rev.get("next_rule") or ""),
+                "ai_summary": str(rev.get("ai_summary") or ""),
+                "ai_model": str(rev.get("ai_model") or ""),
+                "problem_reviews": rev.get("problem_reviews") if isinstance(rev.get("problem_reviews"), dict) else {},
+                "updated_at": str(rev.get("updated_at") or ""),
+            },
+        })
+
+    return results
 
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
