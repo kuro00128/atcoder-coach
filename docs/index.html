@@ -761,6 +761,14 @@
     .atc-stmt .katex { font-size: 1.04em; color: #f8fafc; }
     .cp-rate-box { margin-top: 14px; padding: 11px 12px; border-radius: 8px; background: rgba(15,23,42,0.72); border: 1px solid rgba(56,189,248,0.28); }
     .cp-rate-box.is-ac { border-color: rgba(34,197,94,0.45); background: rgba(20,83,45,0.16); }
+    .atc-editorial-details { margin-top: 16px; padding-top: 12px; border-top: 1px solid rgba(148,163,184,0.24); }
+    .atc-editorial-details > summary { cursor: pointer; color: #fde047; font-weight: 700; font-size: 13.5px; padding: 6px 10px; border-radius: 7px; background: rgba(250,204,21,0.08); border: 1px solid rgba(250,204,21,0.25); list-style-position: inside; }
+    .atc-editorial-details > summary:hover { background: rgba(250,204,21,0.14); }
+    .atc-editorial-body { margin-top: 12px; font-size: 13.8px; line-height: 1.85; color: #e2e8f0; }
+    .atc-ed-h { font-size: 14px; font-weight: 700; color: #f8fafc; margin: 12px 0 6px 0; padding-left: 8px; border-left: 3px solid #a78bfa; }
+    .atc-ed-ul { margin: 6px 0 8px 20px; padding: 0; }
+    .atc-ed-ul li { margin-bottom: 4px; }
+    .atc-inline-code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9em; padding: 1px 5px; border-radius: 4px; background: rgba(15,23,42,0.85); border: 1px solid rgba(148,163,184,0.25); color: #93c5fd; }
 
 
   .phase-card.completed { border-color: rgba(34,197,94,0.45); background: linear-gradient(180deg, rgba(34,197,94,0.08), rgba(15,23,42,0.55)); }
@@ -1867,6 +1875,35 @@
         <button type="button" class="btn btn-sm server-only" id="btn-ext-catalog-sync" title="Codeforces公式API・Library Checker公式リポジトリから数千問の良問シードをローカル取得します">🌐 外部プール拡充 (公式API)</button>
         <span id="cp-gen-status" class="card-sub"></span>
       </div>
+      <div id="cp-agy-panel" class="server-only" style="margin-bottom:12px;padding:11px 12px;border-radius:10px;border:1px solid rgba(168,85,247,0.38);background:linear-gradient(135deg,rgba(88,28,135,0.18),rgba(15,23,42,0.72));">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:7px;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <strong style="font-size:13px;color:#d8b4fe;">🤖 Antigravity CLI (agy) 自動生成（ネタバレ完全遮断・追加課金ゼロ）</strong>
+            <span id="cp-agy-status-badge" class="badge" style="background:rgba(148,163,184,0.18);color:#cbd5e1;">確認中...</span>
+          </div>
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+            <select class="select" id="cp-agy-model" style="max-width:260px;font-size:11.5px;">
+              <option value="auto">Auto（Gemini 4 Neon 優先 · 0%時のみClaude）</option>
+              <option value="gemini-4-neon-high">Gemini 4 Neon (High)</option>
+              <option value="gemini-4-neon-xhigh">Gemini 4 Neon (XHigh)</option>
+              <option value="gemini-4-neon-medium">Gemini 4 Neon (Medium)</option>
+              <option value="claude-sonnet-5-5-high">Claude Sonnet 5.5 (High)</option>
+            </select>
+            <button type="button" class="btn btn-sm btn-primary" id="btn-cp-agy-enqueue" style="background:linear-gradient(135deg,#7c3aed,#2563eb);border-color:rgba(167,139,250,0.6);">⚡ agyで自動生成</button>
+            <button type="button" class="btn btn-sm btn-ghost" id="btn-cp-agy-refresh" title="agy の利用枠・モデル一覧を再取得">🔄 枠確認</button>
+          </div>
+        </div>
+        <div id="cp-agy-status-detail" class="card-sub mono" style="font-size:11px;color:#cbd5e1;"></div>
+        <div id="cp-agy-job-box" style="display:none;margin-top:8px;padding:8px 10px;border-radius:8px;border:1px solid rgba(167,139,250,0.35);background:rgba(2,6,23,0.6);">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span id="cp-agy-job-text" class="mono" style="font-size:12px;font-weight:700;color:#e9d5ff;"></span>
+            <span id="cp-agy-job-meta" class="card-sub mono" style="font-size:11px;"></span>
+          </div>
+          <div style="margin-top:6px;width:100%;height:5px;background:rgba(148,163,184,0.18);border-radius:999px;overflow:hidden;">
+            <div id="cp-agy-job-bar" style="width:15%;height:100%;background:linear-gradient(90deg,#7c3aed,#38bdf8,#22c55e);transition:width .5s ease;"></div>
+          </div>
+        </div>
+      </div>
       <div id="cp-import-panel" class="server-only" style="display:none;margin-bottom:14px;padding:12px;border-radius:10px;border:1px solid rgba(56,189,248,0.35);background:rgba(15,23,42,0.72);">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -1880,6 +1917,18 @@
             </label>
             <button type="button" class="btn btn-sm btn-ghost" id="btn-cp-import-paste">📋 貼付して確認</button>
             <button type="button" class="btn btn-sm btn-ghost" id="btn-cp-import-close">✕ 閉じる</button>
+          </div>
+        </div>
+        <div id="cp-wait-timer-box" style="display:none;margin-bottom:8px;padding:8px 10px;border-radius:8px;border:1px solid rgba(56,189,248,0.3);background:rgba(2,6,23,0.55);">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+            <span id="cp-wait-timer-text" class="mono" style="font-size:12.5px;font-weight:700;color:#7dd3fc;">⏳ Web版Gemini生成待ち: 残り 60秒（タブを戻したまま待機OK）</span>
+            <div style="display:flex;gap:5px;">
+              <button type="button" class="btn btn-sm btn-ghost" id="btn-cp-wait-restart">↺ 60秒</button>
+              <button type="button" class="btn btn-sm btn-ghost" id="btn-cp-wait-stop">✕</button>
+            </div>
+          </div>
+          <div style="margin-top:6px;width:100%;height:5px;background:rgba(148,163,184,0.18);border-radius:999px;overflow:hidden;">
+            <div id="cp-wait-timer-bar" style="width:0%;height:100%;background:linear-gradient(90deg,#0284c7,#38bdf8,#22c55e);transition:width .5s linear;"></div>
           </div>
         </div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
@@ -1986,7 +2035,7 @@
             </div>
 
             <div id="cp-ai-meta" class="card-sub mono" style="margin-top:8px;font-size:11px;display:none;"></div>
-            <div id="cp-ai-review-box" class="pre-box" style="margin-top:6px;display:none;white-space:pre-wrap;font-size:12.5px;line-height:1.6;"></div>
+            <div id="cp-ai-review-box" class="pre-box atc-stmt" style="margin-top:6px;display:none;white-space:normal;font-size:13px;line-height:1.75;"></div>
           </div>
         </div>
       </div>
@@ -3557,7 +3606,7 @@ function renderWeakness() {
       <div class="wl-memo">${escapeHtml(l.memo)}</div>
       ${l.felt_diff !== undefined && l.felt_diff !== null ? `<div class="meta-inline" style="color:#c4b5fd;margin-bottom:4px;">🗳 体感Diff: ${escapeHtml(String(l.felt_diff))}</div>` : ""}
       ${(l.prevention && String(l.prevention).trim() !== String(l.memo || "").trim()) ? `<div class="wl-prev"><strong>再発防止策:</strong> ${escapeHtml(l.prevention)}</div>` : ""}
-      ${l.ai_review ? `<details style="margin-top:8px;background:rgba(15,23,42,0.55);border:1px solid rgba(56,189,248,0.28);border-radius:8px;padding:7px 10px;"><summary style="cursor:pointer;font-size:12px;font-weight:600;color:#67e8f9;">${l.ai_review_kind === "giveup" ? "🏳 AI不足点診断を見る" : "🤖 AIコード講評を見る"}${l.ai_review_model ? ` (${escapeHtml(l.ai_review_model)}${/lite/i.test(String(l.ai_review_model)) ? " ※軽量" : ""})` : ""}${typeof l.ai_review_used_editorial === "boolean" ? (l.ai_review_used_editorial ? " · 📖 解説参照済" : " · ⚠ 解説なし") : ""}</summary><div style="margin-top:6px;font-size:12.5px;white-space:pre-wrap;line-height:1.55;color:#e2e8f0;">${escapeHtml(l.ai_review)}</div></details>` : ""}
+      ${l.ai_review ? `<details style="margin-top:8px;background:rgba(15,23,42,0.55);border:1px solid rgba(56,189,248,0.28);border-radius:8px;padding:7px 10px;"><summary style="cursor:pointer;font-size:12px;font-weight:600;color:#67e8f9;">${l.ai_review_kind === "giveup" ? "🏳 AI不足点診断を見る" : "🤖 AIコード講評を見る"}${l.ai_review_model ? ` (${escapeHtml(l.ai_review_model)}${/lite/i.test(String(l.ai_review_model)) ? " ※軽量" : ""})` : ""}${typeof l.ai_review_used_editorial === "boolean" ? (l.ai_review_used_editorial ? " · 📖 解説参照済" : " · ⚠ 解説なし") : ""}</summary><div class="atc-stmt" style="margin-top:6px;font-size:13px;white-space:normal;line-height:1.7;color:#e2e8f0;">${renderAtCoderText(l.ai_review, false, { markdown: true })}</div></details>` : ""}
       <div class="wl-foot">
         <span class="meta-inline">記録日 ${escapeHtml(l.date || "-")}${(() => { const sr = (APP.data?.daily_plan?.sr_schedule || {})[String(l.problem_id || "").toLowerCase()]; return (sr && sr.kind === "unsolved_retry" && sr.next_due_date && l.status !== "AC済" && l.status !== "解説AC") ? ` · 🔁 再挑戦予定 ${escapeHtml(sr.next_due_date)}` : ""; })()}</span>
         <div style="display:flex;gap:6px;">
@@ -5392,6 +5441,7 @@ document.addEventListener("click", async (e) => {
       const diffInput = document.getElementById("cp-diff-custom");
       if (diffInput && diffVal > 0) diffInput.value = String(diffVal);
       if (typeof openCpImportPanel === "function") openCpImportPanel("", "");
+      if (typeof startCpWaitTimer === "function") startCpWaitTimer(60);
       const stEl = document.getElementById("cp-import-status");
       if (stEl) {
         stEl.style.color = "#7dd3fc";
@@ -7386,28 +7436,337 @@ function renderVconArena() {
 const VCA_CODE_DRAFTS = {};
 const VCA_JUDGE_RESULTS = {};
 
-function renderVconMathText(raw) {
-  let s = String(raw || "")
+function repairEscapedLatex(s) {
+  return String(s || "")
     .replace(/\x0c(rac|loor|orall)\b/g, "\\f$1")
-    .replace(/\x08(mod|inom|ig|igl|igr|egin|f)\b/g, "\\b$1");
-  const tokens = [];
-  function renderTex(tex, disp) {
-    const src = String(tex || "").trim();
-    if (!src) return "";
-    if (window.katex && typeof window.katex.renderToString === "function") {
-      try { return window.katex.renderToString(src, { displayMode: disp, throwOnError: false }); } catch (_) {}
+    .replace(/\x08(mod|inom|ig|igl|igr|egin|f|ar|oldsymbol)\b/g, "\\b$1")
+    .replace(/\t(imes|ext|frac|heta|au|ilde|riangle|exttt)\b/g, "\\t$1");
+}
+
+function readBalancedGroup(str, startIdx) {
+  if (str[startIdx] !== "{") return null;
+  let depth = 0;
+  for (let i = startIdx; i < str.length; i++) {
+    if (str[i] === "{") depth++;
+    else if (str[i] === "}") {
+      depth--;
+      if (depth === 0) return { content: str.slice(startIdx + 1, i), end: i + 1 };
     }
-    return `<code>${escapeHtml(src)}</code>`;
   }
-  s = s.replace(/\$\$([\s\S]+?)\$\$/g, (_, m) => {
-    const i = tokens.length; tokens.push(renderTex(m, true)); return `@@VCA_M_${i}@@`;
-  });
-  s = s.replace(/\$([^\$\n]+?)\$/g, (_, m) => {
-    const i = tokens.length; tokens.push(renderTex(m, false)); return `@@VCA_M_${i}@@`;
-  });
-  let out = escapeHtml(s);
-  out = out.replace(/@@VCA_M_(\d+)@@/g, (_, idx) => tokens[Number(idx)] || "");
+  return null;
+}
+
+function replaceLatexTwoArg(str, cmdRegex, formatter) {
+  let out = "";
+  let i = 0;
+  while (i < str.length) {
+    cmdRegex.lastIndex = i;
+    const m = cmdRegex.exec(str);
+    if (!m) { out += str.slice(i); break; }
+    out += str.slice(i, m.index);
+    let pos = m.index + m[0].length;
+    while (pos < str.length && str[pos] === " ") pos++;
+    const g1 = readBalancedGroup(str, pos);
+    if (!g1) { out += m[0]; i = pos; continue; }
+    let pos2 = g1.end;
+    while (pos2 < str.length && str[pos2] === " ") pos2++;
+    const g2 = readBalancedGroup(str, pos2);
+    if (!g2) { out += str.slice(m.index, g1.end); i = g1.end; continue; }
+    out += formatter(g1.content, g2.content);
+    i = g2.end;
+  }
   return out;
+}
+
+function replaceLatexOneArg(str, cmdRegex, formatter) {
+  let out = "";
+  let i = 0;
+  while (i < str.length) {
+    cmdRegex.lastIndex = i;
+    const m = cmdRegex.exec(str);
+    if (!m) { out += str.slice(i); break; }
+    out += str.slice(i, m.index);
+    let pos = m.index + m[0].length;
+    while (pos < str.length && str[pos] === " ") pos++;
+    const g1 = readBalancedGroup(str, pos);
+    if (!g1) { out += m[0]; i = pos; continue; }
+    out += formatter(g1.content);
+    i = g1.end;
+  }
+  return out;
+}
+
+function renderTexInline(tex, displayMode = false) {
+  const src = repairEscapedLatex(tex).trim();
+  if (!src) return "";
+  if (window.katex && typeof window.katex.renderToString === "function") {
+    try {
+      return window.katex.renderToString(src, { displayMode, throwOnError: false });
+    } catch (_) {}
+  }
+  let fb = escapeHtml(src);
+  // Strip aligned/cases environment wrappers cleanly
+  fb = fb
+    .replace(/\\begin\{(?:aligned|align\*?|gather\*?|equation\*?)\}/g, "")
+    .replace(/\\end\{(?:aligned|align\*?|gather\*?|equation\*?)\}/g, "")
+    .replace(/\\begin\{cases\}/g, "{ ")
+    .replace(/\\end\{cases\}/g, " }");
+  // Multi-arg commands
+  fb = replaceLatexTwoArg(fb, /\\(?:d|t)?frac\s*/g, (a, b) => `<span class="atc-frac"><span class="num">${a}</span><span class="den">${b}</span></span>`);
+  fb = replaceLatexTwoArg(fb, /\\(?:d|t)?binom\s*/g, (a, b) => `C(${a}, ${b})`);
+  // One-arg commands
+  fb = replaceLatexOneArg(fb, /\\sqrt\s*/g, (a) => `√(${a})`);
+  fb = replaceLatexOneArg(fb, /\\pmod\s*/g, (a) => ` <span style="font-style:normal;">(mod</span> ${a}<span style="font-style:normal;">)</span>`);
+  fb = replaceLatexOneArg(fb, /\\(?:text|mathrm|operatorname|mathsf)\s*/g, (a) => `<span style="font-style:normal;">${a}</span>`);
+  fb = replaceLatexOneArg(fb, /\\(?:mathbf|boldsymbol)\s*/g, (a) => `<span style="font-style:normal;font-weight:700;">${a}</span>`);
+  fb = replaceLatexOneArg(fb, /\\texttt\s*/g, (a) => `<code class="atc-inline-code">${a}</code>`);
+  fb = replaceLatexOneArg(fb, /\\mathcal\s*/g, (a) => `<span style="font-family:Georgia,'Times New Roman',serif;font-style:italic;">${a}</span>`);
+  fb = replaceLatexOneArg(fb, /\\mathbb\s*/g, (a) => {
+    const bbMap = { Z: "ℤ", N: "ℕ", R: "ℝ", Q: "ℚ", C: "ℂ", F: "𝔽" };
+    return `<span style="font-style:normal;font-weight:700;">${bbMap[a.trim()] || a}</span>`;
+  });
+  fb = replaceLatexOneArg(fb, /\\math(?:bin|rel|op|ord)\s*/g, (a) => ` <span style="font-style:normal;">${a}</span> `);
+  fb = replaceLatexOneArg(fb, /\\(?:overline|bar)\s*/g, (a) => `<span style="text-decoration:overline;">${a}</span>`);
+  fb = replaceLatexOneArg(fb, /\\underline\s*/g, (a) => `<span style="text-decoration:underline;">${a}</span>`);
+  fb = replaceLatexOneArg(fb, /\\hat\s*/g, (a) => `${a}&#770;`);
+  fb = replaceLatexOneArg(fb, /\\tilde\s*/g, (a) => `${a}&#771;`);
+  fb = replaceLatexOneArg(fb, /\\vec\s*/g, (a) => `${a}&#8407;`);
+  // Upright standard math functions
+  fb = fb.replace(/\\(log|ln|exp|max|min|gcd|lcm|sin|cos|tan|det|deg|inf|sup|lim|arg|Pr)\b/g, '<span style="font-style:normal;">$1</span>');
+  // Greek letters
+  const greekMap = {
+    alpha: "α", beta: "β", gamma: "γ", delta: "δ", epsilon: "ε", varepsilon: "ε",
+    zeta: "ζ", eta: "η", theta: "θ", vartheta: "ϑ", iota: "ι", kappa: "κ",
+    lambda: "λ", mu: "μ", nu: "ν", xi: "ξ", pi: "π", rho: "ρ", varrho: "ϱ",
+    sigma: "σ", tau: "τ", upsilon: "υ", phi: "φ", varphi: "φ", chi: "χ",
+    psi: "ψ", omega: "ω", Gamma: "Γ", Delta: "Δ", Theta: "Θ", Lambda: "Λ",
+    Xi: "Ξ", Pi: "Π", Sigma: "Σ", Phi: "Φ", Psi: "Ψ", Omega: "Ω",
+  };
+  fb = fb.replace(/\\(alpha|beta|gamma|delta|varepsilon|epsilon|zeta|eta|vartheta|theta|iota|kappa|lambda|mu|nu|xi|pi|varrho|rho|sigma|tau|upsilon|varphi|phi|chi|psi|omega|Gamma|Delta|Theta|Lambda|Xi|Pi|Sigma|Phi|Psi|Omega)\b/g, (_, g) => greekMap[g] || g);
+  // Symbols & operators
+  fb = fb
+    .replace(/\\le\b|\\leq\b/g, " ≤ ")
+    .replace(/\\ge\b|\\geq\b/g, " ≥ ")
+    .replace(/\\neq\b|\\ne\b/g, " ≠ ")
+    .replace(/\\ll\b/g, " ≪ ")
+    .replace(/\\gg\b/g, " ≫ ")
+    .replace(/\\preceq\b/g, " ≼ ")
+    .replace(/\\succeq\b/g, " ≽ ")
+    .replace(/\\prec\b/g, " ≺ ")
+    .replace(/\\succ\b/g, " ≻ ")
+    .replace(/\\dots\b|\\ldots\b|\\cdots\b/g, "…")
+    .replace(/\\vdots\b/g, "⋮")
+    .replace(/\\times\b/g, " × ")
+    .replace(/\\cdot\b/g, " · ")
+    .replace(/\\div\b/g, " ÷ ")
+    .replace(/\\circ\b/g, " ∘ ")
+    .replace(/\\star\b/g, " ⋆ ")
+    .replace(/\\bigoplus(?![a-zA-Z])/g, "⨁")
+    .replace(/\\bigvee(?![a-zA-Z])/g, "⋁")
+    .replace(/\\bigwedge(?![a-zA-Z])/g, "⋀")
+    .replace(/\\bigcup(?![a-zA-Z])/g, "⋃")
+    .replace(/\\bigcap(?![a-zA-Z])/g, "⋂")
+    .replace(/\\oplus\b/g, " ⊕ ")
+    .replace(/\\land\b|\\wedge\b/g, " ∧ ")
+    .replace(/\\lor\b|\\vee\b/g, " ∨ ")
+    .replace(/\\lnot\b|\\neg\b/g, "¬")
+    .replace(/\\pm\b/g, " ± ")
+    .replace(/\\mp\b/g, " ∓ ")
+    .replace(/\\equiv\b/g, " ≡ ")
+    .replace(/\\approx\b/g, " ≈ ")
+    .replace(/\\simeq\b/g, " ≃ ")
+    .replace(/\\cong\b/g, " ≅ ")
+    .replace(/\\sim\b/g, " ∼ ")
+    .replace(/\\propto\b/g, " ∝ ")
+    .replace(/\\in\b/g, " ∈ ")
+    .replace(/\\notin\b/g, " ∉ ")
+    .replace(/\\ni\b/g, " ∋ ")
+    .replace(/\\subseteq\b/g, " ⊆ ")
+    .replace(/\\subset\b/g, " ⊂ ")
+    .replace(/\\supseteq\b/g, " ⊇ ")
+    .replace(/\\supset\b/g, " ⊃ ")
+    .replace(/\\cup\b/g, " ∪ ")
+    .replace(/\\cap\b/g, " ∩ ")
+    .replace(/\\setminus\b/g, " ∖ ")
+    .replace(/\\emptyset\b|\\varnothing\b/g, "∅")
+    .replace(/\\forall\b/g, "∀")
+    .replace(/\\exists\b/g, "∃")
+    .replace(/\\nexists\b/g, "∄")
+    .replace(/\\iff\b|\\Leftrightarrow\b/g, " ⇔ ")
+    .replace(/\\implies\b|\\Rightarrow\b/g, " ⇒ ")
+    .replace(/\\impliedby\b|\\Leftarrow\b/g, " ⇐ ")
+    .replace(/\\leftrightarrow\b/g, " ↔ ")
+    .replace(/\\leftarrow\b|\\gets\b/g, " ← ")
+    .replace(/\\mapsto\b/g, " ↦ ")
+    .replace(/\\to\b|\\rightarrow\b/g, " → ")
+    .replace(/\\mid\b|\\vert\b/g, " | ")
+    .replace(/\\\|/g, "‖")
+    .replace(/\\bmod\b/g, ' <span style="font-style:normal;">mod</span> ')
+    .replace(/\\sum(?![a-zA-Z])/g, "∑")
+    .replace(/\\prod(?![a-zA-Z])/g, "∏")
+    .replace(/\\infty\b/g, "∞")
+    .replace(/\\lfloor\b/g, "⌊").replace(/\\rfloor\b/g, "⌋")
+    .replace(/\\lceil\b/g, "⌈").replace(/\\rceil\b/g, "⌉")
+    .replace(/\\langle\b/g, "⟨").replace(/\\rangle\b/g, "⟩")
+    .replace(/\\(?:left|right|bigl|bigr|Bigl|Bigr|biggl|biggr|big|Big|bigg|Bigg)(?![a-zA-Z])/g, "")
+    .replace(/\\\{/g, "{").replace(/\\\}/g, "}")
+    .replace(/\\&amp;/g, "&amp;")
+    .replace(/\\%/g, "%").replace(/\\#/g, "#").replace(/\\_/g, "_")
+    .replace(/\\!/g, "")
+    .replace(/\\\\/g, "<br>")
+    .replace(/\\[;,:\s]|\\quad\b|\\qquad\b/g, " ");
+  // Resolve nested ^{...} and _{...} from innermost outward (up to 3 levels)
+  for (let pass = 0; pass < 3; pass++) {
+    fb = replaceLatexOneArg(fb, /\^/g, (a) => `<sup>${a}</sup>`);
+    fb = replaceLatexOneArg(fb, /_/g, (a) => `<sub>${a}</sub>`);
+  }
+  fb = fb
+    .replace(/\^([0-9a-zA-Z])/g, "<sup>$1</sup>")
+    .replace(/_([0-9a-zA-Z])/g, "<sub>$1</sub>");
+  const sty = displayMode
+    ? 'display:block;text-align:center;margin:8px 0;font-family:"Times New Roman",Georgia,"Cambria Math",serif;font-style:italic;font-size:1.08em;color:#f8fafc;'
+    : 'font-family:"Times New Roman",Georgia,"Cambria Math",serif;font-style:italic;font-size:1.04em;color:#f8fafc;padding:0 1px;';
+  return `<span class="atc-math-var" style="${sty}">${fb}</span>`;
+}
+
+function extractBareLatexTokens(text, tokens) {
+  let out = "";
+  let i = 0;
+  const twoArgCmd = /^\\(?:d|t)?(?:frac|binom)\b/;
+  const oneArgCmd = /^\\(?:sqrt|pmod|overline|underline|bar|hat|tilde|vec|mathrm|mathbf|boldsymbol|mathcal|mathbb|mathsf|texttt|text|operatorname|mathbin|mathrel|mathop|mathord)\b/;
+  const symCmd = /^\\(?:sum|prod|bigoplus|bigvee|bigwedge|bigcup|bigcap|le|leq|ge|geq|neq|ne|ll|gg|times|cdot|oplus|land|lor|lnot|vdots|dots|ldots|cdots|bmod|lfloor|rfloor|lceil|rceil|infty|iff|implies|Rightarrow|Leftarrow|Leftrightarrow|to|rightarrow|leftarrow|mapsto|forall|exists|emptyset|subseteq|subset|cup|cap|in|notin|log|max|min|gcd|lcm)(?![a-zA-Z])(?:_\{[^}]+\}|_[0-9a-zA-Z])?(?:\^\{[^}]+\}|\^[0-9a-zA-Z])?/;
+  while (i < text.length) {
+    if (text[i] === "\\") {
+      const slice = text.slice(i);
+      const m2 = slice.match(twoArgCmd);
+      if (m2) {
+        let pos = i + m2[0].length;
+        while (pos < text.length && text[pos] === " ") pos++;
+        const g1 = readBalancedGroup(text, pos);
+        if (g1) {
+          let pos2 = g1.end;
+          while (pos2 < text.length && text[pos2] === " ") pos2++;
+          const g2 = readBalancedGroup(text, pos2);
+          if (g2) {
+            const rawCmd = text.slice(i, g2.end);
+            const idx = tokens.length;
+            tokens.push(renderTexInline(rawCmd, false));
+            out += `@@MATH_TOK_${idx}@@`;
+            i = g2.end;
+            continue;
+          }
+        }
+      }
+      const m1 = slice.match(oneArgCmd);
+      if (m1) {
+        let pos = i + m1[0].length;
+        while (pos < text.length && text[pos] === " ") pos++;
+        const g1 = readBalancedGroup(text, pos);
+        if (g1) {
+          const rawCmd = text.slice(i, g1.end);
+          const idx = tokens.length;
+          tokens.push(renderTexInline(rawCmd, false));
+          out += `@@MATH_TOK_${idx}@@`;
+          i = g1.end;
+          continue;
+        }
+      }
+      const ms = slice.match(symCmd);
+      if (ms) {
+        const idx = tokens.length;
+        tokens.push(renderTexInline(ms[0], false));
+        out += `@@MATH_TOK_${idx}@@`;
+        i += ms[0].length;
+        continue;
+      }
+    }
+    out += text[i];
+    i++;
+  }
+  return out;
+}
+
+function renderAtCoderText(raw, isBareMath = false, opts = {}) {
+  const str = repairEscapedLatex(raw);
+  if (!str) return "";
+  if (isBareMath && !str.includes("$") && !str.includes("\\(") && /\\(le|ge|dots|times|neq|frac|binom|sqrt|sum)|[_^]/.test(str)) {
+    return renderTexInline(str, false);
+  }
+  const tokens = [];
+  let out = str;
+  // Preserve fenced code blocks & inline code before LaTeX extraction
+  if (opts && opts.markdown) {
+    out = out.replace(/```[a-zA-Z0-9_+-]*\r?\n([\s\S]*?)```/g, (_, code) => {
+      const idx = tokens.length;
+      tokens.push(`<pre class="atc-pre" style="margin:8px 0;">${escapeHtml(code.replace(/\n$/, ""))}</pre>`);
+      return `@@MATH_TOK_${idx}@@`;
+    });
+    out = out.replace(/`([^`\n]+)`/g, (_, code) => {
+      const idx = tokens.length;
+      tokens.push(`<code class="atc-inline-code">${escapeHtml(code)}</code>`);
+      return `@@MATH_TOK_${idx}@@`;
+    });
+  }
+  out = out.replace(/\$\$([\s\S]+?)\$\$/g, (_, m) => {
+    const idx = tokens.length;
+    tokens.push(renderTexInline(m, true));
+    return `@@MATH_TOK_${idx}@@`;
+  });
+  out = out.replace(/\\\[([\s\S]+?)\\\]/g, (_, m) => {
+    const idx = tokens.length;
+    tokens.push(renderTexInline(m, true));
+    return `@@MATH_TOK_${idx}@@`;
+  });
+  out = out.replace(/\\\(([^\n]+?)\\\)/g, (_, m) => {
+    const idx = tokens.length;
+    tokens.push(renderTexInline(m, false));
+    return `@@MATH_TOK_${idx}@@`;
+  });
+  out = out.replace(/\$([^\n$]+?)\$/g, (_, m) => {
+    const idx = tokens.length;
+    tokens.push(renderTexInline(m, false));
+    return `@@MATH_TOK_${idx}@@`;
+  });
+  out = extractBareLatexTokens(out, tokens);
+  out = escapeHtml(out).replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
+  if (opts && opts.markdown) {
+    const lines = out.split(/\r?\n/);
+    const htmlLines = [];
+    let inUl = false;
+    const closeUl = () => { if (inUl) { htmlLines.push("</ul>"); inUl = false; } };
+    for (const line of lines) {
+      const hm = line.match(/^#{1,4}\s+(.+)$/);
+      if (hm) {
+        closeUl();
+        htmlLines.push(`<div class="atc-ed-h">${hm[1]}</div>`);
+        continue;
+      }
+      const lm = line.match(/^\s*[-*・]\s+(.+)$/);
+      if (lm) {
+        if (!inUl) { htmlLines.push('<ul class="atc-ed-ul">'); inUl = true; }
+        htmlLines.push(`<li>${lm[1]}</li>`);
+        continue;
+      }
+      closeUl();
+      if (/^@@MATH_TOK_\d+@@$/.test(line.trim())) {
+        htmlLines.push(line.trim());
+      } else if (line.trim() === "") {
+        htmlLines.push('<div style="height:6px;"></div>');
+      } else {
+        htmlLines.push(`${line}<br>`);
+      }
+    }
+    closeUl();
+    out = htmlLines.join("");
+  } else {
+    out = out.replace(/\n/g, "<br>");
+  }
+  out = out.replace(/@@MATH_TOK_(\d+)@@/g, (_, idx) => tokens[Number(idx)] || "");
+  return out;
+}
+
+function renderVconMathText(raw) {
+  return renderAtCoderText(raw, false, { markdown: true });
 }
 
 function openVconContestPage(tab = "list") {
@@ -7672,8 +8031,8 @@ int main() {
   const spoilerHtml = showSpoiler ? `
     <details class="vca-card" style="border-color:rgba(168,85,247,0.35);">
       <summary style="cursor:pointer;font-weight:700;color:#d8b4fe;">💡 解説・着想元・想定解を見る（AC/終了後に解禁）</summary>
-      <div style="margin-top:12px;font-size:13.5px;line-height:1.75;white-space:pre-wrap;">
-        ${cpObj.inspiration_note ? `<div style="margin-bottom:10px;color:#fcd34d;"><strong>着想元アレンジ:</strong> ${escapeHtml(cpObj.inspiration_note)}</div>` : ""}
+      <div class="atc-editorial-body" style="white-space:normal;">
+        ${cpObj.inspiration_note ? `<div style="margin-bottom:10px;color:#fcd34d;"><strong>着想元アレンジ:</strong> ${renderVconMathText(cpObj.inspiration_note)}</div>` : ""}
         ${cpObj.editorial ? `<div style="margin-bottom:10px;">${renderVconMathText(cpObj.editorial)}</div>` : ""}
         ${cpObj.reference_cpp ? `<pre style="background:#0b1120;padding:12px;border-radius:8px;overflow-x:auto;font-size:12px;">${escapeHtml(cpObj.reference_cpp)}</pre>` : ""}
       </div>
@@ -8217,6 +8576,7 @@ function renderCustomProblemsList() {
         const json = await apiPostJson("/api/custom_problem/delete", { problem_id: pid });
         APP.data.custom_problems = json.custom_problems || [];
         if (ACTIVE_CUSTOM_PROBLEM_ID === pid) ACTIVE_CUSTOM_PROBLEM_ID = null;
+        if (typeof CP_IMPORT_OVERWRITE_ID !== "undefined" && CP_IMPORT_OVERWRITE_ID === pid) CP_IMPORT_OVERWRITE_ID = "";
         renderCustomProblemsList();
         showToast("自作問題を削除しました");
       } catch (err) {
@@ -8228,188 +8588,6 @@ function renderCustomProblemsList() {
   if (typeof syncCpTimerUi === "function") syncCpTimerUi();
   const cur = items.find(x => x.id === ACTIVE_CUSTOM_PROBLEM_ID);
   if (!cur) return;
-  function repairEscapedLatex(s) {
-    return String(s || "")
-      .replace(/\x0c(rac|loor|orall)\b/g, "\\f$1")
-      .replace(/\x08(mod|inom|ig|igl|igr|egin|f)\b/g, "\\b$1")
-      .replace(/\t(imes|ext|frac)\b/g, "\\t$1");
-  }
-
-  function readBalancedGroup(str, startIdx) {
-    if (str[startIdx] !== "{") return null;
-    let depth = 0;
-    for (let i = startIdx; i < str.length; i++) {
-      if (str[i] === "{") depth++;
-      else if (str[i] === "}") {
-        depth--;
-        if (depth === 0) return { content: str.slice(startIdx + 1, i), end: i + 1 };
-      }
-    }
-    return null;
-  }
-
-  function replaceLatexTwoArg(str, cmdRegex, formatter) {
-    let out = "";
-    let i = 0;
-    while (i < str.length) {
-      cmdRegex.lastIndex = i;
-      const m = cmdRegex.exec(str);
-      if (!m) { out += str.slice(i); break; }
-      out += str.slice(i, m.index);
-      const g1 = readBalancedGroup(str, m.index + m[0].length);
-      if (!g1) { out += m[0]; i = m.index + m[0].length; continue; }
-      const g2 = readBalancedGroup(str, g1.end);
-      if (!g2) { out += m[0]; i = m.index + m[0].length; continue; }
-      out += formatter(g1.content, g2.content);
-      i = g2.end;
-    }
-    return out;
-  }
-
-  function replaceLatexOneArg(str, cmdRegex, formatter) {
-    let out = "";
-    let i = 0;
-    while (i < str.length) {
-      cmdRegex.lastIndex = i;
-      const m = cmdRegex.exec(str);
-      if (!m) { out += str.slice(i); break; }
-      out += str.slice(i, m.index);
-      const g1 = readBalancedGroup(str, m.index + m[0].length);
-      if (!g1) { out += m[0]; i = m.index + m[0].length; continue; }
-      out += formatter(g1.content);
-      i = g1.end;
-    }
-    return out;
-  }
-
-  function renderTexInline(tex, displayMode = false) {
-    const src = repairEscapedLatex(tex).trim();
-    if (!src) return "";
-    if (window.katex && typeof window.katex.renderToString === "function") {
-      try {
-        return window.katex.renderToString(src, { displayMode, throwOnError: false });
-      } catch (_) {}
-    }
-    let fb = escapeHtml(src);
-    fb = replaceLatexTwoArg(fb, /\\(?:d|t)?frac\s*/g, (a, b) => `<span class="atc-frac"><span class="num">${a}</span><span class="den">${b}</span></span>`);
-    fb = replaceLatexTwoArg(fb, /\\(?:d|t)?binom\s*/g, (a, b) => `C(${a}, ${b})`);
-    fb = replaceLatexOneArg(fb, /\\sqrt\s*/g, (a) => `√(${a})`);
-    fb = replaceLatexOneArg(fb, /\\pmod\s*/g, (a) => ` (mod ${a})`);
-    fb = replaceLatexOneArg(fb, /\\text\s*/g, (a) => a);
-    fb = fb
-      .replace(/\\le\b|\\leq\b/g, "≤")
-      .replace(/\\ge\b|\\geq\b/g, "≥")
-      .replace(/\\neq\b|\\ne\b/g, "≠")
-      .replace(/\\dots\b|\\ldots\b|\\cdots\b/g, "…")
-      .replace(/\\times\b/g, "×")
-      .replace(/\\cdot\b/g, "·")
-      .replace(/\\bmod\b/g, " mod ")
-      .replace(/\\sum(?![a-zA-Z])/g, "∑")
-      .replace(/\\prod(?![a-zA-Z])/g, "∏")
-      .replace(/\\infty\b/g, "∞")
-      .replace(/\\to\b|\\rightarrow\b/g, "→")
-      .replace(/\\lfloor\b/g, "⌊").replace(/\\rfloor\b/g, "⌋")
-      .replace(/\\lceil\b/g, "⌈").replace(/\\rceil\b/g, "⌉")
-      .replace(/\\left|\\right/g, "")
-      .replace(/\\ /g, " ")
-      .replace(/\^\{([^}]+)\}/g, "<sup>$1</sup>")
-      .replace(/\^([0-9a-zA-Z])/g, "<sup>$1</sup>")
-      .replace(/_\{([^}]+)\}/g, "<sub>$1</sub>")
-      .replace(/_([0-9a-zA-Z])/g, "<sub>$1</sub>");
-    return `<span class="atc-math-var">${fb}</span>`;
-  }
-
-  function extractBareLatexTokens(text, tokens) {
-    // Auto-detect bare LaTeX commands written without $...$ (e.g. \frac{N(N+1)}{2}, \binom{N}{2}, \sqrt{N}, \sum_{i=1}^{N})
-    let out = "";
-    let i = 0;
-    const twoArgCmd = /^\\(?:d|t)?(?:frac|binom)\b/;
-    const oneArgCmd = /^\\(?:sqrt|pmod|overline|underline|hat|tilde|vec|mathrm|mathbf|text)\b/;
-    const symCmd = /^\\(?:sum|prod|le|leq|ge|geq|neq|ne|times|cdot|dots|ldots|cdots|bmod|lfloor|rfloor|lceil|rceil|infty|to|rightarrow)(?![a-zA-Z])(?:_\{[^}]+\}|_[0-9a-zA-Z])?(?:\^\{[^}]+\}|\^[0-9a-zA-Z])?/;
-    while (i < text.length) {
-      if (text[i] === "\\") {
-        const slice = text.slice(i);
-        const m2 = slice.match(twoArgCmd);
-        if (m2) {
-          let pos = i + m2[0].length;
-          while (pos < text.length && text[pos] === " ") pos++;
-          const g1 = readBalancedGroup(text, pos);
-          if (g1) {
-            let pos2 = g1.end;
-            while (pos2 < text.length && text[pos2] === " ") pos2++;
-            const g2 = readBalancedGroup(text, pos2);
-            if (g2) {
-              const rawCmd = text.slice(i, g2.end);
-              const idx = tokens.length;
-              tokens.push(renderTexInline(rawCmd, false));
-              out += `@@MATH_TOK_${idx}@@`;
-              i = g2.end;
-              continue;
-            }
-          }
-        }
-        const m1 = slice.match(oneArgCmd);
-        if (m1) {
-          let pos = i + m1[0].length;
-          while (pos < text.length && text[pos] === " ") pos++;
-          const g1 = readBalancedGroup(text, pos);
-          if (g1) {
-            const rawCmd = text.slice(i, g1.end);
-            const idx = tokens.length;
-            tokens.push(renderTexInline(rawCmd, false));
-            out += `@@MATH_TOK_${idx}@@`;
-            i = g1.end;
-            continue;
-          }
-        }
-        const ms = slice.match(symCmd);
-        if (ms) {
-          const idx = tokens.length;
-          tokens.push(renderTexInline(ms[0], false));
-          out += `@@MATH_TOK_${idx}@@`;
-          i += ms[0].length;
-          continue;
-        }
-      }
-      out += text[i];
-      i++;
-    }
-    return out;
-  }
-
-  function renderAtCoderText(raw, isBareMath = false) {
-    const str = repairEscapedLatex(raw);
-    if (!str) return "";
-    if (isBareMath && !str.includes("$") && !str.includes("\\(") && /\\(le|ge|dots|times|neq|frac|binom|sqrt|sum)|[_^]/.test(str)) {
-      return renderTexInline(str, false);
-    }
-    const tokens = [];
-    let out = str.replace(/\$\$([\s\S]+?)\$\$/g, (_, m) => {
-      const idx = tokens.length;
-      tokens.push(renderTexInline(m, true));
-      return `@@MATH_TOK_${idx}@@`;
-    });
-    out = out.replace(/\\\[([\s\S]+?)\\\]/g, (_, m) => {
-      const idx = tokens.length;
-      tokens.push(renderTexInline(m, true));
-      return `@@MATH_TOK_${idx}@@`;
-    });
-    out = out.replace(/\\\(([^\n]+?)\\\)/g, (_, m) => {
-      const idx = tokens.length;
-      tokens.push(renderTexInline(m, false));
-      return `@@MATH_TOK_${idx}@@`;
-    });
-    out = out.replace(/\$([^\n$]+?)\$/g, (_, m) => {
-      const idx = tokens.length;
-      tokens.push(renderTexInline(m, false));
-      return `@@MATH_TOK_${idx}@@`;
-    });
-    out = extractBareLatexTokens(out, tokens);
-    out = escapeHtml(out).replace(/\n/g, "<br>");
-    out = out.replace(/@@MATH_TOK_(\d+)@@/g, (_, idx) => tokens[Number(idx)] || "");
-    return out;
-  }
-
   const constraintLines = String(cur.constraints || "")
     .split(/\r?\n/)
     .map(l => l.replace(/^[-*・]\s*/, "").trim())
@@ -8494,15 +8672,62 @@ function renderCustomProblemsList() {
             </div>`;
         })()}
       </div>
-      <details style="margin-top:14px;padding-top:10px;border-top:1px solid rgba(148,163,184,0.2);font-size:12.5px;color:#94a3b8;">
-        <summary style="cursor:pointer;color:#fde047;font-weight:700;">💡 罠の意図・着想元・解説・想定解C++を見る（AC後または降参時）</summary>
-        ${(cur.inspiration_note || cur.source_title) ? `<div style="margin-top:8px;color:#c4b5fd;"><strong>着想元・アレンジメモ:</strong> ${escapeHtml(cur.source_title ? `[${cur.source_site || "外部"}] ${cur.source_title} — ` : "")}${escapeHtml(cur.inspiration_note || "")}</div>` : ""}
-        <div style="margin-top:8px;color:#e2e8f0;"><strong>罠の意図:</strong> ${renderAtCoderText(cur.trap_intent || "-")}</div>
-        <div style="margin-top:8px;color:#cbd5e1;"><strong>解説:</strong><br>${renderAtCoderText(cur.editorial || "-")}</div>
-        ${cur.reference_cpp ? `<pre class="atc-pre" style="margin-top:10px;color:#86efac;font-size:11.5px;">${escapeHtml(cur.reference_cpp)}</pre>` : ""}
-      </details>
+      ${cur.editorial_unlocked === false ? `
+      <div class="atc-editorial-details" style="padding:12px;border-radius:10px;border:1px solid rgba(250,204,21,0.32);background:rgba(15,23,42,0.68);">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+          <div>
+            <div style="font-size:13.5px;font-weight:700;color:#fde047;">🔒 解説・想定解・罠の意図はサーバー側に封印中（ネタバレ完全遮断）</div>
+            <div class="card-sub" style="margin-top:3px;font-size:11.5px;">ACすると自動で解禁されます。途中でも「💡 ヒント (Lv1〜3)」はサーバー内の解説を参照してネタバレなしで相談できます。</div>
+          </div>
+          <button type="button" class="btn btn-sm btn-warn server-only" id="btn-cp-unlock-editorial">🔓 ギブアップして解説を解禁</button>
+        </div>
+      </div>` : `
+      <details class="atc-editorial-details">
+        <summary>💡 罠の意図・着想元・解説・想定解C++を見る（AC後または降参時）</summary>
+        <div class="atc-editorial-body">
+          ${(cur.inspiration_note || cur.source_title) ? `
+            <div class="atc-sec" style="margin-top:8px;">
+              <div class="atc-h3" style="border-left-color:#a78bfa;"><span>着想元・アレンジメモ</span></div>
+              <div style="color:#ddd6fe;">${cur.source_title ? `<strong>[${escapeHtml(cur.source_site || "外部")}] ${escapeHtml(cur.source_title)}</strong> — ` : ""}${renderAtCoderText(cur.inspiration_note || "", false, { markdown: true })}</div>
+            </div>` : ""}
+          <div class="atc-sec">
+            <div class="atc-h3" style="border-left-color:#f59e0b;"><span>罠の意図</span></div>
+            <div>${renderAtCoderText(cur.trap_intent || "-", false, { markdown: true })}</div>
+          </div>
+          <div class="atc-sec">
+            <div class="atc-h3" style="border-left-color:#38bdf8;"><span>解説</span></div>
+            <div>${renderAtCoderText(cur.editorial || "-", false, { markdown: true })}</div>
+          </div>
+          ${cur.reference_cpp ? `
+            <div class="atc-sec">
+              <div class="atc-h3" style="border-left-color:#4ade80;">
+                <span>想定解 (C++)</span>
+                <button type="button" class="atc-copy-btn" id="btn-cp-copy-ref-cpp">📋 Copy</button>
+              </div>
+              <pre class="atc-pre" style="color:#86efac;font-size:12px;">${escapeHtml(cur.reference_cpp)}</pre>
+            </div>` : ""}
+        </div>
+      </details>`}
     </div>
   `;
+
+  document.getElementById("btn-cp-unlock-editorial")?.addEventListener("click", async () => {
+    if (!confirm("本当に解説・想定解・罠の意図を解禁しますか？（ネタバレが表示されます）")) return;
+    try {
+      const json = await apiPostJson("/api/custom_problem/unlock_editorial", { problem_id: cur.id });
+      if (json.custom_problems) {
+        APP.data.custom_problems = json.custom_problems;
+        renderCustomProblemsList();
+      }
+      showToast("🔓 解説・想定解を解禁しました");
+    } catch (err) {
+      showToast(`⚠ 解禁エラー: ${err.message}`);
+    }
+  });
+
+  document.getElementById("btn-cp-copy-ref-cpp")?.addEventListener("click", () => {
+    if (cur.reference_cpp) copyText(cur.reference_cpp, "想定解C++をコピーしました");
+  });
 
   viewerEl.querySelectorAll(".cp-rate-delta").forEach(btn => {
     btn.addEventListener("click", () => {
@@ -8691,6 +8916,78 @@ document.getElementById("cp-diff")?.addEventListener("change", (e) => {
 let CP_IMPORT_META = {};
 let CP_IMPORT_OVERWRITE_ID = "";
 
+let CP_WAIT_TIMER_HANDLE = null;
+let CP_WAIT_END_MS = 0;
+const CP_WAIT_DEFAULT_SEC = 60;
+
+function playCpWaitChime() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    [523.25, 659.25].forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.06, ctx.currentTime + idx * 0.14);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + idx * 0.14 + 0.25);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(ctx.currentTime + idx * 0.14);
+      osc.stop(ctx.currentTime + idx * 0.14 + 0.26);
+    });
+  } catch (_) {}
+}
+
+function stopCpWaitTimer(hideBox = true) {
+  if (CP_WAIT_TIMER_HANDLE) {
+    clearInterval(CP_WAIT_TIMER_HANDLE);
+    CP_WAIT_TIMER_HANDLE = null;
+  }
+  CP_WAIT_END_MS = 0;
+  if (hideBox) {
+    const box = document.getElementById("cp-wait-timer-box");
+    if (box) box.style.display = "none";
+  }
+}
+
+function startCpWaitTimer(totalSec = CP_WAIT_DEFAULT_SEC) {
+  stopCpWaitTimer(false);
+  const box = document.getElementById("cp-wait-timer-box");
+  const txt = document.getElementById("cp-wait-timer-text");
+  const bar = document.getElementById("cp-wait-timer-bar");
+  if (!box || !txt) return;
+  box.style.display = "block";
+  box.style.borderColor = "rgba(56,189,248,0.35)";
+  box.style.background = "rgba(2,6,23,0.55)";
+  CP_WAIT_END_MS = Date.now() + totalSec * 1000;
+
+  const renderTick = () => {
+    const rem = Math.max(0, Math.ceil((CP_WAIT_END_MS - Date.now()) / 1000));
+    const pct = Math.min(100, Math.round(((totalSec - rem) / totalSec) * 100));
+    if (bar) bar.style.width = `${pct}%`;
+    if (rem > 0) {
+      txt.style.color = "#7dd3fc";
+      txt.textContent = `⏳ Web版Gemini生成待ち: 残り ${rem}秒（このまま待っていればOK）`;
+    } else {
+      clearInterval(CP_WAIT_TIMER_HANDLE);
+      CP_WAIT_TIMER_HANDLE = null;
+      box.style.borderColor = "rgba(34,197,94,0.65)";
+      box.style.background = "rgba(20,83,45,0.32)";
+      txt.style.color = "#86efac";
+      txt.textContent = "🔔 そろそろ生成完了している頃です！Web版Geminiからコピーして「🙈 直接取込」してください";
+      playCpWaitChime();
+      showToast("🔔 60秒経過！Web版GeminiからJSONを取りに行ってOKです", 6000);
+    }
+  };
+  renderTick();
+  CP_WAIT_TIMER_HANDLE = setInterval(renderTick, 500);
+}
+
+document.getElementById("btn-cp-wait-restart")?.addEventListener("click", () => startCpWaitTimer(CP_WAIT_DEFAULT_SEC));
+document.getElementById("btn-cp-wait-stop")?.addEventListener("click", () => stopCpWaitTimer(true));
+
 function openCpImportPanel(overwritePid = "", overwriteTitle = "") {
   CP_IMPORT_OVERWRITE_ID = overwritePid || "";
   const panel = document.getElementById("cp-import-panel");
@@ -8751,6 +9048,196 @@ document.getElementById("btn-cp-import-paste")?.addEventListener("click", async 
   }
 });
 
+// --- Antigravity CLI (agy) Background Auto-Generation (v2.32.0) ---
+let CP_AGY_POLL_HANDLE = null;
+let CP_AGY_TRACKED_JOB_ID = "";
+
+function formatAgyUsageSummary(st) {
+  if (!st || !st.available) return st?.error || "agy 未検出（PowerShell で Antigravity CLI を導入してください）";
+  const u = st.usage || {};
+  const parts = [];
+  if (u.gemini_weekly_pct != null || u.gemini_5h_pct != null) {
+    parts.push(`Gemini: 週次${u.gemini_weekly_pct ?? "?"}% / 5h ${u.gemini_5h_pct ?? "?"}%`);
+  }
+  if (u.claude_weekly_pct != null || u.claude_5h_pct != null) {
+    parts.push(`Claude: 週次${u.claude_weekly_pct ?? "?"}% / 5h ${u.claude_5h_pct ?? "?"}%`);
+  }
+  if (st.recommended_model) parts.push(`Auto推奨: ${st.recommended_model}`);
+  return parts.join(" · ") || "利用可能";
+}
+
+async function refreshAgyStatus(forceRefresh = false) {
+  if (!APP.serverMode) return;
+  const badge = document.getElementById("cp-agy-status-badge");
+  const detail = document.getElementById("cp-agy-status-detail");
+  const btn = document.getElementById("btn-cp-agy-enqueue");
+  try {
+    const res = await fetch(`${API_BASE}/api/custom_problem/agy_status${forceRefresh ? "?refresh=1" : ""}`, {
+      headers: { "X-AtCoder-Coach-Client": "web" },
+    });
+    const st = await res.json();
+    if (st && st.available) {
+      if (badge) {
+        badge.textContent = `✓ agy ${st.version || ""}`.trim();
+        badge.style.background = "rgba(34,197,94,0.2)";
+        badge.style.color = "#86efac";
+      }
+      if (detail) detail.textContent = formatAgyUsageSummary(st);
+      if (btn) btn.disabled = false;
+      // Dynamically append any newly discovered agy model slugs to selector
+      const sel = document.getElementById("cp-agy-model");
+      if (sel && Array.isArray(st.models) && st.models.length) {
+        const existing = new Set(Array.from(sel.options).map(o => o.value));
+        st.models.forEach(m => {
+          if (m.slug && !existing.has(m.slug) && /^(gemini-4|claude-)/.test(m.slug)) {
+            const opt = document.createElement("option");
+            opt.value = m.slug;
+            opt.textContent = m.label || m.slug;
+            sel.appendChild(opt);
+            existing.add(m.slug);
+          }
+        });
+      }
+    } else {
+      if (badge) {
+        badge.textContent = "未検出";
+        badge.style.background = "rgba(248,113,113,0.2)";
+        badge.style.color = "#fca5a5";
+      }
+      if (detail) detail.textContent = formatAgyUsageSummary(st);
+      if (btn) btn.disabled = true;
+    }
+  } catch (_) {
+    if (badge) badge.textContent = "取得失敗";
+  }
+}
+
+function renderAgyJobStatus(jobs) {
+  const box = document.getElementById("cp-agy-job-box");
+  const txt = document.getElementById("cp-agy-job-text");
+  const meta = document.getElementById("cp-agy-job-meta");
+  const bar = document.getElementById("cp-agy-job-bar");
+  if (!box || !txt) return;
+  const list = Array.isArray(jobs) ? jobs : [];
+  const active = list.find(j => ["queued", "drafting", "validating", "repairing"].includes(j.stage));
+  const tracked = CP_AGY_TRACKED_JOB_ID ? list.find(j => j.job_id === CP_AGY_TRACKED_JOB_ID) : null;
+  const showJob = active || tracked;
+  if (!showJob) {
+    box.style.display = "none";
+    return;
+  }
+  box.style.display = "block";
+  const stageMap = {
+    queued: { label: "⏳ キュー待機中（順番待ち）", pct: 15, col: "#cbd5e1" },
+    drafting: { label: "✍️ agy が裏で作問中（ネタバレ遮断・そのまま精進OK）", pct: 50, col: "#e9d5ff" },
+    validating: { label: "🧪 WSL で generator_py ＆ 想定解C++(ACL) 検算中...", pct: 82, col: "#7dd3fc" },
+    repairing: { label: "🔧 検証エラーを自動修復中...", pct: 70, col: "#fde047" },
+    ready: { label: "✅ 作問＆検算完了！ネタバレなしで解けます", pct: 100, col: "#86efac" },
+    failed: { label: `⚠ ${showJob.error_public || "生成に失敗しました"}`, pct: 100, col: "#fca5a5" },
+  };
+  const info = stageMap[showJob.stage] || stageMap.queued;
+  txt.textContent = info.label;
+  txt.style.color = info.col;
+  if (meta) {
+    meta.textContent = `Diff ${showJob.target_diff} · ${showJob.model_used || showJob.model_requested} · ${showJob.elapsed_sec || 0}秒`;
+  }
+  if (bar) {
+    bar.style.width = `${info.pct}%`;
+    bar.style.background = showJob.stage === "failed"
+      ? "#ef4444"
+      : (showJob.stage === "ready" ? "#22c55e" : "linear-gradient(90deg,#7c3aed,#38bdf8,#22c55e)");
+  }
+}
+
+async function pollCpJobs() {
+  if (!APP.serverMode) return;
+  try {
+    const res = await fetch(`${API_BASE}/api/custom_problem/jobs`, {
+      headers: { "X-AtCoder-Coach-Client": "web" },
+    });
+    const json = await res.json();
+    if (!json || !json.ok) return;
+    const jobs = json.jobs || [];
+    renderAgyJobStatus(jobs);
+    if (CP_AGY_TRACKED_JOB_ID) {
+      const tj = jobs.find(j => j.job_id === CP_AGY_TRACKED_JOB_ID);
+      if (tj && tj.stage === "ready" && tj.problem_id) {
+        const readyPid = tj.problem_id;
+        CP_AGY_TRACKED_JOB_ID = "";
+        if (CP_AGY_POLL_HANDLE) { clearInterval(CP_AGY_POLL_HANDLE); CP_AGY_POLL_HANDLE = null; }
+        if (typeof playCpReadyChime === "function") playCpReadyChime();
+        try {
+          const dRes = await fetch(`${API_BASE}/api/data`, { headers: { "X-AtCoder-Coach-Client": "web" } });
+          const dJson = await dRes.json();
+          if (dJson && Array.isArray(dJson.custom_problems)) {
+            APP.data.custom_problems = dJson.custom_problems;
+            ACTIVE_CUSTOM_PROBLEM_ID = readyPid;
+            renderCustomProblemsList();
+            if (typeof startCpTimerForProblem === "function") startCpTimerForProblem(readyPid, true);
+            if (typeof syncCpCoachPanelForActive === "function") syncCpCoachPanelForActive();
+          }
+        } catch (_) {}
+        showToast("🎉 agy 自動生成＆C++検算が完了しました！解答タイマーを開始します");
+        return;
+      }
+      if (tj && tj.stage === "failed") {
+        CP_AGY_TRACKED_JOB_ID = "";
+        if (CP_AGY_POLL_HANDLE) { clearInterval(CP_AGY_POLL_HANDLE); CP_AGY_POLL_HANDLE = null; }
+        showToast(`⚠ ${tj.error_public || "agy 自動生成に失敗しました"}`);
+        return;
+      }
+    }
+    if (!json.has_active && CP_AGY_POLL_HANDLE) {
+      clearInterval(CP_AGY_POLL_HANDLE);
+      CP_AGY_POLL_HANDLE = null;
+    }
+  } catch (_) {}
+}
+
+function startCpJobPolling() {
+  if (CP_AGY_POLL_HANDLE) clearInterval(CP_AGY_POLL_HANDLE);
+  CP_AGY_POLL_HANDLE = setInterval(pollCpJobs, 3000);
+}
+
+document.getElementById("btn-cp-agy-refresh")?.addEventListener("click", () => {
+  refreshAgyStatus(true);
+  showToast("agy の利用枠・モデル一覧を更新中...");
+});
+
+document.getElementById("btn-cp-agy-enqueue")?.addEventListener("click", async () => {
+  const diff = Number(document.getElementById("cp-diff-custom")?.value || 1700);
+  const topic = document.getElementById("cp-topic-custom")?.value || "";
+  const model = document.getElementById("cp-agy-model")?.value || "auto";
+  const btn = document.getElementById("btn-cp-agy-enqueue");
+  if (btn) btn.disabled = true;
+  try {
+    const json = await apiPostJson("/api/custom_problem/enqueue", {
+      difficulty: diff,
+      topic,
+      model,
+      source_item_id: (typeof CP_IMPORT_META !== "undefined" && CP_IMPORT_META?.source_item_id) ? CP_IMPORT_META.source_item_id : "",
+    });
+    if (json.job && json.job.job_id) {
+      CP_AGY_TRACKED_JOB_ID = json.job.job_id;
+    }
+    renderAgyJobStatus(json.jobs || []);
+    startCpJobPolling();
+    showToast("🚀 agy バックグラウンド作問を開始しました（完了まで他の問題を進めてOK）");
+  } catch (err) {
+    showToast(`⚠ agy 開始エラー: ${err.message}`);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+});
+
+// Trigger initial agy status check once serverMode is active
+setTimeout(() => {
+  if (APP.serverMode) {
+    refreshAgyStatus(false);
+    pollCpJobs();
+  }
+}, 900);
+
 document.getElementById("btn-cp-copy-prompt")?.addEventListener("click", async () => {
   const topic = document.getElementById("cp-topic")?.value || "Bug DNA: 境界・添字・二分探索";
   const diff = Number(document.getElementById("cp-diff-custom")?.value || document.getElementById("cp-diff")?.value || 1750);
@@ -8760,6 +9247,7 @@ document.getElementById("btn-cp-copy-prompt")?.addEventListener("click", async (
     CP_IMPORT_META = json.meta || {};
     await navigator.clipboard.writeText(json.prompt || "");
     openCpImportPanel("", "");
+    startCpWaitTimer(60);
     const stEl = document.getElementById("cp-import-status");
     if (stEl) {
       stEl.style.color = "#7dd3fc";
@@ -8778,6 +9266,7 @@ document.addEventListener("click", async (e) => {
     const json = await apiPostJson("/api/custom_problem/build_prompt", { mode: "regen_tests", problem_id: ACTIVE_CUSTOM_PROBLEM_ID });
     await navigator.clipboard.writeText(json.prompt || "");
     openCpImportPanel(ACTIVE_CUSTOM_PROBLEM_ID, json.meta?.title || ACTIVE_CUSTOM_PROBLEM_ID);
+    startCpWaitTimer(60);
     const ta = document.getElementById("cp-import-json");
     if (ta) ta.value = "";
     const stEl = document.getElementById("cp-import-status");
@@ -8793,6 +9282,7 @@ document.addEventListener("click", async (e) => {
 });
 
 async function runCpJsonImport(rawJson, triggerBtn) {
+  if (typeof stopCpWaitTimer === "function") stopCpWaitTimer(true);
   const ta = document.getElementById("cp-import-json");
   const stEl = document.getElementById("cp-import-status");
   if (!String(rawJson || "").trim()) {
@@ -9255,7 +9745,7 @@ async function runCustomProblemAiFeedback(mode) {
       user_note: comment || `自作問題「${cur.title}」(${cur.topic})についての相談`,
       code_snippet: code,
     });
-    if (box) box.textContent = json.feedback || "(応答が空でした)";
+    if (box) box.innerHTML = renderAtCoderText(json.feedback || "(応答が空でした)", false, { markdown: true });
     if (metaEl) {
       const mParts = [];
       if (json.model) mParts.push(`Model: ${json.model}`);
@@ -9848,7 +10338,7 @@ async function resolvePendingReq(id, status) {
         const nextBtns = lv === "lv1"
           ? `<div style="display:flex;gap:8px;margin-top:10px;"><button class="btn btn-sm btn-primary" type="button" id="btn-modal-step-lv2">▶ もう少し具体的に（Lv2）</button><button class="btn btn-sm btn-ghost" type="button" id="btn-modal-step-lv3">Lv3 原因・解法</button></div>`
           : (lv === "lv2" ? `<div style="display:flex;gap:8px;margin-top:10px;"><button class="btn btn-sm btn-primary" type="button" id="btn-modal-step-lv3">▶ 原因・解法を見る（Lv3）</button></div>` : "");
-        outEl.innerHTML = `<div class="wl-card"><div class="meta-inline" style="margin-bottom:6px;">🤖 ${lv.toUpperCase()} ヒント${fileNote}</div><div style="white-space:pre-wrap;font-size:13px;line-height:1.6;">${escapeHtml(json.feedback)}</div>${nextBtns}</div>`;
+        outEl.innerHTML = `<div class="wl-card"><div class="meta-inline" style="margin-bottom:6px;">🤖 ${lv.toUpperCase()} ヒント${fileNote}</div><div class="atc-stmt" style="white-space:normal;font-size:13px;line-height:1.75;">${renderAtCoderText(json.feedback, false, { markdown: true })}</div>${nextBtns}</div>`;
         document.getElementById("btn-modal-step-lv2")?.addEventListener("click", () => requestModalHint("lv2"));
         document.getElementById("btn-modal-step-lv3")?.addEventListener("click", () => requestModalHint("lv3"));
       } else {
