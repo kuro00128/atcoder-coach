@@ -5179,11 +5179,15 @@ function renderDailyMission() {
   box.innerHTML = plan.items.map(it => {
     const isReac = it.kind === "reac";
     const isAntiOverfit = it.kind === "anti_overfit";
+    const isRetry = Boolean(it.is_retry);
+    const isUnsolvedRetryDone = !isReac && !isAntiOverfit && Boolean(it.done) && it.sr_rating === "unsolved";
     const kindBadge = isReac
       ? `<span class="status-badge badge-reac">既AC復習 (SR)</span>`
       : (isAntiOverfit
         ? `<span class="status-badge" style="background:rgba(167,139,250,0.22);color:#c4b5fd;border:1px solid rgba(167,139,250,0.4);">🧪 過学習防止・自作初見</span>`
-        : `<span class="status-badge badge-new">未AC演習</span>`);
+        : (isRetry
+          ? `<span class="status-badge" style="background:rgba(245,158,11,0.2);color:#fbbf24;border:1px solid rgba(245,158,11,0.45);">🔁 未AC再挑戦</span>`
+          : `<span class="status-badge badge-new">未AC演習</span>`));
     const metaParts = [`目安 ${it.target_min || 20}分`];
     if (it.next_due_date) metaParts.push(`次回 ${it.next_due_date}`);
     const itemTags = (it.tags && it.tags.length ? it.tags : (tagMap[it.problem_id] || [])).slice(0, 4);
@@ -5197,11 +5201,19 @@ function renderDailyMission() {
           <button type="button" class="btn btn-sm sr-btn-mid ${it.sr_rating === "slightly_stuck" ? "sr-btn-active" : ""}" data-action="rate-daily-sr" data-slot="${escapeHtml(it.slot_id)}" data-rating="slightly_stuck">少し詰まった +21日</button>
           <button type="button" class="btn btn-sm sr-btn-hard ${it.sr_rating === "unsolved" ? "sr-btn-active" : ""}" data-action="rate-daily-sr" data-slot="${escapeHtml(it.slot_id)}" data-rating="unsolved">解けず +7日</button>
         </div>`
-      : `
+      : (isAntiOverfit
+        ? `
         <div class="sr-btn-row server-only">
           <button type="button" class="btn btn-sm ${it.done ? "btn-ac-on" : "btn-primary"}" data-action="toggle-daily-done" data-slot="${escapeHtml(it.slot_id)}" data-done="${it.done ? "0" : "1"}">${it.done ? "✓ 完了済（戻す）" : "完了にする"}</button>
-          ${isAntiOverfit ? `<button type="button" class="btn btn-sm btn-primary" data-action="open-custom-gen" data-source-item-id="${escapeHtml(it.problem_id || "")}" data-diff="${escapeHtml(String(it.difficulty || 1600))}" data-site="自作初見">🧪 問題を開いて解く</button>` : ""}
-        </div>`;
+          <button type="button" class="btn btn-sm btn-primary" data-action="open-custom-gen" data-source-item-id="${escapeHtml(it.problem_id || "")}" data-diff="${escapeHtml(String(it.difficulty || 1600))}" data-site="自作初見">🧪 問題を開いて解く</button>
+        </div>`
+        : `
+        <div class="sr-btn-row server-only">
+          <button type="button" class="btn btn-sm ${(it.done && !isUnsolvedRetryDone) ? "btn-ac-on" : "btn-primary"}" data-action="toggle-daily-done" data-slot="${escapeHtml(it.slot_id)}" data-done="${(it.done && !isUnsolvedRetryDone) ? "0" : "1"}">${(it.done && !isUnsolvedRetryDone) ? "✓ 完了済（戻す）" : "完了にする"}</button>
+          ${isUnsolvedRetryDone
+            ? `<button type="button" class="btn btn-sm sr-btn-hard sr-btn-active" data-action="toggle-daily-done" data-slot="${escapeHtml(it.slot_id)}" data-done="0" title="クリックで未完了に戻す">🏳 解けず (+7日再挑戦済)</button>`
+            : `<button type="button" class="btn btn-sm sr-btn-hard" data-action="rate-daily-sr" data-slot="${escapeHtml(it.slot_id)}" data-rating="unsolved" title="解けなかったとして記録し、7日後にToday's Missionへ再出題予約">🏳 解けなかった (+7日再挑戦)</button>`}
+        </div>`);
 
     return `
       <div class="mission-item ${it.done ? "done" : ""}">
@@ -5310,7 +5322,12 @@ async function rateDailySr(slotId, rating) {
     if (json.weekly && APP.data?.state) APP.data.state.weekly = json.weekly;
     renderDailyMission();
     if (typeof renderOverview === "function") renderOverview();
-    showToast(`Spaced Repetition を記録しました：${labelMap[rating] || rating}`);
+    const targetSlot = (json.daily_plan?.today?.items || []).find(x => x.slot_id === slotId);
+    if (targetSlot && targetSlot.kind === "unsolved" && rating === "unsolved") {
+      showToast(`🏳 解けなかったとして記録しました（${targetSlot.next_due_date || "7日後"} に Today's Mission で再挑戦できます）`);
+    } else {
+      showToast(`Spaced Repetition を記録しました：${labelMap[rating] || rating}`);
+    }
   } catch (err) {
     showToast("記録エラー: " + err.message);
   }

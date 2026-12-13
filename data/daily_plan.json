@@ -475,7 +475,7 @@
           "reason": "今日のテーマ『青上位〜黄入門チャレンジ（全コンテスト）』（Diff 1786 青）",
           "tags": [],
           "target_min": 45,
-          "done": false,
+          "done": true,
           "sr_rating": null,
           "next_due_date": null,
           "slot_spec": {
