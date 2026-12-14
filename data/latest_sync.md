@@ -1,9 +1,9 @@
 # AtCoder Sync Report (`kurooo`)
-- **同期日時**: 2026-12-14 16:16:46 JST
-- **Unique AC**: `3655` 問 / **総AC提出**: `6993` 件 / **総提出**: `8860` 件（今回差分 `+0` 件）
+- **同期日時**: 2026-12-14 16:27:20 JST
+- **Unique AC**: `3650` 問 / **総AC提出**: `6988` 件 / **総提出**: `8854` 件（今回差分 `+8854` 件）
 - **Attempted（未AC挑戦中）**: `31` 問
-- **Streak**: 現在 `0` 日 / 最長 `50` 日 / 累計活動 `700` 日（最終AC: `2026-12-12`）
-- **主要言語（Unique AC）**: C++ (`3648`), Python (`50`), C (`3`), Java (`1`)
+- **Streak**: 現在 `0` 日 / 最長 `50` 日 / 累計活動 `699` 日（最終AC: `2026-12-10`）
+- **主要言語（Unique AC）**: C++ (`3643`), Python (`50`), C (`3`), Java (`1`)
 
 ## 色別（Difficulty別）AC・未AC集計
 | Difficulty帯 | AC | 未AC | Attempted | 総数 | 消化率 |
@@ -16,18 +16,20 @@
 | 黄 (2000-2399) | 53 | 435 | 4 | 488 | 10.9% |
 | 橙 (2400-2799) | 1 | 380 | 0 | 381 | 0.3% |
 | 赤 (2800+) | 0 | 728 | 0 | 728 | 0.0% |
-| 未設定/その他 | 815 | 4357 | 10 | 5172 | 15.8% |
+| 未設定/その他 | 810 | 4362 | 10 | 5172 | 15.7% |
 
 ## 直近の精進ペース
 | 期間 | 活動日数 | AC提出数 | AC問題数(期間内重複除去) | 新規Unique AC |
 |---|---:|---:|---:|---:|
-| 直近7日 | 4日 | 24 | 24 | +11 |
-| 直近30日 | 25日 | 134 | 129 | +58 |
-| 直近90日 | 75日 | 739 | 632 | +233 |
+| 直近7日 | 3日 | 19 | 19 | +6 |
+| 直近30日 | 24日 | 129 | 124 | +53 |
+| 直近90日 | 74日 | 733 | 626 | +228 |
 
 ## 直近ABC（ABC464–ABC488）の未AC問題（D〜F）
 | 問題ID | タイトル | Diff | 状態 | URL |
 |---|---|---:|---|---|
+| `abc488_d` | D. Moving Rooms | 未設定 | Unsolved | https://atcoder.jp/contests/abc488/tasks/abc488_d |
+| `abc488_e` | E. High Average Segments | 未設定 | Unsolved | https://atcoder.jp/contests/abc488/tasks/abc488_e |
 | `abc488_f` | F. Visible Numbers | 未設定 | Unsolved | https://atcoder.jp/contests/abc488/tasks/abc488_f |
 | `abc487_d` | D. Two stamps | 1200 (水) | Unsolved | https://atcoder.jp/contests/abc487/tasks/abc487_d |
 | `abc487_f` | F. Uninchet | 1723 (青) | Attempted | https://atcoder.jp/contests/abc487/tasks/abc487_f |
