@@ -865,7 +865,13 @@
     border-radius: 10px; padding: 12px 14px;
   }
 
-  </style>
+  
+    /* Tactile button press & busy/success visual feedback */
+    .btn, .chip, .atc-copy-btn { transition: transform 0.08s ease, filter 0.12s ease, box-shadow 0.15s ease, background 0.15s ease, opacity 0.15s ease; }
+    .btn:active:not(:disabled), .chip:active:not(:disabled), .atc-copy-btn:active:not(:disabled) { transform: scale(0.95); filter: brightness(1.18); }
+    .btn:disabled { opacity: 0.58; cursor: wait; }
+    .btn.btn-flash-ok { box-shadow: 0 0 0 2px rgba(52,211,153,0.85), 0 0 14px rgba(52,211,153,0.35) !important; border-color: #34d399 !important; }
+</style>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous" onload="if(typeof renderCustomProblemsList==='function')renderCustomProblemsList()"></script>
 </head>
@@ -1185,7 +1191,7 @@
               <th>タイトル</th>
               <th>Diff</th>
               <th>状態</th>
-              <th>ジャンル・Diff仕分け</th>
+              <th>操作・仕分け</th>
             </tr>
           </thead>
           <tbody id="unsolved-tbody"></tbody>
@@ -1863,17 +1869,18 @@
           <option value="数え上げ・数学・包除・期待値">単元特化: 数え上げ・数学</option>
           <option value="考察・構築・貪欲・ゲーム">単元特化: 考察・構築・ゲーム</option>
         </select>
-        <select class="select" id="cp-diff" style="min-width:135px;" title="難易度の帯域プリセット（右の数値欄で1の位まで自由指定可）">
+        <select class="select" id="cp-diff" style="min-width:135px;" title="難易度の帯域プリセット（デフォルトはランダム。右の数値欄で1の位まで自由指定可）">
+          <option value="RANDOM" selected>🎲 ランダム</option>
           <option value="250">灰 250相当</option>
           <option value="600">茶 600相当</option>
           <option value="1000">緑 1000相当</option>
           <option value="1400">水 1400相当</option>
-          <option value="1750" selected>青 1750相当</option>
+          <option value="1750">青 1750相当</option>
           <option value="2150">黄 2150相当</option>
           <option value="2550">橙 2550相当</option>
           <option value="2950">赤 2950相当</option>
         </select>
-        <input class="input mono" id="cp-diff-custom" type="number" min="50" max="3600" step="1" value="1750" style="width:92px;" title="目標Diffを直接指定（50〜3600、1の位まで自由指定）" />
+        <input class="input mono" id="cp-diff-custom" type="number" min="50" max="3600" step="1" value="" placeholder="ランダム" style="width:92px;" title="空欄ならランダム出題・生成（数値を入力すると50〜3600で直接指定）" />
         <button type="button" class="btn btn-sm btn-ghost server-only" id="btn-ext-catalog-sync" title="Codeforces公式API・Library Checker公式リポジトリから外部良問シードを更新します">🌐 外部シード更新</button>
         <span id="cp-gen-status" class="card-sub"></span>
       </div>
@@ -2898,8 +2905,8 @@ function renderHeader() {
     `${prof.user} · ${prof.current_rating} (Max ${prof.highest_rating})`;
   const modeEl = document.getElementById("hdr-mode");
   const uiVer = (typeof chrome !== "undefined" && chrome.runtime && typeof chrome.runtime.getManifest === "function")
-    ? String(chrome.runtime.getManifest().version || "2.38.2")
-    : "2.38.2";
+    ? String(chrome.runtime.getManifest().version || "2.38.31")
+    : "2.38.31";
   const srvVer = String(APP.serverVersion || "");
   if (APP.serverMode) {
     if (srvVer && srvVer !== uiVer) {
@@ -3575,16 +3582,38 @@ function renderUnsolved() {
         <td><a href="${safeHref(p.u)}" target="_blank" rel="noopener">${escapeHtml(p.t)}</a>${tagsHtml}</td>
         <td>${renderUnsolvedDiffCell(p, true)}</td>
         <td>${statusBadgeHtml(p.st)}</td>
-        <td>
-          <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">
-            <a class="btn btn-sm" href="${safeHref(p.u)}" target="_blank" rel="noopener" style="padding:3px 7px;">開く↗</a>
-            ${["DP", "数学", "木・グラフ", "データ構造", "考察・構築", "幾何"].map(tg => {
-              const on = (tagMap[p.id] || []).includes(tg);
-              const bg = on ? (tg === "DP" ? "background:#0284c7;color:#fff;border-color:#38bdf8;" : tg === "数学" ? "background:#7c3aed;color:#fff;border-color:#a78bfa;" : tg === "幾何" ? "background:#be123c;color:#fff;border-color:#fb7185;" : "background:#059669;color:#fff;border-color:#34d399;") : "";
-              return `<button type="button" class="btn btn-sm btn-ghost" style="padding:2px 7px;font-size:11px;${bg}" data-action="triage-tag" data-pid="${escapeHtml(p.id)}" data-tag="${tg}">${tg}</button>`;
-            }).join("")}
-            <input type="number" class="input mono" style="width:66px;padding:2px 5px;font-size:11px;" placeholder="Diff" data-triage-diff-input="${escapeHtml(p.id)}" value="${(APP.data?.diff_feedbacks?.[p.id]?.felt_diff ?? "")}" min="0" max="4000" />
-            <button type="button" class="btn btn-sm btn-ghost" style="padding:2px 6px;font-size:11px;" data-action="triage-diff" data-pid="${escapeHtml(p.id)}" title="体感/査定Diffを記録">💾</button>
+        <td style="white-space:nowrap;">
+          <div style="display:flex;gap:5px;align-items:flex-start;flex-wrap:nowrap;">
+            <a class="btn btn-sm" href="${safeHref(p.u)}" target="_blank" rel="noopener" style="padding:3px 8px;">開く↗</a>
+            <details class="triage-details" data-triage-pid="${escapeHtml(p.id)}"${window._openTriagePids && window._openTriagePids.has(p.id) ? " open" : ""} style="position:relative;">
+              <summary class="btn btn-sm btn-ghost" style="padding:3px 8px;font-size:11.5px;list-style:none;cursor:pointer;">🏷 仕分け${(() => { const n = (tagMap[p.id] || []).length + (APP.data?.diff_feedbacks?.[p.id]?.felt_diff != null ? 1 : 0); return n ? ` (${n})` : ""; })()}</summary>
+              <div style="margin-top:6px;padding:9px 10px;border-radius:8px;border:1px solid rgba(148,163,184,0.32);background:rgba(15,23,42,0.98);min-width:250px;max-width:300px;white-space:normal;display:flex;flex-direction:column;gap:7px;box-shadow:0 10px 26px rgba(0,0,0,0.45);">
+                <div style="display:flex;gap:4px;flex-wrap:wrap;">
+                  ${[
+                    ["DP", "#0284c7", "#38bdf8"],
+                    ["データ構造", "#059669", "#34d399"],
+                    ["グラフ", "#0f766e", "#2dd4bf"],
+                    ["木", "#0f766e", "#2dd4bf"],
+                    ["数え上げ", "#7c3aed", "#a78bfa"],
+                    ["数学", "#7c3aed", "#a78bfa"],
+                    ["考察", "#b45309", "#fbbf24"],
+                    ["構築", "#b45309", "#fbbf24"],
+                    ["文字列", "#be123c", "#fb7185"],
+                    ["ビット演算", "#be123c", "#fb7185"],
+                    ["幾何", "#be123c", "#fb7185"],
+                  ].map(([tg, bgHex, bdHex]) => {
+                    const on = (tagMap[p.id] || []).includes(tg);
+                    const st = on ? `background:${bgHex};color:#fff;border-color:${bdHex};` : "";
+                    return `<button type="button" class="btn btn-sm btn-ghost" style="padding:2px 7px;font-size:11px;${st}" data-action="triage-tag" data-pid="${escapeHtml(p.id)}" data-tag="${tg}">${tg}</button>`;
+                  }).join("")}
+                </div>
+                <div style="display:flex;gap:5px;align-items:center;padding-top:6px;border-top:1px dashed rgba(148,163,184,0.22);">
+                  <span style="font-size:11px;color:#cbd5e1;font-weight:700;">体感Diff:</span>
+                  <input type="number" class="input mono" style="width:82px;padding:3px 6px;font-size:11.5px;" placeholder="例: 1650" data-triage-diff-input="${escapeHtml(p.id)}" value="${(APP.data?.diff_feedbacks?.[p.id]?.felt_diff ?? "")}" min="0" max="4000" />
+                  <button type="button" class="btn btn-sm btn-primary" style="padding:3px 9px;font-size:11.5px;" data-action="triage-diff" data-pid="${escapeHtml(p.id)}" title="体感/査定Diffを記録">💾 保存</button>
+                </div>
+              </div>
+            </details>
           </div>
         </td>
       </tr>
@@ -3598,6 +3627,14 @@ function renderUnsolved() {
 }
 
 
+document.addEventListener("toggle", (ev) => {
+  const d = ev.target;
+  if (d && d.matches && d.matches("details.triage-details")) {
+    window._openTriagePids = window._openTriagePids || new Set();
+    const pid = d.dataset.triagePid;
+    if (pid) { if (d.open) window._openTriagePids.add(pid); else window._openTriagePids.delete(pid); }
+  }
+}, true);
 const MOBILE_TRIAGE_KEY = "ac_coach_pending_triage_v1";
 function loadMobileTriage() {
   try {
@@ -3641,6 +3678,10 @@ document.getElementById("btn-clear-cptags")?.addEventListener("click", () => {
 });
 document.getElementById("unsolved-tbody")?.addEventListener("click", async (ev) => {
   const btn = ev.target.closest("button[data-action='triage-tag'], button[data-action='triage-diff']");
+  if (btn) {
+    window._openTriagePids = window._openTriagePids || new Set();
+    if (btn.dataset.pid) window._openTriagePids.add(btn.dataset.pid);
+  }
   if (!btn) return;
   const act = btn.dataset.action;
   const pid = btn.dataset.pid;
@@ -7892,17 +7933,61 @@ function extractBareLatexTokens(text, tokens) {
         continue;
       }
     }
+    const prevCh = i > 0 ? text[i - 1] : "";
+    if (!/[a-zA-Z0-9_]/.test(prevCh)) {
+      const slice = text.slice(i);
+      const mBare = slice.match(/^(?:[A-Za-z](?:_\{[^}\n]+\}|_[0-9a-zA-Z])(?:\^\{[^}\n]+\}|\^[0-9a-zA-Z])?|[A-Za-z0-9]+\^\{[^}\n]+\}|[0-9]+\^[0-9a-zA-Z])(?![a-zA-Z0-9_])/);
+      if (mBare) {
+        const idx = tokens.length;
+        tokens.push(renderTexInline(mBare[0], false));
+        out += `@@MATH_TOK_${idx}@@`;
+        i += mBare[0].length;
+        continue;
+      }
+      const mCmp = slice.match(/^(<=|>=|!=)(?=[\s0-9A-Za-z\\$])/);
+      if (mCmp) {
+        const cmpMap = { "<=": "\\le", ">=": "\\ge", "!=": "\\neq" };
+        const idx = tokens.length;
+        tokens.push(renderTexInline(cmpMap[mCmp[1]], false));
+        out += `@@MATH_TOK_${idx}@@`;
+        i += mCmp[1].length;
+        continue;
+      }
+    }
     out += text[i];
     i++;
   }
   return out;
 }
 
+function renderAtCoderInputFormat(raw) {
+  const str = repairEscapedLatex(raw || "");
+  if (!str) return "";
+  const lines = str.replace(/\r\n/g, "\n").split("\n");
+  return lines.map((line) => {
+    if (!line.trim()) return "";
+    if (line.includes("$") || line.includes("\\(")) {
+      return renderAtCoderText(line, false);
+    }
+    const parts = line.split(/(\s+)/);
+    return parts.map((part) => {
+      if (!part) return "";
+      if (/^\s+$/.test(part)) return part;
+      if (part === "..." || part === "…") return renderTexInline("\\vdots", false);
+      if (/^\\[a-zA-Z]+/.test(part) || /^[A-Za-z0-9]+(?:_\{[^}]+\}|_[0-9A-Za-z]+)?(?:\^\{[^}]+\}|\^[0-9A-Za-z]+)?(?:[+-][0-9A-Za-z]+)?$/.test(part)) {
+        return renderTexInline(part, false);
+      }
+      return renderAtCoderText(part, false);
+    }).join("");
+  }).join("\n");
+}
+
 function renderAtCoderText(raw, isBareMath = false, opts = {}) {
   const str = repairEscapedLatex(raw);
   if (!str) return "";
-  if (isBareMath && !str.includes("$") && !str.includes("\\(") && /\\(le|ge|dots|times|neq|frac|binom|sqrt|sum)|[_^]/.test(str)) {
-    return renderTexInline(str, false);
+  if (isBareMath && !str.includes("\n") && !str.includes("$") && !str.includes("\\(") && /\\(le|ge|dots|times|neq|frac|binom|sqrt|sum)|[_^]|<=|>=/.test(str)) {
+    const norm = str.replace(/<=/g, " \\le ").replace(/>=/g, " \\ge ").replace(/!=/g, " \\neq ");
+    return renderTexInline(norm, false);
   }
   const tokens = [];
   let out = str;
@@ -8846,7 +8931,7 @@ function renderCustomProblemsList() {
       </div>
       <div class="atc-sec">
         <div class="atc-h3"><span>入力</span></div>
-        <pre class="atc-pre">${renderAtCoderText(cur.input_format || "", true)}</pre>
+        <pre class="atc-pre">${renderAtCoderInputFormat(cur.input_format || "")}</pre>
       </div>
       <div class="atc-sec">
         <div class="atc-h3"><span>出力</span></div>
@@ -9055,7 +9140,13 @@ async function triggerCustomProblemGenerate(opts = {}) {
   const stEl = document.getElementById("cp-gen-status");
   const viewerEl = document.getElementById("cp-viewer");
   const topic = opts.topic || document.getElementById("cp-topic")?.value || "Bug DNA: 境界・添字・二分探索";
-  const diff = Number(opts.difficulty || document.getElementById("cp-diff-custom")?.value || document.getElementById("cp-diff")?.value || 1750);
+  const rawDiffVal = opts.difficulty != null ? String(opts.difficulty) : (document.getElementById("cp-diff-custom")?.value || document.getElementById("cp-diff")?.value || "RANDOM");
+  const isRandDiff = !rawDiffVal || String(rawDiffVal).toUpperCase() === "RANDOM";
+  const diff = isRandDiff ? (1550 + Math.floor(Math.random() * 501)) : Number(rawDiffVal);
+  if (!opts.skipConfirm) {
+    const dDisp = isRandDiff ? `ランダム (今回は Diff ${diff} 相当)` : `Diff ${diff}`;
+    if (!window.confirm(`「トピック: ${topic} / 目標Diff: ${dDisp}」で新しいオリジナル問題をAI生成しますか？\n（生成・検算には数十秒かかります）`)) return;
+  }
   const sourceItemId = opts.sourceItemId || "";
 
   if (CP_GEN_TIMER) { clearInterval(CP_GEN_TIMER); CP_GEN_TIMER = null; }
@@ -9160,7 +9251,9 @@ async function triggerCustomProblemGenerate(opts = {}) {
 
 document.getElementById("cp-diff")?.addEventListener("change", (e) => {
   const customEl = document.getElementById("cp-diff-custom");
-  if (customEl && e.target?.value) customEl.value = e.target.value;
+  if (!customEl) return;
+  const v = String(e.target?.value || "");
+  customEl.value = v === "RANDOM" ? "" : v;
 });
 let CP_IMPORT_META = {};
 let CP_IMPORT_OVERWRITE_ID = "";
@@ -9544,15 +9637,20 @@ async function refreshCpStockStatus() {
 }
 
 document.getElementById("btn-cp-stock-draw")?.addEventListener("click", async () => {
-  const diff = Number(document.getElementById("cp-diff-custom")?.value || 1700);
+  const rawDiff = String(document.getElementById("cp-diff-custom")?.value || document.getElementById("cp-diff")?.value || "RANDOM").trim().toUpperCase();
+  const isRand = !rawDiff || rawDiff === "RANDOM";
+  const diff = isRand ? null : Number(rawDiff);
   const topic = document.getElementById("cp-topic")?.value || "";
+  const diffLabel = isRand ? "ランダム" : `Diff ${diff}±150`;
+  if (!window.confirm(`「${topic || "指定なし"} / ${diffLabel}」のストックから1問出題しますか？`)) return;
   const btn = document.getElementById("btn-cp-stock-draw");
   if (btn) btn.disabled = true;
   try {
-    const json = await apiPostJson("/api/custom_problem/draw_stock", { difficulty: diff, topic, diff_tol: 150 });
+    const payload = isRand ? { random_diff: true, topic, diff_tol: 9999 } : { difficulty: diff, topic, diff_tol: 150 };
+    const json = await apiPostJson("/api/custom_problem/draw_stock", payload);
     if (json.stock_summary) renderCpStockSummary(json.stock_summary);
     if (!json.hit || !json.problem) {
-      showToast(`📦 条件（Diff ${diff}±150）に合うストックがありません。「☁️ Drive回収」で新しい問題を取り込んでください`);
+      showToast(`📦 条件（${diffLabel}）に合うストックがありません。「☁️ Drive回収」で新しい問題を取り込んでください`);
       return;
     }
     if (Array.isArray(json.custom_problems)) APP.data.custom_problems = json.custom_problems;
@@ -9570,8 +9668,11 @@ document.getElementById("btn-cp-stock-draw")?.addEventListener("click", async ()
 });
 
 document.getElementById("btn-cp-stock-refill-api")?.addEventListener("click", async () => {
-  const diff = Number(document.getElementById("cp-diff-custom")?.value || 1700);
+  const rawDiff = String(document.getElementById("cp-diff-custom")?.value || document.getElementById("cp-diff")?.value || "RANDOM").trim().toUpperCase();
+  const isRand = !rawDiff || rawDiff === "RANDOM";
+  const diff = isRand ? (1550 + Math.floor(Math.random() * 501)) : Number(rawDiff);
   const topic = document.getElementById("cp-topic")?.value || "";
+  if (!window.confirm(`API経由で「${topic || "指定なし"} / ${isRand ? "ランダム (Diff " + diff + ")" : "Diff " + diff}」のストックを1問生成して補充しますか？`)) return;
   const btn = document.getElementById("btn-cp-stock-refill-api");
   const stEl = document.getElementById("cp-gen-status");
   if (btn) { btn.disabled = true; btn.textContent = "⏳ API補充中..."; }
@@ -10294,7 +10395,7 @@ document.addEventListener("click", async (e) => {
 
   const btn = e.target.closest("#btn-cp-regen-tests");
   if (!btn || !ACTIVE_CUSTOM_PROBLEM_ID) return;
-  if (!window.confirm("問題文はそのままで、Gemini Pro を使ってサンプル(3〜4件)と隠しテスト(計15〜20件)を検算付きで作り直しますか？")) return;
+  if (!window.confirm("問題文はそのままで、Gemini Pro を使ってサンプル(3〜4件)と隠しテスト(計30件以上・コーナー/最大制約/余計なlog落とし含む)を検算付きで作り直しますか？")) return;
   btn.disabled = true;
   const origTxt = btn.textContent;
   const startedAt = Date.now();
@@ -11700,6 +11801,14 @@ document.getElementById("btn-cp-vcon-finish")?.addEventListener("click", async (
 CP_VCON_STATE = _loadCpVconState();
 if (CP_VCON_STATE) setTimeout(renderActiveCpVconBar, 300);
 
+
+// Global tactile feedback for all buttons so clicks always show immediate visual confirmation
+document.addEventListener("click", (ev) => {
+  const b = ev.target && ev.target.closest ? ev.target.closest("button.btn, button.chip, button.atc-copy-btn") : null;
+  if (!b || b.disabled) return;
+  b.classList.add("btn-flash-ok");
+  setTimeout(() => b.classList.remove("btn-flash-ok"), 320);
+}, true);
 </script>
 </body>
 </html>
