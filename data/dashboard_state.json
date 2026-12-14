@@ -70,15 +70,6 @@
   ],
   "weekly_tasks": [
     {
-      "id": "task-q-1797167167243",
-      "group": "サイト内追加タスク",
-      "problem_id": "judge_update_202004_a",
-      "text": "judge_update_202004_a A. Walking Takahashi",
-      "note": "演習リストから追加",
-      "url": "https://atcoder.jp/contests/judge-update-202004/tasks/judge_update_202004_a",
-      "done": false
-    },
-    {
       "id": "task-abc-1",
       "group": "直近ABC未AC回収",
       "problem_id": "abc487_d",
@@ -220,7 +211,7 @@
       "prevention": ""
     }
   ],
-  "updated_at_jst": "2026-12-13 22:06:08 JST",
+  "updated_at_jst": "2026-12-14 14:34:04 JST",
   "library_tasks": [
     {
       "id": "lib-s1",

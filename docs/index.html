@@ -5560,7 +5560,7 @@ function renderDailyMission() {
     };
     const actionArea = `
       <div class="sr-btn-row server-only">
-        ${isAntiOverfit ? `<button type="button" class="btn btn-sm btn-primary" data-action="enqueue-agy-mission" data-source-item-id="${escapeHtml(it.problem_id || "")}" data-diff="${escapeHtml(String(it.difficulty || 1600))}" data-title="${escapeHtml(it.title || "")}" title="Antigravity CLI (agy) でこの枠のDiff(${escapeHtml(String(it.difficulty || 1600))})に合わせた完全初見問題をネタバレなしで自動生成します" style="background:linear-gradient(135deg,#7c3aed,#2563eb);border-color:rgba(167,139,250,0.6);">⚡ agyで自動生成 (Diff ${escapeHtml(String(it.difficulty || 1600))})</button>` : ""}
+        ${isAntiOverfit ? `<button type="button" class="btn btn-sm btn-primary" data-action="enqueue-agy-mission" data-source-item-id="${escapeHtml(it.problem_id || "")}" data-diff="${escapeHtml(String(it.difficulty || 1600))}" data-title="${escapeHtml(it.title || "")}" title="ストック庫からこの枠のDiff(${escapeHtml(String(it.difficulty || 1600))})に合わせた完全初見問題を0秒出題します" style="background:linear-gradient(135deg,#0284c7,#0ea5e9);border-color:rgba(125,211,252,0.5);">⚡ ストックから0秒出題 (Diff ${escapeHtml(String(it.difficulty || 1600))})</button>` : ""}
         ${mkSrBtn("easy", "sr-btn-easy", easyLbl)}
         ${mkSrBtn("slightly_stuck", "sr-btn-mid", midLbl)}
         ${mkSrBtn("unsolved", "sr-btn-hard", hardLbl)}
@@ -5626,20 +5626,17 @@ document.addEventListener("click", async (e) => {
   if (diffEl) diffEl.value = String(diff);
   const topicEl = document.getElementById("cp-topic");
   if (topicEl) topicEl.value = "外部良問アレンジ (自動選出)";
-  const model = document.getElementById("cp-agy-model")?.value || "auto";
   btn.disabled = true;
   try {
-    const json = await apiPostJson("/api/custom_problem/enqueue", {
+    const json = await apiPostJson("/api/custom_problem/draw_stock", {
       difficulty: diff,
       topic: "外部良問アレンジ (自動選出)",
-      model,
-      source_item_id: srcId,
-      prefer_stock: true,
+      diff_tol: 200,
     });
     document.querySelector('.tab-btn[data-tab="curriculum"]')?.click();
-    if (json.drawn_from_stock && json.problem) {
+    if (json.stock_summary && typeof renderCpStockSummary === "function") renderCpStockSummary(json.stock_summary);
+    if (json.hit && json.problem) {
       if (Array.isArray(json.custom_problems)) APP.data.custom_problems = json.custom_problems;
-      if (json.stock_summary && typeof renderCpStockSummary === "function") renderCpStockSummary(json.stock_summary);
       ACTIVE_CUSTOM_PROBLEM_ID = json.problem.id;
       renderCustomProblemsList();
       if (typeof startCpTimerForProblem === "function") startCpTimerForProblem(json.problem.id, true);
@@ -5647,14 +5644,11 @@ document.addEventListener("click", async (e) => {
       document.getElementById("cp-viewer")?.scrollIntoView({ behavior: "smooth", block: "start" });
       showToast(`⚡ ストック庫から Diff ${json.problem.difficulty || diff} の問題を0秒で出題しました！タイマー開始`);
     } else {
-      if (json.job && json.job.job_id) CP_AGY_TRACKED_JOB_ID = json.job.job_id;
-      renderAgyJobStatus(json.jobs || []);
-      startCpJobPolling();
       document.getElementById("cp-agy-panel")?.scrollIntoView({ behavior: "smooth", block: "center" });
-      showToast(`🚀 Diff ${diff} の自作問題を agy でバックグラウンド生成開始しました`);
+      showToast(`📦 Diff ${diff}±200 のストックが不足しています。「☁️ Drive回収」で新しい問題を取り込んでください`);
     }
   } catch (err) {
-    showToast(`⚠ agy 開始エラー: ${err.message}`);
+    showToast(`⚠ ストック出題エラー: ${err.message}`);
   } finally {
     btn.disabled = false;
   }
@@ -9558,7 +9552,7 @@ document.getElementById("btn-cp-stock-draw")?.addEventListener("click", async ()
     const json = await apiPostJson("/api/custom_problem/draw_stock", { difficulty: diff, topic, diff_tol: 150 });
     if (json.stock_summary) renderCpStockSummary(json.stock_summary);
     if (!json.hit || !json.problem) {
-      showToast(`📦 条件（Diff ${diff}±150）に合うストックがありません。「⚡ agyで自動生成」または「📦 ストック補充」をお試しください`);
+      showToast(`📦 条件（Diff ${diff}±150）に合うストックがありません。「☁️ Drive回収」で新しい問題を取り込んでください`);
       return;
     }
     if (Array.isArray(json.custom_problems)) APP.data.custom_problems = json.custom_problems;
