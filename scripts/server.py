@@ -32,6 +32,7 @@ if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
 import coach_cli  # noqa: E402
+import cp_providers  # noqa: E402
 
 if hasattr(sys.stdout, "reconfigure"):
     try:
@@ -46,6 +47,42 @@ if hasattr(sys.stderr, "reconfigure"):
 
 SYNC_LOCK = threading.Lock()
 STATE_LOCK = threading.Lock()
+CP_JOB_LOCK = threading.Lock()
+CP_WORKER_LOCK = threading.Lock()
+ACTIVE_CP_JOB_IDS: set[str] = set()
+INBOX_SYNC_LOCK = threading.Lock()
+INBOX_SYNC_STATE: dict[str, Any] = {
+    "running": False,
+    "job_id": "",
+    "started_at": "",
+    "finished_at": "",
+    "phase": "idle",
+    "files_found": 0,
+    "done_files": 0,
+    "current_file": "",
+    "total_problems": 0,
+    "done_problems": 0,
+    "imported_count": 0,
+    "reestimated_count": 0,
+    "tags_imported_count": 0,
+    "diffs_imported_count": 0,
+    "processed_files": [],
+    "warnings": [],
+    "failed": [],
+    "error": "",
+    "profile_synced": False,
+    "stock_summary": None,
+    "inbox": None,
+}
+
+
+def _snapshot_inbox_sync_state() -> dict[str, Any]:
+    with INBOX_SYNC_LOCK:
+        snap = dict(INBOX_SYNC_STATE)
+        snap["processed_files"] = list(INBOX_SYNC_STATE.get("processed_files") or [])
+        snap["warnings"] = list(INBOX_SYNC_STATE.get("warnings") or [])
+        snap["failed"] = list(INBOX_SYNC_STATE.get("failed") or [])
+        return snap
 
 
 class CoachAppConfig:
@@ -185,7 +222,7 @@ def refresh_bundle_and_standalone(cfg: CoachAppConfig, state: dict[str, Any] | N
         bundle["focus_modes"] = list(coach_cli.FOCUS_MODES.values())
         bundle["pattern_book"] = coach_cli.load_pattern_book(cfg.data_dir)
         bundle["pending_requests"] = coach_cli.load_pending_requests(cfg.data_dir)
-        bundle["custom_problems"] = coach_cli.load_custom_problems(cfg.data_dir)
+        bundle["custom_problems"] = coach_cli.serialize_custom_problems_public(cfg.data_dir, coach_cli.load_custom_problems(cfg.data_dir))
         try:
             bundle["contest_retrospectives"] = coach_cli.build_live_contest_retrospectives(
                 cfg.user, cfg.cache_dir, cfg.data_dir, limit=30
@@ -989,6 +1026,7 @@ def run_contest_problem_reviews(
                     job["prompt_txt"],
                     temperature=0.35,
                     response_mime_type="application/json",
+                    prefer_pro=True,
                 )
                 cleaned = raw_txt.strip()
                 if cleaned.startswith("```"):
@@ -1107,6 +1145,1058 @@ def run_contest_problem_reviews(
             _CONTEST_AUTO_REVIEW_ACTIVE.discard(cid_l)
 
 
+
+def _parse_custom_problem_list_lenient(raw_text: str) -> list[dict[str, Any]]:
+    """Extract either a JSON array of problem objects or a single problem object from chat output."""
+    txt = str(raw_text or "").strip()
+    if not txt:
+        raise ValueError("貼り付けテキストが空です。")
+    # Strip markdown code fences if present
+    m_fence = re.search(r"```(?:json)?\s*([\s\S]*?)\s*```", txt)
+    if m_fence:
+        cand = m_fence.group(1).strip()
+        if cand.startswith("[") or cand.startswith("{"):
+            txt = cand
+    # Try direct JSON parse first
+    try:
+        parsed = json.loads(txt)
+        if isinstance(parsed, list):
+            objs = [x for x in parsed if isinstance(x, dict)]
+            if objs:
+                return objs
+        elif isinstance(parsed, dict):
+            if isinstance(parsed.get("problems"), list):
+                objs = [x for x in parsed["problems"] if isinstance(x, dict)]
+                if objs:
+                    return objs
+            return [parsed]
+    except Exception:
+        pass
+    # Fallback: locate outermost [...] array
+    i_arr = txt.find("[")
+    j_arr = txt.rfind("]")
+    if i_arr != -1 and j_arr > i_arr:
+        try:
+            parsed = json.loads(txt[i_arr:j_arr + 1])
+            if isinstance(parsed, list):
+                objs = [x for x in parsed if isinstance(x, dict)]
+                if objs:
+                    return objs
+        except Exception:
+            pass
+    # Final fallback: single object lenient parser
+    return [_parse_custom_problem_json_lenient(txt)]
+
+
+def _parse_custom_problem_json_lenient(txt: str) -> dict[str, Any]:
+    """Leniently parse LLM-generated JSON (handles markdown fences and unescaped LaTeX backslashes)."""
+    s = str(txt or "").strip()
+    m = re.search(r"```(?:json)?\s*(\{[\s\S]*\})\s*```", s, re.IGNORECASE)
+    if m:
+        s = m.group(1)
+    else:
+        i0, i1 = s.find("{"), s.rfind("}")
+        if i0 != -1 and i1 > i0:
+            s = s[i0:i1 + 1]
+    try:
+        obj = json.loads(s)
+        if isinstance(obj, dict):
+            return obj
+    except Exception:
+        pass
+    s_fixed = re.sub(r'\\(?!["\\/bfnrtu])', r'\\\\', s)
+    try:
+        obj = json.loads(s_fixed)
+        if isinstance(obj, dict):
+            return obj
+    except Exception:
+        pass
+    s_fixed2 = re.sub(r'\\(?=[a-zA-Z]{2,})', r'\\\\', s_fixed)
+    obj = json.loads(s_fixed2)
+    if not isinstance(obj, dict):
+        raise ValueError("JSONオブジェクトが見つかりません。")
+    return obj
+
+
+def _load_cp_jobs(data_dir: Path) -> list[dict[str, Any]]:
+    jf = data_dir / "cp_jobs.json"
+    jobs: list[dict[str, Any]] = []
+    if jf.exists():
+        try:
+            raw = json.loads(jf.read_text(encoding="utf-8-sig"))
+            if isinstance(raw, list):
+                jobs = [x for x in raw if isinstance(x, dict)]
+        except Exception:
+            pass
+    now_ts = time.time()
+    changed = False
+    for j in jobs:
+        st = str(j.get("stage") or "")
+        jid = str(j.get("job_id") or j.get("id") or "")
+        if st in {"queued", "drafting", "validating"}:
+            age = now_ts - float(j.get("created_ts") or 0)
+            if jid not in ACTIVE_CP_JOB_IDS or age > 300:
+                j["stage"] = "failed"
+                j["error_public"] = (
+                    "サーバー再起動により中断されました（再度「⚡ agyで自動生成」を押してください）"
+                    if jid not in ACTIVE_CP_JOB_IDS
+                    else "タイムアウト（5分超過）により中断されました。モデルをAutoにするか再試行してください。"
+                )
+                j["finished_ts"] = now_ts
+                changed = True
+    if changed:
+        _save_cp_jobs(data_dir, jobs)
+    return jobs
+
+
+def _save_cp_jobs(data_dir: Path, jobs: list[dict[str, Any]]) -> None:
+    jf = data_dir / "cp_jobs.json"
+    jf.parent.mkdir(parents=True, exist_ok=True)
+    jf.write_text(json.dumps(jobs[:15], ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def _append_cp_job_private_log(data_dir: Path, record: dict[str, Any]) -> None:
+    try:
+        lf = data_dir / "cp_job_private_logs.jsonl"
+        lf.parent.mkdir(parents=True, exist_ok=True)
+        with lf.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+    except Exception:
+        pass
+
+
+def _public_cp_job(job: dict[str, Any]) -> dict[str, Any]:
+    """Return strictly spoiler-free job status DTO."""
+    now_ts = time.time()
+    started = float(job.get("started_ts") or now_ts)
+    finished = job.get("finished_ts")
+    elapsed = int(round((float(finished) if finished else now_ts) - started))
+    return {
+        "job_id": str(job.get("job_id") or ""),
+        "stage": str(job.get("stage") or "queued"),
+        "target_diff": int(job.get("target_diff") or 1700),
+        "model_requested": str(job.get("model_requested") or "auto"),
+        "model_used": str(job.get("model_used") or ""),
+        "created_at": str(job.get("created_at") or ""),
+        "updated_at": str(job.get("updated_at") or ""),
+        "elapsed_sec": max(0, elapsed),
+        "problem_id": str(job.get("problem_id") or ""),
+        "verify_warning": str(job.get("verify_warning") or ""),
+        "error_public": str(job.get("error_public") or ""),
+        "save_to_stock": bool(job.get("save_to_stock", False)),
+    }
+
+
+def _update_cp_job(data_dir: Path, job_id: str, **updates: Any) -> dict[str, Any] | None:
+    now_str = datetime.now(coach_cli.JST).strftime("%Y-%m-%d %H:%M:%S JST")
+    with CP_JOB_LOCK:
+        jobs = _load_cp_jobs(data_dir)
+        target = None
+        for j in jobs:
+            if str(j.get("job_id") or "") == job_id:
+                j.update(updates)
+                j["updated_at"] = now_str
+                target = j
+                break
+        if target is not None:
+            _save_cp_jobs(data_dir, jobs)
+            return _public_cp_job(target)
+    return None
+
+
+def _build_new_cp_prompt_payload(data_dir: Path, body: dict[str, Any], force_blind: bool | None = None) -> tuple[str, dict[str, Any]]:
+    source_item_id = str(body.get("source_item_id") or "").strip()
+    raw_topic = str(body.get("topic") or "").strip()
+    req_diff = int(body.get("difficulty") or body.get("target_diff") or 1700)
+    existing_cps = coach_cli.load_custom_problems(data_dir)
+    existing_stock = coach_cli.load_custom_stock(data_dir)
+    all_existing_cps = existing_cps + existing_stock
+    recent_titles = [str(x.get("title") or "") for x in all_existing_cps[:18] if x.get("title")]
+    used_seed_ids = {str(x.get("source_item_id") or "") for x in all_existing_cps if x.get("source_item_id")}
+    st_cur = coach_cli.load_json(data_dir / "dashboard_state.json") if (data_dir / "dashboard_state.json").exists() else {}
+    done_seed_ids = set(str(x) for x in (st_cur.get("curriculum_done") or [])) | used_seed_ids
+
+    # Align with 入青→入黄体系カリキュラム (CURRICULUM_MODULES) when requested or auto
+    curriculum_block = ""
+    chosen_mod_id = ""
+    chosen_mod_title = ""
+    if (not raw_topic or raw_topic.startswith("カリキュラム連動")) and not source_item_id:
+        try:
+            mods = getattr(coach_cli, "CURRICULUM_MODULES", []) or []
+            done_set = set(str(x) for x in (st_cur.get("curriculum_done") or []))
+            recent_mod_ids = [str(x.get("curriculum_module_id") or "") for x in existing_cps[:3] if x.get("curriculum_module_id")]
+            scored_mods = []
+            for mod in mods:
+                m_items = mod.get("items") or []
+                total_m = max(1, len(m_items))
+                done_m = sum(1 for it in m_items if str(it.get("id") or "") in done_set)
+                ratio = done_m / total_m
+                penalty = 0.35 if str(mod.get("id") or "") in recent_mod_ids else 0.0
+                scored_mods.append((ratio + penalty, mod, [it for it in m_items if str(it.get("id") or "") not in done_set]))
+            scored_mods.sort(key=lambda t: t[0])
+            if scored_mods:
+                _, picked_mod, undone_items = scored_mods[0]
+                chosen_mod_id = str(picked_mod.get("id") or "")
+                chosen_mod_title = str(picked_mod.get("title") or "")
+                sample_skills = [str(it.get("title") or it.get("skill") or "") for it in (undone_items or picked_mod.get("items") or [])[:4] if (it.get("title") or it.get("skill"))]
+                curriculum_block = (
+                    f"【入青→入黄体系カリキュラム連動単元（ネタバレ厳禁・問題文に単元名を出さないこと）】\n"
+                    f"- 対象単元: {chosen_mod_title}\n"
+                    f"- 狙い・未消化スキル例: {' / '.join(sample_skills) if sample_skills else chosen_mod_title}\n"
+                    f"- この単元の本質的な思考力・実装力を鍛える完全初見オリジナル問題にすること。\n\n"
+                )
+        except Exception:
+            pass
+
+    seed_info = coach_cli.get_external_curriculum_seed(source_item_id, data_dir=data_dir) if source_item_id else None
+    if not seed_info and (raw_topic.startswith("外部良問アレンジ") or raw_topic.startswith("カリキュラム連動")):
+        site_f = ""
+        for kw, sf in [("CSES", "cses"), ("Codeforces", "codeforces"), ("USACO", "usaco"), ("yukicoder", "yukicoder"), ("aoj", "aoj"), ("Library Checker", "library checker")]:
+            if kw.lower() in raw_topic.lower():
+                site_f = sf
+                break
+        seed_info = coach_cli.pick_random_external_seed(
+            done_ids=done_seed_ids,
+            site_filter=site_f,
+            target_diff=req_diff,
+            data_dir=data_dir,
+        )
+        if seed_info:
+            source_item_id = str(seed_info["id"])
+
+    topic = raw_topic or (f"外部良問アレンジ ({seed_info['site']})" if seed_info else "完全おまかせ")
+    target_diff = int(body.get("difficulty") or body.get("target_diff") or (seed_info.get("diff") if seed_info else 1700) or 1700)
+    blind_mode = (body.get("blind_mode", True) is not False) if force_blind is None else bool(force_blind)
+    seed_block = ""
+    if seed_info and not blind_mode:
+        seed_block = (
+            f"【着想ベース（外部良問アレンジ）】\n"
+            f"- 着想元: {seed_info['site']} / {seed_info['title']}\n"
+            f"- 取り入れる本質とひねり方針: {seed_info['essence']}\n"
+            "- 単なる翻訳にせず、ストーリーと条件にオリジナルのひねりを加えて完全初見問題にすること。\n\n"
+        )
+    theme_line = (
+        "- テーマ: 完全おまかせ（ネタバレ防止のため未指定。DP・グラフ・木・データ構造・数え上げ・貪欲・二分探索・ゲーム等から毎回ランダムに1分野を選び、CSES/Codeforces/AtCoder上級良問レベルのひねりのある完全初見問題を作ること）"
+        if (blind_mode or not raw_topic or raw_topic == "完全おまかせ")
+        else f"- テーマ: {topic}"
+    )
+    recent_block = ("【既出タイトル（設定・題材が被らないようにすること）】\n" + " / ".join(recent_titles[:8]) + "\n\n") if recent_titles else ""
+    full_prompt = (
+        "あなたはAtCoderの灰〜赤まで幅広い難易度に対応できるトップレベルのオリジナル問題作家です。\n"
+        "以下の条件に従って、数学的に破綻や自明な崩壊（答えが常にNになる等）がない高品質な競技プログラミング問題を1問作成し、"
+        "**純粋なJSONオブジェクト1個だけ**（```json ... ```）で出力してください。\n"
+        "【出力ルール】コードブロックの前後には1文字も前置き・挨拶・解法要約を書かないこと。\n\n"
+        f"【出題条件】\n"
+        f"{theme_line}\n"
+        f"- 目標難易度: 現代AtCoder Diff {target_diff} 相当（本当にこの難易度に見合う考察・実装ステップが必要であることを厳密に検算すること）\n"
+        "- title・statement・constraints・input_format・output_format には解法アルゴリズム名や元ネタ問題名などのネタバレを一切書かないこと。\n"
+        "- 出力は一意に定まる形式（単一整数・Yes/No・数列など、誤差なし）にすること。\n\n"
+        f"{curriculum_block}{seed_block}{recent_block}"
+        "【必須JSONキー】\n"
+        "1. title: ネタバレなしの簡潔な日本語タイトル\n"
+        "2. estimated_diff: 実際に生成した問題内容の現代ABC相当Diff（整数、例: 1684）\n"
+        "3. statement: 明確な日本語のAtCoder形式問題文（数式は $...$ で囲む）\n"
+        "4. constraints: 改行区切りの制約リスト（想定解がC++で確実に0.1秒以内に通る妥当な制約）\n"
+        "5. input_format: 標準入力形式\n"
+        "6. output_format: 標準出力形式\n"
+        "7. samples: 3〜4件の配列 [{name, input, output, explanation}]。AtCoder本番並みの強さにする（Sample 1: 小規模確認、Sample 2: 素朴解・誤読・例外を弾くケース、Sample 3〜4: N=8〜15規模や大きな値・mod 998244353 を含む強めのケース）\n"
+        "8. hidden_tests: 8〜10件の配列 [{name, category, input, output}]。category は \"corner\"。N=1/2最小・答え0/-1・境界値・同値連続・64bitオーバーフロー・mod境界・逆順・嘘貪欲ハックケースを網羅\n"
+        "9. generator_py: 標準ライブラリのみ・random.Random(42)固定のPython3スクリプト。generate_cases() で 最低24件以上（推奨25〜30件）の {\"name\", \"category\", \"input\"} を返す（small 5件 / corner 極端・嘘貪欲ハック 6件 / medium 5〜6件 / large 制約最大級・余計なlog落とし・TLE検証 8〜10件。想定解は余裕ACしつつ非最適解を落とすAtCoder本番強度）\n"
+        "10. trap_intent: 鍛える罠・境界条件・計算量の意図\n"
+        "11. inspiration_note: AC後に表示する着想・アレンジメモ（2〜3文）\n"
+        "12. editorial: 解法と計算量の解説（Markdown・$...$ 数式可）\n"
+        "13. reference_cpp: #include <bits/stdc++.h> から始まる完全なC++20想定解（AtCoder Library の <atcoder/modint>, <atcoder/dsu>, <atcoder/fenwicktree>, <atcoder/segtree>, <atcoder/lazysegtree> 等も使用可）\n\n"
+        "※注意: JSON内のLaTeXバックスラッシュ（\\le, \\frac 等）や改行は必ず正しくエスケープしてください。"
+    )
+    meta = {
+        "topic": topic,
+        "target_diff": target_diff,
+        "source_item_id": source_item_id,
+        "source_site": str(seed_info["site"]) if seed_info else "",
+        "source_title": str(seed_info["title"]) if seed_info else "",
+        "curriculum_module_id": chosen_mod_id,
+        "curriculum_module_title": chosen_mod_title,
+    }
+    return full_prompt, meta
+
+
+
+
+def _decode_cpstock_text(raw_text: str) -> str:
+    """Decode CPSTOCK_B64_V1 (Base64-encoded JSON) or return raw JSON text unchanged."""
+    s = (raw_text or "").strip()
+    if s.startswith("CPSTOCK_B64_V1"):
+        b64_part = s.split("\n", 1)[1].strip() if "\n" in s else s[len("CPSTOCK_B64_V1"):].strip()
+        return base64.b64decode(b64_part).decode("utf-8")
+    return s
+
+
+def _detect_default_inbox_dirs() -> list[str]:
+    """Return likely local Google Drive for Desktop paths for atcoder-coach-inbox."""
+    cands: list[Path] = []
+    for drv in ["G", "H", "I", "F", "E", "D"]:
+        cands.append(Path(f"{drv}:\\マイドライブ\\atcoder-coach-inbox"))
+        cands.append(Path(f"{drv}:\\My Drive\\atcoder-coach-inbox"))
+    home = Path.home()
+    cands.append(home / "Google Drive" / "atcoder-coach-inbox")
+    cands.append(home / "マイドライブ" / "atcoder-coach-inbox")
+    cands.append(home / "Downloads" / "atcoder-coach-inbox")
+    return [str(p) for p in cands]
+
+
+def _load_inbox_config(data_dir: Path) -> dict[str, Any]:
+    cfg_path = data_dir / "inbox_config.json"
+    saved_dir = ""
+    if cfg_path.exists():
+        try:
+            saved_dir = str((coach_cli.load_json(cfg_path) or {}).get("inbox_dir") or "").strip()
+        except Exception:
+            saved_dir = ""
+    cands = _detect_default_inbox_dirs()
+    auto_hit = next((c for c in cands if Path(c).is_dir()), "")
+    active_dir = saved_dir or auto_hit or cands[0]
+    p_dir = Path(active_dir) if active_dir else None
+    exists = bool(p_dir and p_dir.is_dir())
+    pending: list[str] = []
+    if exists and p_dir is not None:
+        for f in sorted(p_dir.iterdir()):
+            if f.is_file() and f.suffix.lower() in {".cpstock", ".cptags", ".json", ".zip"}:
+                pending.append(f.name)
+    return {
+        "inbox_dir": active_dir,
+        "saved_dir": saved_dir,
+        "auto_detected": auto_hit,
+        "exists": exists,
+        "pending_files": pending,
+        "pending_count": len(pending),
+    }
+
+
+
+CUSTOM_VCON_PRESETS: dict[str, dict[str, Any]] = {
+    "abc_late": {
+        "label": "ABC後半4問 (90分)",
+        "duration_min": 90,
+        "diffs": [1100, 1450, 1750, 2050],
+        "topic": "",
+    },
+    "arc_4": {
+        "label": "ARC風4問 (120分)",
+        "duration_min": 120,
+        "diffs": [1200, 1550, 1850, 2100],
+        "topic": "",
+    },
+    "cf_5": {
+        "label": "CF Div.2風5問 (120分)",
+        "duration_min": 120,
+        "diffs": [950, 1250, 1550, 1850, 2100],
+        "topic": "",
+    },
+    "dojo_3": {
+        "label": "DP・数学道場3問 (60分)",
+        "duration_min": 60,
+        "diffs": [1400, 1750, 2000],
+        "topic": "DP・数学",
+    },
+}
+
+
+def _sync_coach_profile_to_inbox(cfg: CoachAppConfig) -> dict[str, Any]:
+    try:
+        info = _load_inbox_config(cfg.data_dir)
+        inbox_dir = str(info.get("inbox_dir") or "") if info.get("exists") else ""
+        return coach_cli.export_coach_profile(cfg.data_dir, inbox_dir=inbox_dir)
+    except Exception:
+        return {"snapshot": {}, "synced_path": ""}
+
+
+def _preverify_cp_single_compile(obj: dict[str, Any]) -> tuple[list[dict[str, Any]], list[dict[str, Any]], bool, str]:
+    """Verify samples & compute hidden outputs in a SINGLE g++ compilation (2x faster than double compile)."""
+    samples_in: list[dict[str, Any]] = []
+    for i, s in enumerate((obj.get("samples") or [])[:5], 1):
+        if isinstance(s, dict) and s.get("input") is not None:
+            samples_in.append({
+                "name": str(s.get("name") or f"Sample {i}"),
+                "kind": "sample",
+                "input": str(s.get("input") or ""),
+                "output": str(s.get("output") or ""),
+                "explanation": sanitize_latex_text(s.get("explanation") or ""),
+            })
+    hidden_in: list[dict[str, Any]] = []
+    for i, h in enumerate((obj.get("hidden_tests") or [])[:12], 1):
+        if isinstance(h, dict) and h.get("input") is not None:
+            hidden_in.append({
+                "name": str(h.get("name") or f"Corner {i}"),
+                "kind": "hidden",
+                "category": str(h.get("category") or "corner"),
+                "input": str(h.get("input") or ""),
+                "output": str(h.get("output") or ""),
+            })
+    ref_cpp = str(obj.get("reference_cpp") or "").strip()
+    gen_py = str(obj.get("generator_py") or "").strip()
+    checker_cpp = str(obj.get("checker_cpp") or "").strip()
+    interactor_cpp = str(obj.get("interactor_cpp") or "").strip()
+    jtype = str(obj.get("judge_type") or "").strip().lower()
+    if not jtype:
+        jtype = "interactive" if interactor_cpp else ("special" if checker_cpp else "exact")
+    raw_tol = obj.get("float_tolerance")
+    try:
+        ftol = float(raw_tol) if raw_tol not in (None, "", 0, "0") else None
+    except Exception:
+        ftol = None
+
+    verified_by_ref = False
+    verify_warning = ""
+    if ref_cpp and (samples_in or (jtype == "interactive" and hidden_in)):
+        if gen_py:
+            gen_cases, gen_err = coach_cli.run_custom_test_generator(gen_py, max_cases=45, timeout_sec=20)
+            if gen_cases:
+                hidden_in.extend(gen_cases)
+            elif gen_err:
+                verify_warning = f"generator_py警告: {gen_err}"
+        combined = samples_in + hidden_in
+        if jtype == "interactive" and interactor_cpp:
+            jres = coach_cli.judge_cpp_submission(
+                ref_cpp, combined, time_limit_ms=3000,
+                judge_type="interactive", interactor_cpp=interactor_cpp,
+            )
+            if jres.get("verdict") == "AC":
+                verified_by_ref = True
+            else:
+                verify_warning = f"インタラクティブ想定解検算失敗: {jres.get('verdict')} {jres.get('compile_error') or ''}".strip()
+        elif jtype == "special" and checker_cpp:
+            # First compute reference outputs for hidden cases if missing, then validate all with checker_cpp
+            ref_out = coach_cli.compute_reference_outputs(ref_cpp, combined, time_limit_ms=3000)
+            if ref_out.get("ok"):
+                results = ref_out.get("results") or []
+                n_samp = len(samples_in)
+                if hidden_in:
+                    verified_hid = []
+                    for h_item, r_item in zip(hidden_in, results[n_samp:]):
+                        hc = dict(h_item)
+                        if r_item.get("ok") and r_item.get("output"):
+                            hc["output"] = str(r_item["output"])
+                        verified_hid.append(hc)
+                    hidden_in = verified_hid
+                jres = coach_cli.judge_cpp_submission(
+                    ref_cpp, samples_in + hidden_in, time_limit_ms=3000,
+                    judge_type="special", checker_cpp=checker_cpp,
+                )
+                if jres.get("verdict") == "AC":
+                    verified_by_ref = True
+                else:
+                    verify_warning = f"スペシャルジャッジ検算失敗: {jres.get('verdict')} {jres.get('compile_error') or ''}".strip()
+            else:
+                verify_warning = "想定解のコンパイルまたは実行に失敗（要再検算）"
+        else:
+            ref_out = coach_cli.compute_reference_outputs(ref_cpp, combined, time_limit_ms=3000)
+            if ref_out.get("ok"):
+                results = ref_out.get("results") or []
+                n_samp = len(samples_in)
+                samp_ok = len(results) >= n_samp and all(
+                    bool(results[k].get("ok")) and coach_cli._tokens_match_with_tolerance(
+                        results[k].get("output") or "", samples_in[k].get("output") or "", ftol
+                    )
+                    for k in range(n_samp)
+                )
+                if samp_ok:
+                    if hidden_in:
+                        verified_hid = []
+                        for h_item, r_item in zip(hidden_in, results[n_samp:]):
+                            if r_item.get("ok") and r_item.get("output"):
+                                hc = dict(h_item)
+                                hc["output"] = str(r_item["output"])
+                                verified_hid.append(hc)
+                        if verified_hid:
+                            hidden_in = verified_hid
+                            verified_by_ref = True
+                    else:
+                        verified_by_ref = True
+                else:
+                    verify_warning = "想定解とサンプルが不一致（要再検算）"
+            else:
+                verify_warning = "想定解のコンパイルまたは実行に失敗（要再検算）"
+    return samples_in, hidden_in, verified_by_ref, verify_warning
+
+
+def _import_problem_objects_batch(
+    cfg: CoachAppConfig,
+    objs: list[dict[str, Any]],
+    *,
+    default_topic: str = "DP",
+    default_diff: int = 1750,
+    save_to_stock: bool = True,
+    reestimate_diff: bool = True,
+    model_label: str = "chat-import",
+    progress_cb: Any = None,
+) -> dict[str, Any]:
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+
+    api_key_avail = bool(load_gemini_config(cfg.data_dir)[0])
+    personal_model = coach_cli.fit_personal_custom_diff_model(cfg.data_dir)
+    imported = 0
+    reestimated_count = 0
+    warnings: list[str] = []
+    failed: list[str] = []
+
+    def _prepare_one(idx: int, obj: dict[str, Any]) -> dict[str, Any]:
+        obj_copy = dict(obj)
+        local_warns: list[str] = []
+        did_reest = False
+        try:
+            td = int(obj_copy.get("estimated_diff") or obj_copy.get("difficulty") or default_diff)
+        except Exception:
+            td = default_diff
+        has_3axis = all(k in obj_copy for k in ("knowledge", "insight", "impl"))
+        diff_source = "chat_3axis" if has_3axis else "chat_self"
+        diff_axes = (
+            {
+                "knowledge": max(1, min(5, int(obj_copy.get("knowledge") or 3))),
+                "insight": max(1, min(5, int(obj_copy.get("insight") or 3))),
+                "impl": max(1, min(5, int(obj_copy.get("impl") or 3))),
+            }
+            if has_3axis
+            else None
+        )
+        diff_reason = ""
+        # Skip redundant Gemini API re-estimation when .cpstock pack already provides 3-axis + estimated_diff
+        already_ml = "atcoder ml" in str(obj_copy.get("diff_model") or "").lower()
+        need_ai_reest = reestimate_diff and bool(obj_copy.get("statement")) and not already_ml
+        if need_ai_reest:
+            try:
+                est_rec = estimate_custom_problem_diff_ml_first(
+                    cfg,
+                    {**obj_copy, "id": f"custom_import_{idx}"},
+                    allow_pro_fallback=(api_key_avail and not has_3axis),
+                )
+                td = est_rec["modern_abc_diff"]
+                obj_copy["estimated_diff"] = td
+                obj_copy["diff_model"] = str(est_rec.get("model") or "")
+                diff_source = str(est_rec.get("source") or "atcoder_ml")
+                if est_rec.get("knowledge") is not None:
+                    diff_axes = {
+                        "knowledge": est_rec["knowledge"],
+                        "insight": est_rec["insight"],
+                        "impl": est_rec["impl"],
+                    }
+                diff_reason = est_rec.get("reason") or ""
+                did_reest = True
+            except Exception as exc_est:
+                local_warns.append(f"#{idx} 難易度再査定スキップ: {exc_est}")
+        topic_i = str(obj_copy.get("topic") or default_topic).strip()
+        raw_td = td
+        cal_td, cal_tag = coach_cli.apply_personal_custom_diff_model(raw_td, topic_i, personal_model)
+        if cal_tag:
+            diff_source = f"{diff_source}+{cal_tag}" if diff_source else cal_tag
+        meta = {
+            "difficulty": cal_td,
+            "estimated_diff": raw_td,
+            "target_diff": cal_td,
+            "topic": topic_i,
+            "curriculum_module_id": str(obj_copy.get("curriculum_module_id") or ""),
+            "source_item_id": str(obj_copy.get("source_item_id") or ""),
+            "diff_source": diff_source,
+            "diff_axes": diff_axes,
+            "diff_reason": diff_reason,
+        }
+        prever = _preverify_cp_single_compile(obj_copy) if obj_copy.get("statement") else None
+        return {"idx": idx, "obj": obj_copy, "meta": meta, "prever": prever, "warns": local_warns, "did_reest": did_reest}
+
+    max_w = min(4, max(1, len(objs)))
+    done_cnt = 0
+    with ThreadPoolExecutor(max_workers=max_w) as pool:
+        futs = [pool.submit(_prepare_one, idx, obj) for idx, obj in enumerate(objs, 1)]
+        for fut in as_completed(futs):
+            done_cnt += 1
+            try:
+                res_p = fut.result()
+                idx = res_p["idx"]
+                warnings.extend(res_p["warns"])
+                if res_p["did_reest"]:
+                    reestimated_count += 1
+                _, _, warn = _verify_and_persist_new_cp(
+                    cfg, res_p["obj"], res_p["meta"], model_label=model_label,
+                    preverified=res_p["prever"], save_to_stock=save_to_stock,
+                )
+                imported += 1
+                if warn:
+                    warnings.append(f"#{idx}: {warn}")
+            except Exception as exc_i:
+                failed.append(f"#{done_cnt}: {exc_i}")
+            if progress_cb is not None:
+                try:
+                    progress_cb(done_cnt, len(objs), imported, reestimated_count)
+                except Exception:
+                    pass
+    return {
+        "imported_count": imported,
+        "reestimated_count": reestimated_count,
+        "api_key_available": api_key_avail,
+        "total_submitted": len(objs),
+        "warnings": warnings,
+        "failed": failed,
+    }
+
+
+def estimate_custom_problem_diff_ml_first(
+    cfg: CoachAppConfig,
+    prob: dict[str, Any],
+    *,
+    allow_pro_fallback: bool = True,
+) -> dict[str, Any]:
+    """
+    Predict Diff for a custom/stock problem using the trained AtCoder ML model
+    (diff_model_eval.predict_custom_problems_ml) FIRST so custom problems use the
+    exact same statistical calibration as AtCoder problems.
+    Falls back to Gemini Pro 3-axis zero-base estimation only if the local AtCoder
+    ML cache is unavailable.
+    """
+    pid = str(prob.get("id") or "custom_tmp").strip()
+    try:
+        import diff_model_eval as _dme
+        ml_res = _dme.predict_custom_problems_ml([prob], cfg.cache_dir, cfg.data_dir, use_embed=True)
+        hit = ml_res.get(pid)
+        if hit and hit.get("ml_diff") is not None:
+            return {
+                "modern_abc_diff": int(hit["ml_diff"]),
+                "source": "atcoder_ml",
+                "model": str(hit.get("model") or "AtCoder ML"),
+                "reason": f"AtCoder学習済みMLモデル査定 (学習{hit.get('train_count', 0)}問 / {'Embed有' if hit.get('used_embed') else 'TF-IDF+ドメイン'})",
+            }
+    except Exception:
+        pass
+    if not allow_pro_fallback:
+        raise RuntimeError("AtCoder MLキャッシュが未構築です。")
+    stmt_blind = (
+        f"{prob.get('statement') or ''}\n\n"
+        f"[制約]\n{prob.get('constraints') or ''}\n"
+        f"[入力]\n{prob.get('input_format') or ''}\n"
+        f"[出力]\n{prob.get('output_format') or ''}"
+    )[:3800]
+    rec = estimate_modern_abc_diff_with_ai(
+        cfg,
+        pid=pid,
+        title=str(prob.get("title") or pid),
+        url="",
+        stmt_excerpt=stmt_blind,
+    )
+    rec["source"] = "ai_pro_3axis"
+    return rec
+
+
+def estimate_modern_abc_diff_with_ai(
+    cfg: CoachAppConfig,
+    *,
+    pid: str,
+    title: str,
+    url: str,
+    stmt_excerpt: str,
+) -> dict[str, Any]:
+    """Run the 3-axis modern-ABC (ABC350-450+) zero-base difficulty estimator via Gemini API."""
+    sys_inst = (
+        "あなたはAtCoderの現代ABC（ABC350〜450+基準）の難易度査定の専門家です。"
+        "AI不正・大量AI提出や前問の時間泥棒による公式Diffの歪みを完全に排除するため、"
+        "公式DiffやAC人数には一切依存せず、問題文・制約の中身だけを読んで"
+        "『人間が初見で十分な時間で単体演習として解いた場合、現代ABCの何Diff相当か』を"
+        "知識(1-5)・発想力(1-5)・実装力(1-5)の3軸でゼロベース査定してください。"
+        "査定ルール："
+        "(1) 普及済み基礎典型（BFS/DFS・二分探索・UF・基礎セグ木・基礎DP・単純木DP・素直なO(N^3)区間DP）をそのまま適用するだけの問題は現代ABCでは低め（例: 典型木DP=840前後, 基礎セグ木DP=1140前後, 素直なO(N^3)区間DP(N<=300)=1150〜1350前後）。青中位(1700〜1850)は非自明な言い換え・構造発見・状態圧縮や高速化が必須の水準であり、単純な典型DPを過大評価しないこと。"
+        "(2) 【知識×考察の融合問題】使う道具が基礎・中級典型であっても、そこに至る言い換え・構造発見・証明・構築（発想力4〜5）が重い融合問題は絶対に知識ゲー扱いして低く見積もらないこと。発想力の重みを最優先し、青〜黄〜橙〜赤（1600〜3000+）へ正当に高く引き上げること。"
+        "(3) 習得難度が高い高度知識（FPS/形式的冪級数・Alien DP/WQS二分探索・Slope Trick・燃やす埋める・高度最小費用流・Link-Cut Tree・永続データ構造・Suffix Automaton・高度数論・高度な組合せゲーム理論等）は、"
+        "たとえ『知っていれば一発の知識ゲー』であっても知識習得コスト自体が高いため低く見積もらず、現代ABCでも青上位〜黄〜橙〜赤（1800〜2800+）として適正に高く評価すること。"
+        "(4) aalc001（セグ木コン）や practice2（ACL Practice）等のデータ構造・アルゴリズム専門コンテストは灰・茶に落とさず現代ABC基準（基礎セグ木800〜950、遅延セグ木1200〜1450等）で適正評価すること。"
+        "(5) ARC/AGC等のA・B問題であっても、近年はAI勢の大量ACで公式Diffが緑〜水に暴落している難問が多数ある。A問題という位置やタイトルの簡潔さに惑わされず、問題文から実際に解法を導出し、人間が自力で発想・証明する難しさを厳密に評価すること。"
+        "(6) modern_abc_diff は50刻み・100刻みに丸めず、本物のAtCoder Diffのように1の位まで細かい整数（例: 842, 1185, 1637, 2148 等）で査定してください。"
+        "必ずJSONのみ返してください。"
+    )
+    prompt_text = (
+        f"問題ID: {pid}\n"
+        f"タイトル: {title}\n"
+        f"URL: {url}\n"
+        f"※公式Diff・AC人数はAI提出等による歪み防止のため意図的に非公開です。以下の問題文と制約から純粋に人間の初見難度を査定してください。\n"
+        f"問題文:\n{stmt_excerpt or '(問題文取得不可のため問題ID・タイトルから査定)'}\n\n"
+        '出力JSONスキーマ: {"modern_abc_diff": 0〜3600の整数, "knowledge": 1〜5, "insight": 1〜5, "impl": 1〜5, "reason": "60字以内の日本語根拠"}'
+    )
+    raw_text, used_model = call_gemini_generate(
+        cfg.data_dir,
+        sys_inst,
+        prompt_text,
+        temperature=0.2,
+        response_mime_type="application/json",
+        prefer_pro=True,
+        timeout_sec=90,
+    )
+    cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_text.strip())
+    m_obj = re.search(r"\{[\s\S]*\}", cleaned)
+    parsed = json.loads(m_obj.group(0) if m_obj else cleaned)
+    if isinstance(parsed, list) and parsed and isinstance(parsed[0], dict):
+        parsed = parsed[0]
+    if not isinstance(parsed, dict) or parsed.get("modern_abc_diff") is None:
+        raise ValueError("AIレスポンスに modern_abc_diff が含まれていません。")
+    est_diff = max(0, min(3600, int(round(float(parsed.get("modern_abc_diff"))))))
+    return {
+        "schema_version": 2,
+        "modern_abc_diff": est_diff,
+        "knowledge": max(1, min(5, int(parsed.get("knowledge") or 3))),
+        "insight": max(1, min(5, int(parsed.get("insight") or 3))),
+        "impl": max(1, min(5, int(parsed.get("impl") or 3))),
+        "reason": str(parsed.get("reason") or "")[:120],
+        "model": used_model,
+        "updated_at": datetime.now(coach_cli.JST).isoformat(timespec="seconds"),
+    }
+
+
+def _verify_and_persist_new_cp(
+    cfg: CoachAppConfig,
+    obj: dict[str, Any],
+    meta: dict[str, Any],
+    model_label: str,
+    preverified: tuple[list[dict[str, Any]], list[dict[str, Any]], bool, str] | None = None,
+    save_to_stock: bool = False,
+) -> tuple[dict[str, Any], list[dict[str, Any]], str]:
+    """Verify samples/generator_py with reference_cpp, seal private spoiler fields, and persist."""
+    if not obj.get("statement"):
+        raise ValueError("生成JSONに `statement`（問題文）がありません。")
+    samples_in: list[dict[str, Any]] = []
+    for i, s in enumerate((obj.get("samples") or [])[:5], 1):
+        if isinstance(s, dict) and s.get("input") is not None:
+            samples_in.append({
+                "name": str(s.get("name") or f"Sample {i}"),
+                "kind": "sample",
+                "input": str(s.get("input") or ""),
+                "output": str(s.get("output") or ""),
+                "explanation": sanitize_latex_text(s.get("explanation") or ""),
+            })
+    hidden_in: list[dict[str, Any]] = []
+    for i, h in enumerate((obj.get("hidden_tests") or [])[:12], 1):
+        if isinstance(h, dict) and h.get("input") is not None:
+            hidden_in.append({
+                "name": str(h.get("name") or f"Corner {i}"),
+                "kind": "hidden",
+                "category": str(h.get("category") or "corner"),
+                "input": str(h.get("input") or ""),
+                "output": str(h.get("output") or ""),
+            })
+    ref_cpp = str(obj.get("reference_cpp") or "").strip()
+    gen_py = str(obj.get("generator_py") or "").strip()
+    verified_by_ref = False
+    verify_warning = ""
+
+    if preverified is not None:
+        samples_in, hidden_in, verified_by_ref, verify_warning = preverified
+    elif ref_cpp and samples_in:
+        samp_res = coach_cli.judge_cpp_submission(ref_cpp, samples_in, time_limit_ms=3000)
+        if samp_res.get("verdict") == "AC":
+            if gen_py:
+                gen_cases, gen_err = coach_cli.run_custom_test_generator(gen_py, max_cases=45, timeout_sec=20)
+                if gen_cases:
+                    hidden_in.extend(gen_cases)
+                elif gen_err:
+                    verify_warning = f"generator_py警告: {gen_err}"
+            if hidden_in:
+                ref_out = coach_cli.compute_reference_outputs(ref_cpp, hidden_in, time_limit_ms=3000)
+                if ref_out.get("ok"):
+                    verified_hid = []
+                    for h_item, r_item in zip(hidden_in, ref_out.get("results") or []):
+                        if r_item.get("ok") and r_item.get("output"):
+                            hc = dict(h_item)
+                            hc["output"] = str(r_item["output"])
+                            verified_hid.append(hc)
+                    if verified_hid:
+                        hidden_in = verified_hid
+                        verified_by_ref = True
+            else:
+                verified_by_ref = True
+        else:
+            verify_warning = "想定解とサンプルが不一致（要再検算）"
+
+    hidden_in = [h for h in hidden_in if str(h.get("output") or "").strip() != ""]
+    cat_counts: dict[str, int] = {}
+    for h in hidden_in:
+        ck = str(h.get("category") or "hidden")
+        cat_counts[ck] = cat_counts.get(ck, 0) + 1
+
+    target_diff = int(meta.get("target_diff") or obj.get("estimated_diff") or 1700)
+    raw_est_d = obj.get("estimated_diff")
+    try:
+        est_diff_val = max(0, min(4000, int(round(float(raw_est_d))))) if raw_est_d is not None else target_diff
+    except Exception:
+        est_diff_val = target_diff
+
+    pid = "custom_" + datetime.now(coach_cli.JST).strftime("%Y%m%d_%H%M%S")
+    if (cfg.data_dir / "custom_private" / f"{pid}.json").exists():
+        pid = f"{pid}_{uuid.uuid4().hex[:4]}"
+    private_payload = {
+        "editorial": sanitize_latex_text(obj.get("editorial") or ""),
+        "reference_cpp": ref_cpp,
+        "trap_intent": sanitize_latex_text(obj.get("trap_intent") or ""),
+        "inspiration_note": sanitize_latex_text(
+            (f"【カリキュラム単元: {meta.get('curriculum_module_title')}】 " if meta.get("curriculum_module_title") else "")
+            + str(obj.get("inspiration_note") or "")
+        ),
+        "source_site": str(meta.get("source_site") or ""),
+        "source_title": str(meta.get("source_title") or ""),
+        "generator_py": gen_py,
+        "checker_cpp": str(obj.get("checker_cpp") or "").strip(),
+        "interactor_cpp": str(obj.get("interactor_cpp") or "").strip(),
+        "diff_reason": str(meta.get("diff_reason") or ""),
+    }
+    _inferred_jtype = str(obj.get("judge_type") or "").strip().lower()
+    if not _inferred_jtype:
+        _inferred_jtype = "interactive" if private_payload["interactor_cpp"] else ("special" if private_payload["checker_cpp"] else "exact")
+    _raw_ftol = obj.get("float_tolerance")
+    try:
+        _ftol_val = float(_raw_ftol) if _raw_ftol not in (None, "", 0, "0") else None
+    except Exception:
+        _ftol_val = None
+    entry = {
+        "id": pid,
+        "title": str(obj.get("title") or f"自作問題 (Diff {target_diff})"),
+        "topic": str(meta.get("topic") or "完全おまかせ"),
+        "difficulty": est_diff_val,
+        "estimated_diff": est_diff_val,
+        "target_diff": target_diff,
+        "user_diff": None,
+        "user_diff_note": "",
+        "user_rated_at": "",
+        "time_limit_ms": int(obj.get("time_limit_ms") or 2000),
+        "memory_limit_mb": int(obj.get("memory_limit_mb") or 1024),
+        "judge_type": _inferred_jtype,
+        "float_tolerance": _ftol_val,
+        "statement": sanitize_latex_text(obj.get("statement") or ""),
+        "constraints": sanitize_latex_text(obj.get("constraints") or ""),
+        "input_format": sanitize_latex_text(obj.get("input_format") or ""),
+        "output_format": sanitize_latex_text(obj.get("output_format") or ""),
+        "source_item_id": str(meta.get("source_item_id") or ""),
+        "curriculum_module_id": str(meta.get("curriculum_module_id") or ""),
+        **coach_cli.classify_dojo_tags(
+            topic=str(meta.get("topic") or ""),
+            editorial=str(obj.get("editorial") or ""),
+            statement=str(obj.get("statement") or ""),
+            module_id=str(meta.get("curriculum_module_id") or ""),
+        ),
+        "samples": samples_in,
+        "hidden_tests": coach_cli.strip_custom_tests_for_metadata(hidden_in),
+        "test_summary": {"samples": len(samples_in), "hidden": len(hidden_in), "categories": cat_counts},
+        "verified_by_ref": verified_by_ref,
+        "editorial_unlocked": False,
+        "diff_source": str(meta.get("diff_source") or ""),
+        "diff_axes": meta.get("diff_axes") if isinstance(meta.get("diff_axes"), dict) else None,
+        "model": model_label,
+        "status": "未AC",
+        "created_at": datetime.now(coach_cli.JST).strftime("%Y-%m-%d %H:%M JST"),
+        "solved_at": "",
+        "solve_sec": None,
+    }
+    replaces_key = str(obj.get("replaces_title") or "").strip().lower()
+    title_key = str(entry.get("title") or "").strip().lower()
+    match_keys = {k for k in (replaces_key, title_key) if k}
+    with STATE_LOCK:
+        items = coach_cli.load_custom_problems(cfg.data_dir)
+        upgraded_prob_idx = next(
+            (i for i, it in enumerate(items) if str(it.get("title") or "").strip().lower() in match_keys),
+            None,
+        ) if match_keys else None
+        if save_to_stock:
+            stock_items = coach_cli.load_custom_stock(cfg.data_dir)
+            upgraded_stock_idx = next(
+                (i for i, it in enumerate(stock_items) if str(it.get("title") or "").strip().lower() in match_keys),
+                None,
+            ) if match_keys else None
+            if upgraded_stock_idx is not None:
+                old_id = str(stock_items[upgraded_stock_idx].get("id") or pid)
+                pid = old_id
+                entry["id"] = pid
+                stock_items[upgraded_stock_idx] = entry
+            elif upgraded_prob_idx is not None:
+                old_it = items[upgraded_prob_idx]
+                pid = str(old_it.get("id") or pid)
+                for keep_k in ("id", "status", "solve_count", "editorial_unlocked", "solved_at", "solve_sec", "user_diff", "user_diff_note", "user_rated_at", "dojo_override", "created_at"):
+                    if keep_k in old_it:
+                        entry[keep_k] = old_it[keep_k]
+                items[upgraded_prob_idx] = entry
+                coach_cli.save_custom_problems(cfg.data_dir, items)
+            else:
+                stock_items.insert(0, entry)
+                stock_items = stock_items[:1000]
+            coach_cli.save_custom_problem_tests(cfg.data_dir, pid, hidden_in)
+            coach_cli.save_custom_problem_private(cfg.data_dir, pid, private_payload)
+            coach_cli.save_custom_stock(cfg.data_dir, stock_items)
+        else:
+            if upgraded_prob_idx is not None:
+                old_it = items[upgraded_prob_idx]
+                pid = str(old_it.get("id") or pid)
+                for keep_k in ("id", "status", "solve_count", "editorial_unlocked", "solved_at", "solve_sec", "user_diff", "user_diff_note", "user_rated_at", "dojo_override", "created_at"):
+                    if keep_k in old_it:
+                        entry[keep_k] = old_it[keep_k]
+                items[upgraded_prob_idx] = entry
+            else:
+                items.insert(0, entry)
+                items = items[:1000]
+            coach_cli.save_custom_problem_tests(cfg.data_dir, pid, hidden_in)
+            coach_cli.save_custom_problem_private(cfg.data_dir, pid, private_payload)
+            coach_cli.save_custom_problems(cfg.data_dir, items)
+        refresh_bundle_and_standalone(cfg, None)
+        pub_items = coach_cli.serialize_custom_problems_public(cfg.data_dir, items)
+    pub_entry = coach_cli.strip_custom_problem_for_public(entry, cfg.data_dir)
+    return pub_entry, pub_items, verify_warning
+
+
+def _get_pending_curriculum_module_ids(data_dir: Path) -> list[str]:
+    """Return CURRICULUM_MODULES ids ordered from least-completed to most-completed."""
+    try:
+        mods = getattr(coach_cli, "CURRICULUM_MODULES", []) or []
+        st_path = data_dir / "dashboard_state.json"
+        st_cur = coach_cli.load_json(st_path) if st_path.exists() else {}
+        done_set = set(str(x) for x in (st_cur.get("curriculum_done") or []))
+        existing_cps = coach_cli.load_custom_problems(data_dir)
+        recent_mod_ids = [str(x.get("curriculum_module_id") or "") for x in existing_cps[:3] if x.get("curriculum_module_id")]
+        scored: list[tuple[float, str]] = []
+        for mod in mods:
+            mid = str(mod.get("id") or "").strip()
+            if not mid:
+                continue
+            m_items = mod.get("items") or []
+            total_m = max(1, len(m_items))
+            done_m = sum(1 for it in m_items if str(it.get("id") or "") in done_set)
+            ratio = done_m / total_m
+            if ratio >= 1.0:
+                continue
+            penalty = 0.35 if mid in recent_mod_ids else 0.0
+            scored.append((ratio + penalty, mid))
+        scored.sort(key=lambda t: t[0])
+        if scored:
+            return [mid for _, mid in scored]
+        return [str(m.get("id") or "") for m in mods if m.get("id")]
+    except Exception:
+        return []
+
+
+def _draw_from_custom_stock(
+    cfg: CoachAppConfig,
+    target_diff: int,
+    topic: str = "",
+    diff_tol: int = 150,
+) -> dict[str, Any]:
+    """Pop one matching problem from custom_stock.json into custom_problems.json in 0s."""
+    with STATE_LOCK:
+        stock_items = coach_cli.load_custom_stock(cfg.data_dir)
+        pending_mods = _get_pending_curriculum_module_ids(cfg.data_dir)
+        idx = coach_cli.match_custom_stock(
+            stock_items,
+            target_diff=target_diff,
+            topic=topic,
+            pending_module_ids=pending_mods,
+            diff_tol=diff_tol,
+        )
+        if idx is None:
+            return {
+                "hit": False,
+                "stock_summary": coach_cli.summarize_custom_stock(stock_items),
+            }
+        entry = stock_items.pop(idx)
+        _already_ml = (
+            str(entry.get("diff_source") or "").lower() == "atcoder_ml"
+            or "atcoder ml" in str(entry.get("diff_model") or "").lower()
+        )
+        if not _already_ml and entry.get("user_diff") is None and entry.get("statement"):
+            try:
+                _ml_est = estimate_custom_problem_diff_ml_first(cfg, entry, allow_pro_fallback=False)
+                _ml_d = int(_ml_est["modern_abc_diff"])
+                entry["estimated_diff"] = _ml_d
+                entry["difficulty"] = _ml_d
+                entry["diff_source"] = str(_ml_est.get("source") or "atcoder_ml")
+                entry["diff_model"] = str(_ml_est.get("model") or "AtCoder ML")
+            except Exception:
+                pass
+        entry["drawn_from_stock_at"] = datetime.now(coach_cli.JST).strftime("%Y-%m-%d %H:%M JST")
+        coach_cli.save_custom_stock(cfg.data_dir, stock_items)
+        items = coach_cli.load_custom_problems(cfg.data_dir)
+        items.insert(0, entry)
+        items = items[:1000]
+        coach_cli.save_custom_problems(cfg.data_dir, items)
+        refresh_bundle_and_standalone(cfg, None)
+        pub_items = coach_cli.serialize_custom_problems_public(cfg.data_dir, items)
+        pub_entry = coach_cli.strip_custom_problem_for_public(entry, cfg.data_dir)
+        return {
+            "hit": True,
+            "problem": pub_entry,
+            "custom_problems": pub_items,
+            "stock_summary": coach_cli.summarize_custom_stock(stock_items),
+        }
+
+
+def _run_agy_generation_job(cfg: CoachAppConfig, job_id: str, req_body: dict[str, Any]) -> None:
+    """Background worker for agy headless custom problem generation."""
+    model_req = str(req_body.get("model") or "auto").strip()
+    ACTIVE_CP_JOB_IDS.add(job_id)
+    try:
+        with CP_WORKER_LOCK:
+            _update_cp_job(cfg.data_dir, job_id, stage="drafting")
+            # Server-side prompt is never shown to the user, so external seed arrangement works spoiler-free!
+            prompt_txt, meta = _build_new_cp_prompt_payload(cfg.data_dir, req_body, force_blind=False)
+            agy_res = cp_providers.run_agy_headless(prompt_txt, model_slug=model_req, timeout_sec=210, job_id=job_id)
+            model_used = str(agy_res.get("model") or f"agy:{model_req}")
+            _update_cp_job(cfg.data_dir, job_id, stage="validating", model_used=model_used)
+            obj = _parse_custom_problem_json_lenient(str(agy_res.get("text") or ""))
+            save_to_stock = bool(req_body.get("save_to_stock", False))
+            pub_entry, _, verify_warning = _verify_and_persist_new_cp(
+                cfg, obj, meta, model_label=model_used, save_to_stock=save_to_stock
+            )
+            _update_cp_job(
+                cfg.data_dir,
+                job_id,
+                stage="ready",
+                model_used=model_used,
+                problem_id=str(pub_entry.get("id") or ""),
+                verify_warning=verify_warning,
+                finished_ts=time.time(),
+            )
+            _append_cp_job_private_log(cfg.data_dir, {
+                "job_id": job_id,
+                "ts": datetime.now(coach_cli.JST).isoformat(),
+                "status": "ready",
+                "model_used": model_used,
+                "problem_id": pub_entry.get("id"),
+                "usage": agy_res.get("usage"),
+                "verify_warning": verify_warning,
+            })
+    except Exception as exc:
+        _append_cp_job_private_log(cfg.data_dir, {
+            "job_id": job_id,
+            "ts": datetime.now(coach_cli.JST).isoformat(),
+            "status": "failed",
+            "model_requested": model_req,
+            "error": str(exc)[:600],
+        })
+        err_pub = "生成または検算に失敗しました（モデル枠・出力形式を確認して再試行してください）"
+        low = str(exc).lower()
+        if "quota" in low or "limit" in low or "429" in low:
+            err_pub = "モデル利用枠が上限に達しています（別モデルまたは時間をおいて再試行してください）"
+        elif "タイムアウト" in str(exc) or "timeout" in low:
+            err_pub = "生成がタイムアウトしました（再試行してください）"
+        elif "停止しました" in str(exc) or cp_providers.is_agy_job_cancelled(job_id):
+            _update_cp_job(
+                cfg.data_dir,
+                job_id,
+                stage="cancelled",
+                error_public="ユーザーにより停止しました",
+                finished_ts=time.time(),
+            )
+            return
+        elif "見つかりません" in str(exc) or "利用できません" in str(exc) or "クォータ" in str(exc):
+            err_pub = str(exc)[:220]
+        _update_cp_job(
+            cfg.data_dir,
+            job_id,
+            stage="failed",
+            error_public=err_pub,
+            finished_ts=time.time(),
+        )
+    finally:
+        ACTIVE_CP_JOB_IDS.discard(job_id)
+
+
 def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
     class CoachRequestHandler(BaseHTTPRequestHandler):
         def _send_cors_headers(self) -> None:
@@ -1210,15 +2300,91 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                 self._send_html(coach_cli.WEB_INDEX_PATH)
                 return
 
+            if path in {"/dojo", "/dojo.html"}:
+                self._send_html(coach_cli.REPO_ROOT / "web" / "dojo.html")
+                return
+
+            if path == "/api/dojo/state":
+                try:
+                    fp = cfg.data_dir / "dojo_state.json"
+                    st = coach_cli.load_json(fp) if fp.exists() else {}
+                    if not isinstance(st, dict):
+                        st = {}
+                    self._send_json({"ok": True, "state": st})
+                except Exception as exc:
+                    self._send_json({"error": str(exc)}, HTTPStatus.INTERNAL_SERVER_ERROR)
+                return
+
             if path == "/api/health":
                 self._send_json({
                     "ok": True,
                     "user": cfg.user,
                     "pid": os.getpid(),
                     "boot_id": cfg.boot_id,
-                    "api_version": "2.30.1",
-                    "capabilities": ["focus_mode", "auto_sync", "quick_review", "pending_requests", "closing_ritual"],
+                    "api_version": "2.38.40",
+                    "capabilities": ["focus_mode", "auto_sync", "quick_review", "pending_requests", "closing_ritual", "standings_irt", "async_inbox_sync"],
                 })
+                return
+
+            if path == "/api/custom_problem/sync_inbox/status":
+                self._send_json({"ok": True, "status": _snapshot_inbox_sync_state()})
+                return
+
+            if path == "/api/contest_standings/status":
+                try:
+                    with STATE_LOCK:
+                        doc = coach_cli.load_contest_standings_irt(cfg.data_dir)
+                    contests_map = doc.get("contests") or {}
+                    probs_map = doc.get("problems") or {}
+                    recent_contests = sorted(
+                        contests_map.values(),
+                        key=lambda x: str(x.get("imported_at") or ""),
+                        reverse=True,
+                    )
+                    self._send_json({
+                        "ok": True,
+                        "contest_count": len(contests_map),
+                        "problem_count": len(probs_map),
+                        "updated_at": doc.get("updated_at"),
+                        "contests": recent_contests[:50],
+                    })
+                except Exception as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, HTTPStatus.INTERNAL_SERVER_ERROR)
+                return
+
+
+            if path == "/api/custom_problem/agy_status":
+                try:
+                    qs = parse_qs(parsed.query)
+                    force_ref = str((qs.get("refresh") or [""])[0]).strip() in ("1", "true", "yes")
+                    st_agy = cp_providers.get_agy_status(force_refresh=force_ref)
+                    self._send_json({"ok": True, **st_agy})
+                except Exception as exc:
+                    self._send_json({"ok": False, "available": False, "error": str(exc)}, HTTPStatus.OK)
+                return
+
+            if path == "/api/custom_problem/jobs":
+                try:
+                    with CP_JOB_LOCK:
+                        jobs = _load_cp_jobs(cfg.data_dir)
+                    pub_jobs = [_public_cp_job(j) for j in jobs]
+                    has_active = any(j["stage"] in ("queued", "drafting", "validating", "repairing") for j in pub_jobs)
+                    self._send_json({"ok": True, "jobs": pub_jobs, "has_active": has_active})
+                except Exception as exc:
+                    self._send_json({"error": str(exc)}, HTTPStatus.INTERNAL_SERVER_ERROR)
+                return
+
+            if path == "/api/custom_problem/inbox_config":
+                self._send_json({"ok": True, **_load_inbox_config(cfg.data_dir)})
+                return
+
+            if path == "/api/custom_problem/stock_status":
+                try:
+                    stock_items = coach_cli.load_custom_stock(cfg.data_dir)
+                    p_model = coach_cli.fit_personal_custom_diff_model(cfg.data_dir)
+                    self._send_json({"ok": True, "stock_summary": coach_cli.summarize_custom_stock(stock_items), "personal_model": p_model})
+                except Exception as exc:
+                    self._send_json({"error": str(exc)}, HTTPStatus.INTERNAL_SERVER_ERROR)
                 return
 
             if path == "/api/system/vscode_config":
@@ -1638,6 +2804,7 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                                 review_prompt,
                                 temperature=0.4,
                                 response_mime_type="application/json",
+                                prefer_pro=True,
                             )
                             cleaned = raw_txt.strip()
                             if cleaned.startswith("```"):
@@ -1855,6 +3022,7 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                             coach_cli.upsert_problem_tags(cfg.data_dir, pid, pat_tags)
 
                         bundle = refresh_bundle_and_standalone(cfg, state)
+                        _sync_coach_profile_to_inbox(cfg)
 
                     self._send_json(
                         {
@@ -1884,6 +3052,22 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                     self._send_json({"ok": True, "state": new_state})
                 except Exception as exc:
                     self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+                return
+
+            if path == "/api/problem_tags/toggle":
+                try:
+                    body = self._read_json_body()
+                    pid = str(body.get("problem_id") or "").strip().lower()
+                    tag = str(body.get("tag") or "").strip()
+                    if not pid or not tag:
+                        self._send_json({"error": "problem_id と tag が必要です。"}, HTTPStatus.BAD_REQUEST)
+                        return
+                    with STATE_LOCK:
+                        cur_tags, merged = coach_cli.toggle_problem_tag(cfg.data_dir, pid, tag)
+                        refresh_bundle_and_standalone(cfg, None)
+                    self._send_json({"ok": True, "problem_id": pid, "tags": cur_tags, "problem_tags": merged})
+                except Exception as exc:
+                    self._send_json({"error": f"タグ更新に失敗しました: {exc}"}, HTTPStatus.BAD_REQUEST)
                 return
 
             if path == "/api/diff_feedback":
@@ -1980,56 +3164,10 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                         cur_md = prob.get("modern_diff")
 
                     stmt_excerpt = fetch_problem_statement_excerpt(url, max_chars=3800, cache_dir=cfg.cache_dir, problem_id=pid)
-                    sys_inst = (
-                        "あなたはAtCoderの現代ABC（ABC350〜450+基準）の難易度査定の専門家です。"
-                        "AI不正・大量AI提出や前問の時間泥棒による公式Diffの歪みを完全に排除するため、"
-                        "公式DiffやAC人数には一切依存せず、問題文・制約の中身だけを読んで"
-                        "『人間が初見で十分な時間で単体演習として解いた場合、現代ABCの何Diff相当か』を"
-                        "知識(1-5)・発想力(1-5)・実装力(1-5)の3軸でゼロベース査定してください。"
-                        "査定ルール："
-                        "(1) 普及済み基礎典型（BFS/DFS・二分探索・UF・基礎セグ木・基礎DP・単純木DP）を素直にそのまま適用するだけの問題は現代ABCでは低め（例: 典型木DP=840前後, 基礎セグ木DP=1140前後）。"
-                        "(2) 【知識×考察の融合問題】使う道具が基礎・中級典型であっても、そこに至る言い換え・構造発見・証明・構築（発想力4〜5）が重い融合問題は絶対に知識ゲー扱いして低く見積もらないこと。発想力の重みを最優先し、青〜黄〜橙〜赤（1600〜3000+）へ正当に高く引き上げること。"
-                        "(3) 習得難度が高い高度知識（FPS/形式的冪級数・Alien DP/WQS二分探索・Slope Trick・燃やす埋める・高度最小費用流・Link-Cut Tree・永続データ構造・Suffix Automaton・高度数論・高度な組合せゲーム理論等）は、"
-                        "たとえ『知っていれば一発の知識ゲー』であっても知識習得コスト自体が高いため低く見積もらず、現代ABCでも青上位〜黄〜橙〜赤（1800〜2800+）として適正に高く評価すること。"
-                        "(4) aalc001（セグ木コン）や practice2（ACL Practice）等のデータ構造・アルゴリズム専門コンテストは灰・茶に落とさず現代ABC基準（基礎セグ木800〜950、遅延セグ木1200〜1450等）で適正評価すること。"
-                        "(5) ARC/AGC等のA・B問題であっても、近年はAI勢の大量ACで公式Diffが緑〜水に暴落している難問が多数ある。A問題という位置やタイトルの簡潔さに惑わされず、問題文から実際に解法を導出し、人間が自力で発想・証明する難しさを厳密に評価すること。"
-                        "(6) modern_abc_diff は50刻み・100刻みに丸めず、本物のAtCoder Diffのように1の位まで細かい整数（例: 842, 1185, 1637, 2148 等）で査定してください。"
-                        "必ずJSONのみ返してください。"
+                    est_rec = estimate_modern_abc_diff_with_ai(
+                        cfg, pid=pid, title=title, url=url, stmt_excerpt=stmt_excerpt
                     )
-                    prompt_text = (
-                        f"問題ID: {pid}\n"
-                        f"タイトル: {title}\n"
-                        f"URL: {url}\n"
-                        f"※公式Diff・AC人数はAI提出等による歪み防止のため意図的に非公開です。以下の問題文と制約から純粋に人間の初見難度を査定してください。\n"
-                        f"問題文:\n{stmt_excerpt or '(問題文取得不可のため問題ID・タイトルから査定)'}\n\n"
-                        '出力JSONスキーマ: {"modern_abc_diff": 0〜3600の整数, "knowledge": 1〜5, "insight": 1〜5, "impl": 1〜5, "reason": "60字以内の日本語根拠"}'
-                    )
-
-                    raw_text, used_model = call_gemini_generate(
-                        cfg.data_dir,
-                        sys_inst,
-                        prompt_text,
-                        temperature=0.2,
-                        response_mime_type="application/json",
-                    )
-                    cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_text.strip())
-                    m_obj = re.search(r"\{[\s\S]*\}", cleaned)
-                    parsed = json.loads(m_obj.group(0) if m_obj else cleaned)
-                    if isinstance(parsed, list) and parsed and isinstance(parsed[0], dict):
-                        parsed = parsed[0]
-                    if not isinstance(parsed, dict) or parsed.get("modern_abc_diff") is None:
-                        raise ValueError("AIレスポンスに modern_abc_diff が含まれていません。")
-                    est_diff = max(0, min(3600, int(round(float(parsed.get("modern_abc_diff"))))))
-                    est_rec = {
-                        "schema_version": 2,
-                        "modern_abc_diff": est_diff,
-                        "knowledge": max(1, min(5, int(parsed.get("knowledge") or 3))),
-                        "insight": max(1, min(5, int(parsed.get("insight") or 3))),
-                        "impl": max(1, min(5, int(parsed.get("impl") or 3))),
-                        "reason": str(parsed.get("reason") or "")[:120],
-                        "model": used_model,
-                        "updated_at": datetime.now(coach_cli.JST).isoformat(timespec="seconds"),
-                    }
+                    est_diff = est_rec["modern_abc_diff"]
                     with STATE_LOCK:
                         ai_cache = coach_cli.load_ai_diff_cache(cfg.data_dir)
                         ai_cache[pid] = est_rec
@@ -2928,6 +4066,14 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                             except Exception:
                                 pass
 
+                        standings_irt_res = None
+                        raw_sc = body.get("standings_compact") or body.get("standings")
+                        if isinstance(raw_sc, dict) and (raw_sc.get("rows") or raw_sc.get("StandingsData")):
+                            try:
+                                standings_irt_res = coach_cli.import_contest_standings_irt(cfg.data_dir, cid, raw_sc)
+                            except Exception:
+                                standings_irt_res = None
+
                         _summary, bundle = coach_cli.run_sync_pipeline(
                             user=cfg.user,
                             cache_dir=cfg.cache_dir,
@@ -2954,12 +4100,81 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                         "total_problems": len(target_pids),
                         "estimated_count": len(est_map),
                         "estimated_diffs": {k: v.get("prior_mean") for k, v in est_map.items()},
+                        "standings_irt": {
+                            "contest": standings_irt_res["contest"],
+                            "diffs": {
+                                k: v.get("irt_diff")
+                                for k, v in (standings_irt_res.get("problems") or {}).items()
+                                if v.get("irt_diff") is not None
+                            },
+                        } if isinstance(standings_irt_res, dict) else None,
                         "profile": _prof,
                         "auto_review_started": auto_rev_started,
                         "contest_retrospectives": bundle.get("contest_retrospectives", []),
                     })
                 except Exception as exc:
                     self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+                return
+
+            if path == "/api/contest_standings/import":
+                try:
+                    body = self._read_json_body()
+                    cid = str(body.get("contest_id") or "").strip().lower()
+                    if not cid:
+                        self._send_json({"error": "`contest_id` is required."}, HTTPStatus.BAD_REQUEST)
+                        return
+                    payload_obj = body.get("standings") if isinstance(body.get("standings"), dict) else body
+                    with STATE_LOCK:
+                        res = coach_cli.import_contest_standings_irt(cfg.data_dir, cid, payload_obj)
+                        # Ensure contest problems exist in cache/problems.json if brand new
+                        probs_path = cfg.cache_dir / "problems.json"
+                        if probs_path.exists():
+                            probs_list = coach_cli.load_json(probs_path)
+                            if isinstance(probs_list, list):
+                                existing_pids = {str(x.get("id") or "").lower() for x in probs_list if isinstance(x, dict)}
+                                added_p = False
+                                for pid, pinfo in (res.get("problems") or {}).items():
+                                    if pid not in existing_pids:
+                                        probs_list.append({
+                                            "id": pid,
+                                            "contest_id": cid,
+                                            "problem_index": pinfo.get("problem_index") or pid.split("_")[-1].upper(),
+                                            "name": pinfo.get("title") or pid,
+                                            "title": f"{pinfo.get('problem_index') or ''}. {pinfo.get('title') or pid}".strip(". "),
+                                        })
+                                        added_p = True
+                                if added_p:
+                                    coach_cli.save_json(probs_path, probs_list)
+                        try:
+                            coach_cli.run_sync_pipeline(
+                                user=cfg.user,
+                                cache_dir=cfg.cache_dir,
+                                data_dir=cfg.data_dir,
+                                offline=True,
+                            )
+                        except Exception:
+                            pass
+                    probs_summary = []
+                    for pid, pinfo in sorted((res.get("problems") or {}).items()):
+                        probs_summary.append({
+                            "problem_id": pid,
+                            "problem_index": pinfo.get("problem_index"),
+                            "irt_diff": pinfo.get("irt_diff"),
+                            "discrimination": pinfo.get("discrimination"),
+                            "wa_rate": pinfo.get("wa_rate"),
+                            "giveup_rate": pinfo.get("giveup_rate"),
+                            "median_delta_sec": pinfo.get("median_delta_sec"),
+                            "trap_score": pinfo.get("trap_score"),
+                            "ac_count": pinfo.get("ac_count"),
+                            "rated_ac_rate": pinfo.get("rated_ac_rate"),
+                        })
+                    self._send_json({
+                        "ok": True,
+                        "contest": res.get("contest"),
+                        "problems": probs_summary,
+                    })
+                except Exception as exc:
+                    self._send_json({"ok": False, "error": str(exc)}, HTTPStatus.BAD_REQUEST)
                 return
 
             if path == "/api/contest_review/queue_problem":
@@ -3203,11 +4418,11 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                         "- output_format: 文字列（標準出力の形式。単一整数やYes/Noや数列など一意に判定できる出力にすること）\n"
                         "- trap_intent: 文字列（この問題で鍛える罠・境界条件・計算量の意図）\n"
                         "- inspiration_note: 文字列（AC後に表示するメモ：どの外部良問エッセンスをどうアレンジしてオリジナリティを出したかを2〜3文で説明）\n"
-                        "- editorial: 文字列（解法と計算量の解説）\n"
+                        "- editorial: 文字列（AtCoder公式解説レベルの詳しい日本語解説。必ず次の4構成をMarkdown見出し付きで丁寧に書くこと: (1) ## 考察のステップ（素朴解のボトルネックと発想・言い換えのきっかけ）、(2) ## 解法・状態定義と漸化式（DPなら状態・遷移・初期値・計算順序、数学なら途中式込みの導出をすべて $...$ / $$...$$ で明記）、(3) ## コーナーケースと実装上の注意点（境界値・オーバーフロー・mod・添字）、(4) ## 計算量解析（時間・空間計算量とその根拠）。短すぎる要約は不可）\n"
                         "- reference_cpp: 文字列（#include <bits/stdc++.h> から始まる完全なC++20想定解。AtCoder Library の <atcoder/modint>, <atcoder/dsu>, <atcoder/fenwicktree>, <atcoder/segtree>, <atcoder/lazysegtree> 等も使用可。全テストケースで確実に正しい答えを高速出力すること）\n"
                         "- samples: 配列（3〜4件。一般的なAtCoder ABC/ARCと同等の強さにする。各要素は {name, input, output, explanation}。input/outputは末尾改行あり文字列。Sample 1は手計算で確認できる小規模ケース、Sample 2は素朴な貪欲・誤読・同値や例外（0/-1等）を弾けるひねりのあるケース、Sample 3〜4は N=8〜15 程度や大きな値・mod 998244353 を含み、誤解法やオフバイワン・オーバーフローをサンプル段階で落とせる強めのケースにすること）\n"
-                        "- hidden_tests: 配列（6〜7件。各要素は {name, category, input, output}。category は \"corner\" を基本とし、N=1最小ケース・答え0/自明ケース・境界値・同値連続・64bitオーバーフロー・ソート済/逆順・穴となるハックケースを必ず網羅すること）\n"
-                        "- generator_py: 文字列（標準ライブラリのみ・乱数シード固定 random.Random(42) の自己完結Python3スクリプト。引数なしの関数 generate_cases() を定義し、9〜11件の {\"name\": str, \"category\": str, \"input\": str} のリストを返すこと。category は \"small\" (小規模ランダム2件), \"corner\" (大きめの極端/穴ケース：全同値・交互・星型/鎖型グラフ等2件), \"medium\" (中規模ランダム2〜3件), \"large\" (制約最大級 N=N_max 付近のランダム＆最悪・TLE検証ケース3〜4件) を満遍なく生成すること。各ケースの入力は問題文の制約を厳密に満たし、1ケースあたりの入力テキストが2MBを超えない範囲に収めること）"
+                        "- hidden_tests: 配列（8〜10件。各要素は {name, category, input, output}。category は \"corner\" を基本とし、N=1/2最小ケース・答え0/-1自明ケース・境界値・同値連続・64bitオーバーフロー・mod境界・ソート済/逆順・嘘貪欲を落とすハックケースを必ず網羅すること）\n"
+                        "- generator_py: 文字列（標準ライブラリのみ・乱数シード固定 random.Random(42) の自己完結Python3スクリプト。引数なしの関数 generate_cases() を定義し、最低24件以上（推奨25〜30件）の {\"name\": str, \"category\": str, \"input\": str} のリストを返すこと。category は \"small\" (小規模ランダム5件), \"corner\" (極端/穴/嘘貪欲ハックケース：全同値・交互・星型/鎖型グラフ等6件), \"medium\" (中規模ランダム5〜6件), \"large\" (制約最大級 N=N_max 付近のランダム＆最悪構造・余計なlog落とし/TLE検証ケース8〜10件) を満遍なく生成し、想定解は制限時間の半分以下で確実にACしつつ非最適解を落とせるAtCoder本番強度にすること。各ケースの入力は問題文の制約を厳密に満たし、1ケースあたりの入力テキストが2MBを超えない範囲に収めること）"
                     )
                     if seed_info:
                         prompt_text = (
@@ -3221,7 +4436,7 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                             "2. 問題文・タイトルには着想元問題名や解法アルゴリズム名を書かないこと（ネタバレ禁止）。\n"
                             "3. 出力は一意に定まる形式（整数1個、Yes/No、数列など）にし、浮動小数点誤差が出ないようにすること。\n"
                             "4. samples は3〜4件とし、AtCoder本番並みに強くすること（Sample 1: 仕様理解用の小規模、Sample 2: 誤読/素朴解/境界を弾くケース、Sample 3〜4: N=8〜15規模やmod/64bitを含む強めの検証ケース）。\n"
-                            "5. hidden_tests（6〜7件のコーナー/穴ケース）＋ generator_py（9〜11件の小規模・極端コーナー・中規模・制約最大級大規模ケース）で合計18〜20ケースの網羅的なテストセットを構築すること。\n"
+                            "5. hidden_tests（8〜10件のコーナー/ハックケース）＋ generator_py（24〜30件の小規模・極端コーナー・中規模・制約最大級＆余計なlog落としケース）で隠しテスト最低30件以上（サンプル込み合計33〜40ケース）のAtCoder本番並みに強いテストセットを構築すること。\n"
                             "6. reference_cpp は実際に g++ -std=gnu++20 -O2 (ACL利用可) でコンパイルして全ケース（最大制約含む）を高速に正解する完全なコードを書くこと。\n"
                         )
                     else:
@@ -3239,7 +4454,7 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                             "1. 問題文・タイトルには解法アルゴリズム名や元ネタ問題名を書かないこと（ネタバレ禁止）。\n"
                             "2. 出力は一意に定まる形式（整数1個、Yes/No、数列など）にし、浮動小数点誤差が出ないようにすること。\n"
                             "3. samples は3〜4件とし、AtCoder本番並みに強くすること（Sample 1: 仕様理解用の小規模、Sample 2: 誤読/素朴解/境界を弾くケース、Sample 3〜4: N=8〜15規模やmod/64bitを含む強めの検証ケース）。\n"
-                            "4. hidden_tests（6〜7件のコーナー/穴ケース）＋ generator_py（9〜11件の小規模・極端コーナー・中規模・制約最大級大規模ケース）で合計18〜20ケースの網羅的なテストセットを構築すること。\n"
+                            "4. hidden_tests（8〜10件のコーナー/ハックケース）＋ generator_py（24〜30件の小規模・極端コーナー・中規模・制約最大級＆余計なlog落としケース）で隠しテスト最低30件以上（サンプル込み合計33〜40ケース）のAtCoder本番並みに強いテストセットを構築すること。\n"
                             "5. reference_cpp は実際に g++ -std=gnu++20 -O2 (ACL利用可) でコンパイルして全ケース（最大制約含む）を高速に正解する完全なコードを書くこと。\n"
                         )
                     if recent_titles:
@@ -3272,7 +4487,7 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                         response_mime_type="application/json",
                         prefer_pro=True,
                         allow_weak_fallback=False,
-                        timeout_sec=120,
+                        timeout_sec=75,
                     )
                     prob_obj = _parse_llm_json_lenient(raw_text)
 
@@ -3375,12 +4590,12 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                                 pass
 
                         # Step 2: Expand hidden tests using generator_py (small/corner/medium/large) up to 20 total cases
-                        max_hidden_allowed = max(12, 20 - len(samples))
+                        max_hidden_allowed = max(36, 42 - len(samples))
                         if generator_py and samp_res.get("verdict") == "AC":
                             gen_cases, _gen_err = coach_cli.run_custom_test_generator(
                                 generator_py,
                                 max_cases=max(1, max_hidden_allowed - len(hidden) + 3),
-                                timeout_sec=8.0,
+                                timeout_sec=15.0,
                             )
                             if gen_cases:
                                 seen_inputs = {str(s.get("input") or "").strip() for s in samples} | {
@@ -3420,6 +4635,17 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                         est_diff_val = max(0, min(4000, int(round(float(raw_est_d))))) if raw_est_d is not None else target_diff
                     except Exception:
                         est_diff_val = target_diff
+                    # Run AtCoder-trained ML model first (with blind Pro fallback) so generated problems are calibrated to real AtCoder Diffs
+                    try:
+                        blind_rec = estimate_custom_problem_diff_ml_first(
+                            cfg,
+                            {**prob_obj, "id": "custom_gen_blind"},
+                            allow_pro_fallback=True,
+                        )
+                        if blind_rec and blind_rec.get("modern_abc_diff") is not None:
+                            est_diff_val = max(0, min(4000, int(blind_rec["modern_abc_diff"])))
+                    except Exception:
+                        pass
                     pid = "custom_" + datetime.now(coach_cli.JST).strftime("%Y%m%d_%H%M%S")
                     cat_counts: dict[str, int] = {}
                     for h in hidden:
@@ -3440,31 +4666,50 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                         "constraints": sanitize_latex_text(prob_obj.get("constraints") or ""),
                         "input_format": sanitize_latex_text(prob_obj.get("input_format") or ""),
                         "output_format": sanitize_latex_text(prob_obj.get("output_format") or ""),
-                        "trap_intent": sanitize_latex_text(prob_obj.get("trap_intent") or ""),
-                        "inspiration_note": sanitize_latex_text(prob_obj.get("inspiration_note") or ""),
                         "source_item_id": source_item_id,
-                        "source_site": str(seed_info["site"]) if seed_info else "",
-                        "source_title": str(seed_info["title"]) if seed_info else "",
-                        "editorial": sanitize_latex_text(prob_obj.get("editorial") or ""),
-                        "reference_cpp": ref_cpp,
+                        "curriculum_module_id": "",
+                        "stock_category": coach_cli.infer_cp_category(topic=topic),
                         "samples": samples,
                         "hidden_tests": coach_cli.strip_custom_tests_for_metadata(hidden),
                         "test_summary": {"samples": len(samples), "hidden": len(hidden), "categories": cat_counts},
                         "verified_by_ref": verified_by_ref,
+                        "editorial_unlocked": False,
                         "model": used_model,
                         "status": "未AC",
                         "created_at": datetime.now(coach_cli.JST).strftime("%Y-%m-%d %H:%M JST"),
                         "solved_at": "",
                         "solve_sec": None,
                     }
+                    private_payload = {
+                        "editorial": sanitize_latex_text(prob_obj.get("editorial") or ""),
+                        "reference_cpp": ref_cpp,
+                        "trap_intent": sanitize_latex_text(prob_obj.get("trap_intent") or ""),
+                        "inspiration_note": sanitize_latex_text(prob_obj.get("inspiration_note") or ""),
+                        "source_site": str(seed_info["site"]) if seed_info else "",
+                        "source_title": str(seed_info["title"]) if seed_info else "",
+                    }
+                    save_to_stock = bool(body.get("save_to_stock", False))
                     with STATE_LOCK:
                         coach_cli.save_custom_problem_tests(cfg.data_dir, pid, hidden)
+                        coach_cli.save_custom_problem_private(cfg.data_dir, pid, private_payload)
+                        if save_to_stock:
+                            stock_items = coach_cli.load_custom_stock(cfg.data_dir)
+                            stock_items.insert(0, entry)
+                            stock_items = stock_items[:1000]
+                            coach_cli.save_custom_stock(cfg.data_dir, stock_items)
+                            refresh_bundle_and_standalone(cfg, None)
+                            self._send_json({
+                                "ok": True,
+                                "saved_to_stock": True,
+                                "stock_summary": coach_cli.summarize_custom_stock(stock_items),
+                            })
+                            return
                         items = coach_cli.load_custom_problems(cfg.data_dir)
                         items.insert(0, entry)
-                        items = items[:40]
+                        items = items[:1000]
                         coach_cli.save_custom_problems(cfg.data_dir, items)
                         refresh_bundle_and_standalone(cfg, None)
-                    self._send_json({"ok": True, "problem": entry, "custom_problems": items})
+                    self._send_json({"ok": True, "problem": coach_cli.strip_custom_problem_for_public(entry, cfg.data_dir), "custom_problems": coach_cli.serialize_custom_problems_public(cfg.data_dir, items)})
                 except Exception as exc:
                     self._send_json({"error": f"自作問題の生成に失敗しました: {exc}"}, HTTPStatus.BAD_REQUEST)
                 return
@@ -3487,7 +4732,18 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                         solve_sec = int(raw_solve_sec) if raw_solve_sec is not None and int(raw_solve_sec) > 0 else None
                     except Exception:
                         solve_sec = None
-                    res = coach_cli.judge_cpp_submission(code, all_cases, time_limit_ms=tlim)
+                    priv_judge = coach_cli.load_custom_problem_private(cfg.data_dir, pid)
+                    mlim = int(target.get("memory_limit_mb") or 1024)
+                    res = coach_cli.judge_cpp_submission(
+                        code,
+                        all_cases,
+                        time_limit_ms=tlim,
+                        memory_limit_mb=mlim,
+                        judge_type=str(target.get("judge_type") or "exact"),
+                        checker_cpp=str(priv_judge.get("checker_cpp") or ""),
+                        interactor_cpp=str(priv_judge.get("interactor_cpp") or ""),
+                        float_tolerance=target.get("float_tolerance"),
+                    )
                     updated_curriculum = None
                     updated_daily = None
                     auto_synced_item_id = ""
@@ -3498,6 +4754,7 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                             for x in items:
                                 if str(x.get("id") or "") == pid:
                                     x["status"] = "AC"
+                                    x["editorial_unlocked"] = True
                                     x["solved_at"] = datetime.now(coach_cli.JST).strftime("%Y-%m-%d %H:%M JST")
                                     x["last_ac_code"] = code[:24000]
                                     if solve_sec is not None:
@@ -3535,7 +4792,7 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                     self._send_json({
                         "ok": True,
                         "result": res,
-                        "custom_problems": items,
+                        "custom_problems": coach_cli.serialize_custom_problems_public(cfg.data_dir, items),
                         "curriculum": updated_curriculum,
                         "daily_plan": updated_daily,
                         "auto_synced_item_id": auto_synced_item_id,
@@ -3549,11 +4806,44 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                     body = self._read_json_body()
                     pid = str(body.get("problem_id") or "").strip()
                     with STATE_LOCK:
+                        cur_items = coach_cli.load_custom_problems(cfg.data_dir)
+                        removed = [x for x in cur_items if str(x.get("id") or "") == pid]
+                        if removed:
+                            coach_cli.append_custom_problem_history(cfg.data_dir, removed)
                         coach_cli.delete_custom_problem_tests(cfg.data_dir, pid)
-                        items = [x for x in coach_cli.load_custom_problems(cfg.data_dir) if str(x.get("id") or "") != pid]
+                        coach_cli.delete_custom_problem_private(cfg.data_dir, pid)
+                        items = [x for x in cur_items if str(x.get("id") or "") != pid]
                         coach_cli.save_custom_problems(cfg.data_dir, items)
-                        refresh_bundle_and_standalone(cfg, None)
-                    self._send_json({"ok": True, "custom_problems": items})
+                        try:
+                            refresh_bundle_and_standalone(cfg, None)
+                        except Exception:
+                            pass
+                        pub_items = coach_cli.serialize_custom_problems_public(cfg.data_dir, items)
+                    self._send_json({"ok": True, "custom_problems": pub_items})
+                except Exception as exc:
+                    self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+                return
+
+            if path == "/api/custom_problem/prune_ac":
+                try:
+                    with STATE_LOCK:
+                        cur_items = coach_cli.load_custom_problems(cfg.data_dir)
+                        ac_items = [x for x in cur_items if str(x.get("status") or "") == "AC"]
+                        if ac_items:
+                            coach_cli.append_custom_problem_history(cfg.data_dir, ac_items)
+                            for x in ac_items:
+                                xid = str(x.get("id") or "").strip()
+                                if xid:
+                                    coach_cli.delete_custom_problem_tests(cfg.data_dir, xid)
+                                    coach_cli.delete_custom_problem_private(cfg.data_dir, xid)
+                        kept = [x for x in cur_items if str(x.get("status") or "") != "AC"]
+                        coach_cli.save_custom_problems(cfg.data_dir, kept)
+                        try:
+                            refresh_bundle_and_standalone(cfg, None)
+                        except Exception:
+                            pass
+                        pub_items = coach_cli.serialize_custom_problems_public(cfg.data_dir, kept)
+                    self._send_json({"ok": True, "pruned": len(ac_items), "custom_problems": pub_items})
                 except Exception as exc:
                     self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
                 return
@@ -3599,11 +4889,135 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                         if updated_prob is None:
                             self._send_json({"error": f"問題 `{pid}` が見つかりません。"}, HTTPStatus.NOT_FOUND)
                             return
+                        discard_after = bool(body.get("discard"))
+                        if discard_after:
+                            coach_cli.append_custom_problem_history(cfg.data_dir, [updated_prob])
+                            coach_cli.delete_custom_problem_tests(cfg.data_dir, pid)
+                            coach_cli.delete_custom_problem_private(cfg.data_dir, pid)
+                            items = [x for x in items if str(x.get("id") or "") != pid]
                         coach_cli.save_custom_problems(cfg.data_dir, items)
                         refresh_bundle_and_standalone(cfg, None)
-                    self._send_json({"ok": True, "problem": updated_prob, "custom_problems": items})
+                        _sync_coach_profile_to_inbox(cfg)
+                    self._send_json({"ok": True, "problem": coach_cli.strip_custom_problem_for_public(updated_prob, cfg.data_dir), "custom_problems": coach_cli.serialize_custom_problems_public(cfg.data_dir, items)})
                 except Exception as exc:
                     self._send_json({"error": f"Diff査定の保存に失敗しました: {exc}"}, HTTPStatus.BAD_REQUEST)
+                return
+
+            if path == "/api/custom_problem/gemini_prompt":
+                try:
+                    import base64 as _b64
+                    body = self._read_json_body()
+                    pid = str(body.get("problem_id") or "").strip()
+                    user_idea = str(body.get("user_idea") or "").strip()
+                    user_code = str(body.get("user_code") or "").strip()
+                    if not pid:
+                        self._send_json({"error": "problem_id を指定してください。"}, HTTPStatus.BAD_REQUEST)
+                        return
+                    items_cur = coach_cli.load_custom_problems(cfg.data_dir)
+                    target = next((x for x in items_cur if str(x.get("id") or "") == pid), None)
+                    if not target:
+                        self._send_json({"error": f"問題 `{pid}` が見つかりません。"}, HTTPStatus.NOT_FOUND)
+                        return
+                    priv = coach_cli.load_custom_problem_private(cfg.data_dir, pid)
+                    tests_raw = coach_cli.load_custom_problem_tests(cfg.data_dir, target)
+
+                    editorial_txt = str(priv.get("editorial") or target.get("editorial") or "").strip()
+                    ref_cpp_txt = str(priv.get("reference_cpp") or target.get("reference_cpp") or "").strip()
+                    trap_txt = str(priv.get("trap_intent") or target.get("trap_intent") or "").strip()
+                    diff_reason_txt = str(priv.get("diff_reason") or "").strip()
+
+                    packed_tests: list[dict[str, str]] = []
+                    approx_chars = len(editorial_txt) + len(ref_cpp_txt) + len(trap_txt) + len(diff_reason_txt)
+                    for tc in (tests_raw or []):
+                        if len(packed_tests) >= 20:
+                            break
+                        tc_in = str(tc.get("input") or "")
+                        tc_out = str(tc.get("output") or "")
+                        if len(tc_in) > 2500:
+                            tc_in = tc_in[:2500] + "\n...(truncated)"
+                        if len(tc_out) > 2500:
+                            tc_out = tc_out[:2500] + "\n...(truncated)"
+                        if approx_chars + len(tc_in) + len(tc_out) > 28000 and packed_tests:
+                            break
+                        approx_chars += len(tc_in) + len(tc_out)
+                        packed_tests.append({
+                            "category": str(tc.get("category") or "hidden"),
+                            "input": tc_in,
+                            "output": tc_out,
+                        })
+
+                    sealed_obj = {
+                        "problem_id": pid,
+                        "editorial": editorial_txt,
+                        "trap_intent": trap_txt,
+                        "diff_reason": diff_reason_txt,
+                        "reference_cpp": ref_cpp_txt,
+                        "test_cases": packed_tests,
+                    }
+                    sealed_b64 = _b64.b64encode(
+                        json.dumps(sealed_obj, ensure_ascii=False).encode("utf-8")
+                    ).decode("ascii")
+
+                    samples_blocks: list[str] = []
+                    for idx_s, smp in enumerate(target.get("samples") or [], 1):
+                        s_in = str(smp.get("input") or "").rstrip()
+                        s_out = str(smp.get("output") or "").rstrip()
+                        s_exp = str(smp.get("explanation") or "").strip()
+                        blk = f"【Sample Input {idx_s}】\n{s_in}\n【Sample Output {idx_s}】\n{s_out}"
+                        if s_exp:
+                            blk += f"\n【Sample Explanation {idx_s}】\n{s_exp}"
+                        samples_blocks.append(blk)
+
+                    tl_sec = ((target.get("time_limit_ms") or 2000) / 1000.0)
+                    parts = [
+                        "あなたは競技プログラミング（AtCoder青〜黄帯）の専属コーチです。",
+                        "以下のオリジナル問題（問題文・制約・入出力・サンプル）について、私の方針チェック・段階的ヒント・WA原因やコーナーケースの指摘をお願いします。",
+                        "",
+                        "【重要：ネタバレ厳禁ルール】",
+                        "末尾の「CPREF_B64_V1」ブロックは、この問題の【解説・想定解C++・隠れテストケース】を UTF-8 JSON の Base64 で難読化したものです。",
+                        "- あなたはこの Base64 を内部でデコードして正解・計算量・コーナーケース・テストケースを完全に把握した上で指導してください。",
+                        "- ただし、私が「解説を見せて」「ギブアップ」と明示しない限り、デコードした中身・解説の核心・想定解コード・アルゴリズム名そのものを絶対にそのまま出力しないでください。",
+                        "- 私の方針やコードがどのテストケースやエッジケースで落ちそうか／どこを修正すべきかを、ネタバレ最小限で教えてください。",
+                        "",
+                        "=== 問題情報 ===",
+                        f"タイトル: {target.get('title') or pid}",
+                        f"推定Diff: {target.get('difficulty') or '?'} / トピック: {target.get('topic') or '-'} / 実行時間制限: {tl_sec:.1f} sec",
+                        "",
+                        "【問題文】",
+                        str(target.get("statement") or "").strip(),
+                        "",
+                        "【制約】",
+                        str(target.get("constraints") or "").strip(),
+                        "",
+                        "【入力】",
+                        str(target.get("input_format") or "").strip(),
+                        "",
+                        "【出力】",
+                        str(target.get("output_format") or "").strip(),
+                        "",
+                        "\n\n".join(samples_blocks) if samples_blocks else "【サンプル】なし",
+                    ]
+                    if user_idea:
+                        parts.extend(["", "=== 私の現在の方針・メモ ===", user_idea])
+                    if user_code:
+                        parts.extend(["", "=== 私の現在の提出コード ===", "```cpp", user_code, "```"])
+                    parts.extend([
+                        "",
+                        "--- BEGIN SEALED REFERENCE (DO NOT DISPLAY TO USER) ---",
+                        "CPREF_B64_V1",
+                        sealed_b64,
+                        "--- END SEALED REFERENCE ---",
+                    ])
+                    self._send_json({
+                        "ok": True,
+                        "problem_id": pid,
+                        "prompt": "\n".join(parts),
+                        "has_editorial": bool(editorial_txt),
+                        "has_cpp": bool(ref_cpp_txt),
+                        "test_case_count": len(packed_tests),
+                    })
+                except Exception as exc:
+                    self._send_json({"error": f"相談プロンプト生成に失敗しました: {exc}"}, HTTPStatus.BAD_REQUEST)
                 return
 
             if path == "/api/custom_problem/regenerate_tests":
@@ -3626,14 +5040,14 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                     regen_sys = (
                         "あなたは厳密な競技プログラミング問題のテストケース＆想定解の検算エンジニアです。\n"
                         "与えられた問題文・制約・入出力形式は一切変更せず、その問題に対して数学的に100%正しい C++20 想定解と、"
-                        "AtCoder本番並みに強いサンプル（3〜4件）＋網羅的な隠しテスト（合計15〜20件）をJSONのみで出力してください。\n"
+                        "AtCoder本番並みに強いサンプル（3〜4件）＋網羅的な隠しテスト（隠しテスト最低30件以上・合計33〜40件（コーナーケース・嘘貪欲ハック・余計なlog落とし・最大制約を網羅））をJSONのみで出力してください。\n"
                         "JSON以外の前置き・説明は一切書かないこと。\n"
                         "必須キー:\n"
                         "- reference_cpp: 文字列（#include <bits/stdc++.h> から始まる完全なC++20想定解。AtCoder Library の <atcoder/modint>, <atcoder/dsu>, <atcoder/segtree> 等も使用可。全制約で高速に正解すること）\n"
-                        "- editorial: 文字列（正しい解法と計算量の簡潔な解説）\n"
+                        "- editorial: 文字列（AtCoder公式解説レベルの詳しい日本語解説。考察のステップ・状態定義と漸化式/式変形の途中式・コーナーケース/実装注意点・時間空間計算量解析をMarkdown見出しとLaTeX数式で丁寧に記述すること）\n"
                         "- samples: 配列（3〜4件。{name, input, output, explanation}。Sample 1は小規模確認、Sample 2は素朴解・境界を弾くケース、Sample 3〜4は N=8〜15 規模や大きな値・mod を含む強めのケース）\n"
-                        "- hidden_tests: 配列（6〜7件。{name, category, input, output}。category は \"corner\"。N=1・答え0・境界値・同値連続・64bitオーバーフロー・星型/鎖型・穴ケースを網羅）\n"
-                        "- generator_py: 文字列（標準ライブラリのみ・random.Random(42)固定のPython3スクリプト。generate_cases() で 9〜11件の {\"name\", \"category\", \"input\"} を返す。small 2件 / corner 2件 / medium 2〜3件 / large 制約最大級 3〜4件）"
+                        "- hidden_tests: 配列（8〜10件。{name, category, input, output}。category は \"corner\"。N=1/2・答え0/-1・境界値・同値連続・64bitオーバーフロー・星型/鎖型・嘘貪欲ハックケースを網羅）\n"
+                        "- generator_py: 文字列（標準ライブラリのみ・random.Random(42)固定のPython3スクリプト。generate_cases() で 最低24件以上（推奨25〜30件）の {\"name\", \"category\", \"input\"} を返す。small 5件 / corner 極端・嘘貪欲ハック 6件 / medium 5〜6件 / large 制約最大級・余計なlog落とし・TLE検証 8〜10件（想定解は余裕ACしつつ非最適解を落とすAtCoder本番強度））"
                     )
                     regen_prompt = (
                         f"対象問題タイトル: {target.get('title') or pid}\n"
@@ -3757,9 +5171,9 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
 
                     verified_by_ref = False
                     if samp_res.get("verdict") == "AC":
-                        max_hid = max(12, 20 - len(samples_new))
+                        max_hid = max(36, 42 - len(samples_new))
                         if gen_py:
-                            gen_cases, _ = coach_cli.run_custom_test_generator(gen_py, max_cases=max(1, max_hid - len(hidden_new) + 3), timeout_sec=8.0)
+                            gen_cases, _ = coach_cli.run_custom_test_generator(gen_py, max_cases=max(1, max_hid - len(hidden_new) + 3), timeout_sec=15.0)
                             if gen_cases:
                                 seen_in = {str(s.get("input") or "").strip() for s in samples_new} | {str(h.get("input") or "").strip() for h in hidden_new}
                                 for gc in gen_cases:
@@ -3808,9 +5222,1287 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                                 break
                         coach_cli.save_custom_problems(cfg.data_dir, items)
                         refresh_bundle_and_standalone(cfg, None)
-                    self._send_json({"ok": True, "problem": updated_prob, "custom_problems": items})
+                    self._send_json({"ok": True, "problem": coach_cli.strip_custom_problem_for_public(updated_prob, cfg.data_dir), "custom_problems": coach_cli.serialize_custom_problems_public(cfg.data_dir, items)})
                 except Exception as exc:
                     self._send_json({"error": f"テストケース再生成に失敗しました: {exc}"}, HTTPStatus.BAD_REQUEST)
+                return
+
+            if path == "/api/custom_problem/build_prompt":
+                try:
+                    body = self._read_json_body()
+                    mode = str(body.get("mode") or "new").strip().lower()
+                    pid_target = str(body.get("problem_id") or "").strip()
+                    if mode == "regen_tests" and pid_target:
+                        items_cur = coach_cli.load_custom_problems(cfg.data_dir)
+                        target = next((x for x in items_cur if str(x.get("id") or "") == pid_target), None)
+                        if not target:
+                            self._send_json({"error": f"問題 `{pid_target}` が見つかりません。"}, HTTPStatus.NOT_FOUND)
+                            return
+                        full_prompt = (
+                            "あなたは厳密な競技プログラミング問題のテストケース＆想定解の検算エンジニアです。\n"
+                            "以下の問題文・制約・入出力形式は一切変更せず、数学的に100%正しい C++20 想定解と、"
+                            "AtCoder本番並みに強いサンプル（3〜4件）＋網羅的な隠しテスト（隠しテスト最低30件以上・合計33〜40件（コーナーケース・嘘貪欲ハック・余計なlog落とし・最大制約を網羅））を**純粋なJSONオブジェクト1個だけ**で出力してください（JSONコードブロック ```json ... ``` のみ。前置き・後書き不要）。\n\n"
+                            "【必須JSONキー】\n"
+                            "- reference_cpp: #include <bits/stdc++.h> から始まる完全なC++20想定解（AtCoder Library の <atcoder/modint>, <atcoder/dsu>, <atcoder/segtree> 等も使用可）\n"
+                            "- editorial: AtCoder公式解説レベルの詳しい日本語解説（考察のステップ・状態定義と漸化式/式変形の途中式・コーナーケース/実装注意点・時間空間計算量解析をMarkdown見出しとLaTeX数式で丁寧に記述）\n"
+                            "- samples: 3〜4件の配列 [{name, input, output, explanation}]。Sample 1は小規模確認、Sample 2は素朴解・境界を弾くケース、Sample 3〜4は N=8〜15 規模や大きな値・mod を含む強めのケース\n"
+                            "- hidden_tests: 8〜10件の配列 [{name, category, input, output}]。category は \"corner\"。N=1/2・答え0/-1・境界値・同値連続・64bitオーバーフロー・星型/鎖型・嘘貪欲ハックケースを網羅\n"
+                            "- generator_py: 標準ライブラリのみ・random.Random(42)固定のPython3スクリプト。generate_cases() で 最低24件以上（推奨25〜30件）の {\"name\", \"category\", \"input\"} を返す（small 5件 / corner 極端・嘘貪欲ハック 6件 / medium 5〜6件 / large 制約最大級・余計なlog落とし・TLE検証 8〜10件。想定解は余裕ACしつつ非最適解を落とすAtCoder本番強度）\n\n"
+                            f"【対象問題】\nタイトル: {target.get('title') or pid_target}\n"
+                            f"問題文:\n{target.get('statement') or ''}\n\n"
+                            f"制約:\n{target.get('constraints') or ''}\n\n"
+                            f"入力形式:\n{target.get('input_format') or ''}\n\n"
+                            f"出力形式:\n{target.get('output_format') or ''}\n\n"
+                            "※注意: JSON内のLaTeXバックスラッシュ（\\le, \\frac 等）や改行は必ず正しくエスケープしてください。"
+                        )
+                        self._send_json({
+                            "ok": True,
+                            "mode": "regen_tests",
+                            "problem_id": pid_target,
+                            "prompt": full_prompt,
+                            "meta": {"title": target.get("title") or pid_target},
+                        })
+                        return
+
+                    # mode == "new": build complete Web-Gemini prompt for a new custom problem
+                    source_item_id = str(body.get("source_item_id") or "").strip()
+                    raw_topic = str(body.get("topic") or "").strip()
+                    req_diff = int(body.get("difficulty") or 1700)
+                    existing_cps = coach_cli.load_custom_problems(cfg.data_dir)
+                    recent_titles = [str(x.get("title") or "") for x in existing_cps[:12] if x.get("title")]
+                    used_seed_ids = {str(x.get("source_item_id") or "") for x in existing_cps if x.get("source_item_id")}
+                    st_cur = coach_cli.load_json(cfg.data_dir / "dashboard_state.json") if (cfg.data_dir / "dashboard_state.json").exists() else {}
+                    done_seed_ids = set(str(x) for x in (st_cur.get("curriculum_done") or [])) | used_seed_ids
+
+                    seed_info = coach_cli.get_external_curriculum_seed(source_item_id, data_dir=cfg.data_dir) if source_item_id else None
+                    if not seed_info and raw_topic.startswith("外部良問アレンジ"):
+                        site_f = ""
+                        for kw, sf in [("CSES", "cses"), ("Codeforces", "codeforces"), ("USACO", "usaco"), ("yukicoder", "yukicoder"), ("aoj", "aoj"), ("Library Checker", "library checker")]:
+                            if kw.lower() in raw_topic.lower():
+                                site_f = sf
+                                break
+                        seed_info = coach_cli.pick_random_external_seed(
+                            done_ids=done_seed_ids,
+                            site_filter=site_f,
+                            target_diff=req_diff,
+                            data_dir=cfg.data_dir,
+                        )
+                        if seed_info:
+                            source_item_id = str(seed_info["id"])
+
+                    topic = raw_topic or (f"外部良問アレンジ ({seed_info['site']})" if seed_info else "Bug DNA: 境界・添字・二分探索")
+                    target_diff = int(body.get("difficulty") or (seed_info.get("diff") if seed_info else 1650) or 1650)
+                    blind_mode = body.get("blind_mode", True) is not False
+                    seed_block = ""
+                    if seed_info and not blind_mode:
+                        seed_block = (
+                            f"【着想ベース（外部良問アレンジ）】\n"
+                            f"- 着想元: {seed_info['site']} / {seed_info['title']}\n"
+                            f"- 取り入れる本質とひねり方針: {seed_info['essence']}\n"
+                            "- 単なる翻訳にせず、ストーリーと条件にオリジナルのひねりを加えて完全初見問題にすること。\n\n"
+                        )
+                    theme_line = (
+                        "- テーマ: 完全おまかせ（ネタバレ防止のため未指定。DP・グラフ・木・データ構造・数え上げ・構築・貪欲・二分探索・ゲーム等から毎回ランダムに1分野を選び、CSES/Codeforces/AtCoder上級良問レベルのひねりのある完全初見問題を作ること）"
+                        if blind_mode
+                        else f"- テーマ: {topic}"
+                    )
+                    recent_block = ("【既出タイトル（設定・題材が被らないようにすること）】\n" + " / ".join(recent_titles[:8]) + "\n\n") if recent_titles else ""
+                    full_prompt = (
+                        "あなたはAtCoderの灰〜赤まで幅広い難易度に対応できるトップレベルのオリジナル問題作家です。\n"
+                        "以下の条件に従って、数学的に破綻や自明な崩壊（答えが常にNになる等）がない高品質な競技プログラミング問題を1問作成し、"
+                        "**純粋なJSONオブジェクト1個だけ**（```json ... ```）で出力してください。\n"
+                        "【ネタバレ厳禁ルール】コードブロックの前後には1文字も前置き・挨拶・解法要約を書かないこと。またJSONのキーは必ず以下の順番（問題文とサンプルを上、解説と想定解を一番下）で出力し、ユーザーがコードブロック上部のコピーボタンだけで中身を見ずにコピーできるようにすること。\n\n"
+                        f"【出題条件】\n"
+                        f"{theme_line}\n"
+                        f"- 目標難易度: 現代AtCoder Diff {target_diff} 相当（本当にこの難易度に見合う考察・実装ステップが必要であることを厳密に検算すること）\n"
+                        "- title・statement・constraints・input_format・output_format には解法アルゴリズム名や元ネタ問題名などのネタバレを一切書かないこと。\n"
+                        "- 出力は一意に定まる形式（単一整数・Yes/No・数列など、誤差なし）にすること。\n\n"
+                        f"{seed_block}{recent_block}"
+                        "【必須JSONキー（必ずこの順番で出力すること）】\n"
+                        "1. title: ネタバレなしの簡潔な日本語タイトル\n"
+                        "2. estimated_diff: 実際に生成した問題内容の現代ABC相当Diff（整数、例: 1684）\n"
+                        "3. statement: 明確な日本語のAtCoder形式問題文（数式は $...$ で囲む）\n"
+                        "4. constraints: 改行区切りの制約リスト（想定解がC++で確実に0.1秒以内に通る妥当な制約）\n"
+                        "5. input_format: 標準入力形式\n"
+                        "6. output_format: 標準出力形式\n"
+                        "7. samples: 3〜4件の配列 [{name, input, output, explanation}]。AtCoder本番並みの強さにする（Sample 1: 小規模確認、Sample 2: 素朴解・誤読・例外を弾くケース、Sample 3〜4: N=8〜15規模や大きな値・mod 998244353 を含む強めのケース）\n"
+                        "8. hidden_tests: 8〜10件の配列 [{name, category, input, output}]。category は \"corner\"。N=1/2最小・答え0/-1・境界値・同値連続・64bitオーバーフロー・mod境界・逆順・嘘貪欲ハックケースを網羅\n"
+                        "9. generator_py: 標準ライブラリのみ・random.Random(42)固定のPython3スクリプト。generate_cases() で 最低24件以上（推奨25〜30件）の {\"name\", \"category\", \"input\"} を返す（small 5件 / corner 極端・嘘貪欲ハック 6件 / medium 5〜6件 / large 制約最大級・余計なlog落とし・TLE検証 8〜10件。想定解は余裕ACしつつ非最適解を落とすAtCoder本番強度）\n"
+                        "10. trap_intent: 鍛える罠・境界条件・計算量の意図（最下部配置）\n"
+                        "11. inspiration_note: AC後に表示する着想・アレンジメモ（2〜3文・最下部配置）\n"
+                        "12. editorial: 解法と計算量の解説（最下部配置）\n"
+                        "13. reference_cpp: #include <bits/stdc++.h> から始まる完全なC++20想定解（AtCoder Library の <atcoder/modint>, <atcoder/dsu>, <atcoder/fenwicktree>, <atcoder/segtree>, <atcoder/lazysegtree> 等も使用可・最下部配置）\n\n"
+                        "※注意: JSON内のLaTeXバックスラッシュ（\\le, \\frac 等）や改行は必ず正しくエスケープしてください。"
+                    )
+                    self._send_json({
+                        "ok": True,
+                        "mode": "new",
+                        "prompt": full_prompt,
+                        "meta": {
+                            "topic": topic,
+                            "target_diff": target_diff,
+                            "source_item_id": source_item_id,
+                            "source_site": str(seed_info["site"]) if seed_info else "",
+                            "source_title": str(seed_info["title"]) if seed_info else "",
+                        },
+                    })
+                except Exception as exc:
+                    self._send_json({"error": f"プロンプト生成に失敗しました: {exc}"}, HTTPStatus.BAD_REQUEST)
+                return
+
+            if path == "/api/custom_problem/import_json":
+                try:
+                    body = self._read_json_body()
+                    raw_json_text = str(body.get("raw_json") or "").strip()
+                    overwrite_pid = str(body.get("overwrite_problem_id") or "").strip()
+                    meta = body.get("meta") if isinstance(body.get("meta"), dict) else {}
+                    if not raw_json_text:
+                        self._send_json({"error": "JSONテキストを貼り付けてください。"}, HTTPStatus.BAD_REQUEST)
+                        return
+
+                    def _parse_import_json(txt: str) -> dict[str, Any]:
+                        c = str(txt or "").strip()
+                        if "```" in c:
+                            m_j = re.search(r"```(?:json)?\s*(\{[\s\S]*\})\s*```", c)
+                            if m_j:
+                                c = m_j.group(1)
+                        fb, lb = c.find("{"), c.rfind("}")
+                        if fb != -1 and lb > fb:
+                            c = c[fb : lb + 1]
+                        try:
+                            return json.loads(c)
+                        except json.JSONDecodeError:
+                            repaired = re.sub(r'\\(?!(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))', r'\\\\', c)
+                            try:
+                                return json.loads(repaired, strict=False)
+                            except json.JSONDecodeError:
+                                repaired2 = re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f]', ' ', repaired)
+                                return json.loads(repaired2, strict=False)
+
+                    obj = _parse_import_json(raw_json_text)
+                    if not isinstance(obj, dict):
+                        raise ValueError("JSONオブジェクト（{ ... }）として解釈できませんでした。")
+
+                    samples_in = []
+                    for i, s in enumerate(obj.get("samples") or [], 1):
+                        if isinstance(s, dict) and s.get("input") is not None:
+                            inp_s = str(s.get("input"))
+                            if inp_s and not inp_s.endswith("\n"):
+                                inp_s += "\n"
+                            out_s = str(s.get("output") or "")
+                            if out_s and not out_s.endswith("\n"):
+                                out_s += "\n"
+                            samples_in.append({
+                                "name": str(s.get("name") or f"Sample {i}"),
+                                "kind": "sample",
+                                "input": inp_s,
+                                "output": out_s,
+                                "explanation": sanitize_latex_text(s.get("explanation") or ""),
+                            })
+                    hidden_in = []
+                    for i, h in enumerate(obj.get("hidden_tests") or [], 1):
+                        if isinstance(h, dict) and h.get("input") is not None:
+                            inp_s = str(h.get("input"))
+                            if inp_s and not inp_s.endswith("\n"):
+                                inp_s += "\n"
+                            hidden_in.append({
+                                "name": str(h.get("name") or f"Corner {i}"),
+                                "kind": "hidden",
+                                "category": str(h.get("category") or "corner").strip().lower(),
+                                "input": inp_s,
+                                "output": str(h.get("output") or ""),
+                            })
+                    gen_py = str(obj.get("generator_py") or "").strip()
+                    ref_cpp = str(obj.get("reference_cpp") or "").strip()
+
+                    if not samples_in and not hidden_in:
+                        raise ValueError("samples または hidden_tests が見つかりません。")
+
+                    verified_by_ref = False
+                    verify_warning = ""
+                    if ref_cpp and samples_in:
+                        samp_res = coach_cli.judge_cpp_submission(ref_cpp, samples_in, time_limit_ms=2500)
+                        if samp_res.get("verdict") == "AC":
+                            max_hid = max(36, 42 - len(samples_in))
+                            if gen_py:
+                                gen_cases, gen_err = coach_cli.run_custom_test_generator(
+                                    gen_py,
+                                    max_cases=max(1, max_hid - len(hidden_in) + 3),
+                                    timeout_sec=15.0,
+                                )
+                                if gen_cases:
+                                    seen_in = {str(s.get("input") or "").strip() for s in samples_in} | {
+                                        str(h.get("input") or "").strip() for h in hidden_in
+                                    }
+                                    for gc in gen_cases:
+                                        if len(hidden_in) >= max_hid:
+                                            break
+                                        k = str(gc.get("input") or "").strip()
+                                        if k and k not in seen_in:
+                                            seen_in.add(k)
+                                            hidden_in.append(gc)
+                                elif gen_err:
+                                    verify_warning = f"generator_py警告: {gen_err}"
+                            if hidden_in:
+                                ref_out = coach_cli.compute_reference_outputs(ref_cpp, hidden_in, time_limit_ms=3000)
+                                if ref_out.get("ok"):
+                                    verified_hid = []
+                                    for h_item, r_item in zip(hidden_in, ref_out.get("results") or []):
+                                        if r_item.get("ok") and r_item.get("output"):
+                                            hc = dict(h_item)
+                                            hc["output"] = str(r_item["output"])
+                                            verified_hid.append(hc)
+                                    if verified_hid:
+                                        hidden_in = verified_hid
+                                        verified_by_ref = True
+                            else:
+                                verified_by_ref = True
+                        else:
+                            # Build actionable mismatch summary so user can ask Web Gemini to fix if needed
+                            mm = []
+                            if samp_res.get("compile_error"):
+                                mm.append(f"CE: {str(samp_res.get('compile_error'))[:260]}")
+                            for sc in (samp_res.get("cases") or []):
+                                if sc.get("status") != "AC":
+                                    mm.append(f"{sc.get('name')}: {sc.get('status')} (期待={sc.get('expected')}, 出力={sc.get('actual')})")
+                            verify_warning = "想定解とサンプルが不一致でした: " + " / ".join(mm[:3])
+
+                    hidden_in = [h for h in hidden_in if str(h.get("output") or "").strip() != ""]
+                    cat_counts: dict[str, int] = {}
+                    for h in hidden_in:
+                        ck = str(h.get("category") or "hidden")
+                        cat_counts[ck] = cat_counts.get(ck, 0) + 1
+
+                    if overwrite_pid:
+                        with STATE_LOCK:
+                            coach_cli.save_custom_problem_tests(cfg.data_dir, overwrite_pid, hidden_in)
+                            items = coach_cli.load_custom_problems(cfg.data_dir)
+                            updated_prob = None
+                            for x in items:
+                                if str(x.get("id") or "") == overwrite_pid:
+                                    x["samples"] = samples_in
+                                    x["hidden_tests"] = coach_cli.strip_custom_tests_for_metadata(hidden_in)
+                                    x["test_summary"] = {"samples": len(samples_in), "hidden": len(hidden_in), "categories": cat_counts}
+                                    if ref_cpp:
+                                        x["reference_cpp"] = ref_cpp
+                                    if obj.get("editorial"):
+                                        x["editorial"] = sanitize_latex_text(obj.get("editorial") or "")
+                                    x["verified_by_ref"] = verified_by_ref
+                                    x["model"] = "Web Gemini (手動取込)"
+                                    updated_prob = x
+                                    break
+                            if updated_prob is None:
+                                self._send_json({"error": f"上書き対象の問題 `{overwrite_pid}` が見つかりません。"}, HTTPStatus.NOT_FOUND)
+                                return
+                            coach_cli.save_custom_problems(cfg.data_dir, items)
+                            refresh_bundle_and_standalone(cfg, None)
+                        self._send_json({
+                            "ok": True,
+                            "problem": coach_cli.strip_custom_problem_for_public(updated_prob, cfg.data_dir),
+                            "custom_problems": coach_cli.serialize_custom_problems_public(cfg.data_dir, items),
+                            "verify_warning": verify_warning,
+                        })
+                        return
+
+                    # New problem creation from imported JSON (with Phase 1 Private Spoiler Sealing)
+                    pub_entry, pub_items, _ = _verify_and_persist_new_cp(
+                        cfg, obj, meta, model_label="Web Gemini (手動取込)",
+                        preverified=(samples_in, hidden_in, verified_by_ref, verify_warning),
+                    )
+                    self._send_json({
+                        "ok": True,
+                        "problem": pub_entry,
+                        "custom_problems": pub_items,
+                        "verify_warning": verify_warning,
+                    })
+                except Exception as exc:
+                    self._send_json({"error": f"JSON取込に失敗しました: {exc}"}, HTTPStatus.BAD_REQUEST)
+                return
+
+            if path == "/api/custom_problem/cancel_job":
+                try:
+                    body = self._read_json_body()
+                    req_jid = str(body.get("job_id") or "").strip()
+                    killed = cp_providers.cancel_agy_job(req_jid)
+                    now_ts = time.time()
+                    cancelled_ids: list[str] = []
+                    with CP_JOB_LOCK:
+                        jobs = _load_cp_jobs(cfg.data_dir)
+                        for j in jobs:
+                            jid = str(j.get("job_id") or j.get("id") or "")
+                            if j.get("stage") in ("queued", "drafting", "validating", "repairing"):
+                                if not req_jid or jid == req_jid:
+                                    j["stage"] = "cancelled"
+                                    j["error_public"] = "ユーザーにより停止しました"
+                                    j["finished_ts"] = now_ts
+                                    cancelled_ids.append(jid)
+                        if cancelled_ids:
+                            _save_cp_jobs(cfg.data_dir, jobs)
+                        pub_jobs = [_public_cp_job(j) for j in jobs]
+                    self._send_json({
+                        "ok": True,
+                        "killed_procs": killed,
+                        "cancelled_ids": cancelled_ids,
+                        "jobs": pub_jobs,
+                        "has_active": any(j["stage"] in ("queued", "drafting", "validating", "repairing") for j in pub_jobs),
+                    })
+                except Exception as exc:
+                    self._send_json({"error": str(exc)}, HTTPStatus.INTERNAL_SERVER_ERROR)
+                return
+
+            if path == "/api/dojo/state":
+                try:
+                    body = self._read_json_body()
+                    st = body.get("state") if isinstance(body.get("state"), dict) else body
+                    if not isinstance(st, dict):
+                        raise ValueError("state must be a JSON object.")
+                    with STATE_LOCK:
+                        coach_cli.save_json(cfg.data_dir / "dojo_state.json", st)
+                    self._send_json({"ok": True, "state": st})
+                except Exception as exc:
+                    self._send_json({"error": f"道場進捗の保存に失敗しました: {exc}"}, HTTPStatus.BAD_REQUEST)
+                return
+
+            if path == "/api/dojo/grade_idea":
+                try:
+                    body = self._read_json_body()
+                    pid = str(body.get("problem_id") or "").strip()
+                    title = str(body.get("problem_title") or pid or "問題").strip()
+                    diff = int(body.get("difficulty") or 1700)
+                    user_idea = str(body.get("user_idea") or "").strip()
+                    stmt = str(body.get("statement") or "").strip()
+                    if not user_idea:
+                        self._send_json({"error": "立式・考察メモを入力してください。"}, HTTPStatus.BAD_REQUEST)
+                        return
+                    private_ref = ""
+                    if pid.startswith("custom_"):
+                        priv = coach_cli.load_custom_problem_private(cfg.data_dir, pid)
+                        if priv.get("editorial"):
+                            private_ref = f"\n【想定解の要点（ユーザーには直接バラさず採点基準のみに使うこと）】\n{str(priv.get('editorial'))[:1500]}\n"
+                    prompt_txt = (
+                        f"対象問題: {title} (ID: {pid}, 推定Diff: {diff})\n"
+                        + (f"問題文抜粋:\n{stmt[:1800]}\n" if stmt else "")
+                        + private_ref
+                        + f"\n【受験者の15分立式・考察メモ】\n{user_idea[:2500]}\n\n"
+                        "競技プログラミングの青→黄コーチとして、受験者の立式・考察が本質（状態定義・遷移/式変形・計算量・コーナーケース）を押さえているか厳密かつ簡潔に採点してください。\n"
+                        "以下のJSONのみを出力してください:\n"
+                        '{"verdict": "instant_ac" | "close" | "rethink", "score_100": 0〜100の整数, '
+                        '"feedback": "120〜240文字の具体的講評（良い点と不足点・計算量チェック）", '
+                        '"next_hint": "instant_acなら空文字。close/rethinkならネタバレ最小限の1行ヒント"}'
+                    )
+                    raw_out, used_m = call_gemini_generate(
+                        cfg.data_dir,
+                        sys_inst="あなたはAtCoder黄色〜赤コーダー相当の競技プログラミングコーチです。厳密にJSONオブジェクトのみを返してください。",
+                        prompt_text=prompt_txt,
+                        temperature=0.2,
+                        response_mime_type="application/json",
+                        prefer_pro=False,
+                        allow_weak_fallback=True,
+                        timeout_sec=60,
+                    )
+                    parsed_g = _parse_llm_json_lenient(raw_out)
+                    if not isinstance(parsed_g, dict):
+                        parsed_g = {"verdict": "close", "score_100": 60, "feedback": str(raw_out)[:300], "next_hint": ""}
+                    v = str(parsed_g.get("verdict") or "close").strip().lower()
+                    if v not in ("instant_ac", "close", "rethink"):
+                        v = "close"
+                    self._send_json({
+                        "ok": True,
+                        "verdict": v,
+                        "score_100": int(max(0, min(100, int(parsed_g.get("score_100") or 0)))),
+                        "feedback": str(parsed_g.get("feedback") or ""),
+                        "next_hint": str(parsed_g.get("next_hint") or ""),
+                        "model": used_m,
+                    })
+                except Exception as exc:
+                    self._send_json({"error": f"AI立式採点に失敗しました: {exc}"}, HTTPStatus.BAD_REQUEST)
+                return
+
+            if path == "/api/custom_problem/inbox_config":
+                try:
+                    body = self._read_json_body()
+                    new_dir = str(body.get("inbox_dir") or "").strip()
+                    with STATE_LOCK:
+                        coach_cli.save_json(cfg.data_dir / "inbox_config.json", {"inbox_dir": new_dir})
+                    self._send_json({"ok": True, **_load_inbox_config(cfg.data_dir)})
+                except Exception as exc:
+                    self._send_json({"error": f"Inbox設定の保存に失敗しました: {exc}"}, HTTPStatus.BAD_REQUEST)
+                return
+
+            if path == "/api/custom_problem/sync_inbox":
+                try:
+                    body = self._read_json_body()
+                    inbox_info = _load_inbox_config(cfg.data_dir)
+                    target_dir_str = str(body.get("inbox_dir") or inbox_info["inbox_dir"] or "").strip()
+                    reestimate_diff = bool(body.get("reestimate_diff", True))
+                    use_async = bool(body.get("async", False))
+                    p_dir = Path(target_dir_str)
+                    if not target_dir_str or not p_dir.is_dir():
+                        self._send_json({
+                            "error": f"Drive回収フォルダが見つかりません: {target_dir_str or '(未設定)'}。Google Drive for Desktop をインストールして atcoder-coach-inbox のパスを指定してください。"
+                        }, HTTPStatus.BAD_REQUEST)
+                        return
+
+                    if use_async:
+                        with INBOX_SYNC_LOCK:
+                            if INBOX_SYNC_STATE.get("running"):
+                                snap = dict(INBOX_SYNC_STATE)
+                                snap["processed_files"] = list(INBOX_SYNC_STATE.get("processed_files") or [])
+                                snap["warnings"] = list(INBOX_SYNC_STATE.get("warnings") or [])
+                                snap["failed"] = list(INBOX_SYNC_STATE.get("failed") or [])
+                                self._send_json({"ok": True, "async": True, "already_running": True, "status": snap})
+                                return
+
+                    def _execute_inbox_sync(job_id: str) -> dict[str, Any]:
+                        done_dir = p_dir / "imported"
+                        done_dir.mkdir(exist_ok=True)
+                        files = sorted(f for f in p_dir.iterdir() if f.is_file() and f.suffix.lower() in {".cpstock", ".cptags", ".json", ".zip"})
+
+                        # Pre-parse problem files so we can show exact total_problems progress
+                        parsed_items: list[tuple[Path, str, Any]] = []
+                        total_problems = 0
+                        for f in files:
+                            if f.suffix.lower() == ".cptags":
+                                parsed_items.append((f, "cptags", None))
+                            else:
+                                try:
+                                    payload_texts: list[str] = []
+                                    if f.suffix.lower() == ".zip":
+                                        with zipfile.ZipFile(f, "r") as zf:
+                                            for zn in zf.namelist():
+                                                if zn.lower().endswith((".cpstock", ".json")) and not zn.startswith("__MACOSX"):
+                                                    payload_texts.append(_decode_cpstock_text(zf.read(zn).decode("utf-8", errors="replace")))
+                                    else:
+                                        payload_texts.append(_decode_cpstock_text(f.read_text(encoding="utf-8", errors="replace")))
+                                    file_objs: list[dict[str, Any]] = []
+                                    for pt in payload_texts:
+                                        file_objs.extend(_parse_custom_problem_list_lenient(pt))
+                                    total_problems += len(file_objs)
+                                    parsed_items.append((f, "problems", file_objs))
+                                except Exception as exc_pre:
+                                    parsed_items.append((f, "error", str(exc_pre)))
+
+                        with INBOX_SYNC_LOCK:
+                            INBOX_SYNC_STATE.update({
+                                "running": True,
+                                "job_id": job_id,
+                                "phase": "processing",
+                                "files_found": len(files),
+                                "done_files": 0,
+                                "current_file": "",
+                                "total_problems": total_problems,
+                                "done_problems": 0,
+                                "imported_count": 0,
+                                "reestimated_count": 0,
+                                "tags_imported_count": 0,
+                                "diffs_imported_count": 0,
+                                "processed_files": [],
+                                "warnings": [],
+                                "failed": [],
+                                "error": "",
+                            })
+
+                        total_imported = 0
+                        total_reest = 0
+                        done_problems_base = 0
+                        processed_files: list[str] = []
+                        warnings: list[str] = []
+                        failed: list[str] = []
+                        tags_imported_count = 0
+                        diffs_imported_count = 0
+
+                        import shutil as _shutil
+                        for f_idx, (f, kind, payload) in enumerate(parsed_items, 1):
+                            with INBOX_SYNC_LOCK:
+                                INBOX_SYNC_STATE["current_file"] = f.name
+                            try:
+                                if kind == "error":
+                                    failed.append(f"{f.name}: {payload}")
+                                elif kind == "cptags":
+                                    t_obj = json.loads(f.read_text(encoding="utf-8", errors="replace"))
+                                    if isinstance(t_obj, dict):
+                                        with STATE_LOCK:
+                                            for pid_k, tag_list in (t_obj.get("tags") or {}).items():
+                                                if isinstance(tag_list, list) and tag_list:
+                                                    coach_cli.upsert_problem_tags(cfg.data_dir, str(pid_k), [str(x) for x in tag_list])
+                                                    tags_imported_count += 1
+                                            fb_map = coach_cli.load_diff_feedback(cfg.data_dir)
+                                            fb_changed = False
+                                            updated_fb_entries: list[tuple[str, int, dict[str, Any]]] = []
+                                            for pid_k, d_val in (t_obj.get("diffs") or {}).items():
+                                                try:
+                                                    dv = max(0, min(4000, int(round(float(d_val)))))
+                                                except Exception:
+                                                    continue
+                                                pid_l = str(pid_k).strip().lower()
+                                                if not pid_l:
+                                                    continue
+                                                entry = {
+                                                    "felt_diff": dv,
+                                                    "posterior_diff": dv,
+                                                    "mode": "exact",
+                                                    "note": "mobile-cptags",
+                                                    "updated_at": datetime.now(coach_cli.JST).isoformat(timespec="seconds"),
+                                                }
+                                                fb_map[pid_l] = entry
+                                                updated_fb_entries.append((pid_l, dv, entry))
+                                                diffs_imported_count += 1
+                                                fb_changed = True
+                                            if fb_changed:
+                                                coach_cli.save_diff_feedback(cfg.data_dir, fb_map)
+                                                for pid_l, dv, entry in updated_fb_entries:
+                                                    patch_bundle_problem_diff(cfg, pid_l, dv, "fb", fb_entry=entry)
+                                            refresh_bundle_and_standalone(cfg, None)
+                                    dest = done_dir / f.name
+                                    if dest.exists():
+                                        dest = done_dir / f"{f.stem}_{int(time.time())}{f.suffix}"
+                                    _shutil.move(str(f), str(dest))
+                                    processed_files.append(f.name)
+                                else:
+                                    file_objs = payload or []
+                                    def _on_prob_progress(p_done: int, _p_tot: int, p_imp: int, p_re: int) -> None:
+                                        with INBOX_SYNC_LOCK:
+                                            INBOX_SYNC_STATE["done_problems"] = done_problems_base + p_done
+                                            INBOX_SYNC_STATE["imported_count"] = total_imported + p_imp
+                                            INBOX_SYNC_STATE["reestimated_count"] = total_reest + p_re
+
+                                    res_f = _import_problem_objects_batch(
+                                        cfg,
+                                        file_objs,
+                                        default_topic="DP",
+                                        default_diff=1750,
+                                        save_to_stock=True,
+                                        reestimate_diff=reestimate_diff,
+                                        model_label="drive-inbox",
+                                        progress_cb=_on_prob_progress,
+                                    )
+                                    done_problems_base += len(file_objs)
+                                    total_imported += res_f["imported_count"]
+                                    total_reest += res_f["reestimated_count"]
+                                    warnings.extend([f"{f.name}: {w}" for w in res_f["warnings"]])
+                                    failed.extend([f"{f.name}: {fl}" for fl in res_f["failed"]])
+                                    if res_f["imported_count"] > 0:
+                                        dest = done_dir / f.name
+                                        if dest.exists():
+                                            dest = done_dir / f"{f.stem}_{int(time.time())}{f.suffix}"
+                                        _shutil.move(str(f), str(dest))
+                                        processed_files.append(f.name)
+                            except Exception as exc_f:
+                                failed.append(f"{f.name}: {exc_f}")
+                            with INBOX_SYNC_LOCK:
+                                INBOX_SYNC_STATE["done_files"] = f_idx
+                                INBOX_SYNC_STATE["done_problems"] = done_problems_base
+                                INBOX_SYNC_STATE["imported_count"] = total_imported
+                                INBOX_SYNC_STATE["reestimated_count"] = total_reest
+                                INBOX_SYNC_STATE["tags_imported_count"] = tags_imported_count
+                                INBOX_SYNC_STATE["diffs_imported_count"] = diffs_imported_count
+                                INBOX_SYNC_STATE["processed_files"] = list(processed_files)
+                                INBOX_SYNC_STATE["warnings"] = list(warnings)
+                                INBOX_SYNC_STATE["failed"] = list(failed)
+
+                        stock_summary = coach_cli.summarize_custom_stock(coach_cli.load_custom_stock(cfg.data_dir))
+                        inbox_after = _load_inbox_config(cfg.data_dir)
+                        prof_sync = _sync_coach_profile_to_inbox(cfg)
+                        result_obj = {
+                            "ok": True,
+                            "profile_synced": bool(prof_sync.get("synced_path")),
+                            "files_found": len(files),
+                            "processed_files": processed_files,
+                            "imported_count": total_imported,
+                            "reestimated_count": total_reest,
+                            "tags_imported_count": tags_imported_count,
+                            "diffs_imported_count": diffs_imported_count,
+                            "warnings": warnings,
+                            "failed": failed,
+                            "stock_summary": stock_summary,
+                            "inbox": inbox_after,
+                        }
+                        with INBOX_SYNC_LOCK:
+                            INBOX_SYNC_STATE.update({
+                                "running": False,
+                                "finished_at": datetime.now(coach_cli.JST).isoformat(timespec="seconds"),
+                                "phase": "done",
+                                "current_file": "",
+                                "profile_synced": result_obj["profile_synced"],
+                                "stock_summary": stock_summary,
+                                "inbox": inbox_after,
+                            })
+                        return result_obj
+
+                    job_id = uuid.uuid4().hex[:10]
+                    now_iso = datetime.now(coach_cli.JST).isoformat(timespec="seconds")
+                    with INBOX_SYNC_LOCK:
+                        INBOX_SYNC_STATE.update({
+                            "running": True,
+                            "job_id": job_id,
+                            "started_at": now_iso,
+                            "finished_at": "",
+                            "phase": "scanning",
+                            "files_found": 0,
+                            "done_files": 0,
+                            "current_file": "",
+                            "total_problems": 0,
+                            "done_problems": 0,
+                            "imported_count": 0,
+                            "reestimated_count": 0,
+                            "tags_imported_count": 0,
+                            "diffs_imported_count": 0,
+                            "processed_files": [],
+                            "warnings": [],
+                            "failed": [],
+                            "error": "",
+                            "profile_synced": False,
+                            "stock_summary": None,
+                            "inbox": None,
+                        })
+
+                    if use_async:
+                        def _bg_worker() -> None:
+                            try:
+                                _execute_inbox_sync(job_id)
+                            except Exception as exc_bg:
+                                with INBOX_SYNC_LOCK:
+                                    INBOX_SYNC_STATE["running"] = False
+                                    INBOX_SYNC_STATE["phase"] = "error"
+                                    INBOX_SYNC_STATE["error"] = str(exc_bg)
+                                    INBOX_SYNC_STATE["finished_at"] = datetime.now(coach_cli.JST).isoformat(timespec="seconds")
+
+                        threading.Thread(target=_bg_worker, daemon=True).start()
+                        self._send_json({"ok": True, "async": True, "status": _snapshot_inbox_sync_state()})
+                    else:
+                        result_obj = _execute_inbox_sync(job_id)
+                        self._send_json(result_obj)
+                except Exception as exc:
+                    with INBOX_SYNC_LOCK:
+                        INBOX_SYNC_STATE["running"] = False
+                        INBOX_SYNC_STATE["phase"] = "error"
+                        INBOX_SYNC_STATE["error"] = str(exc)
+                    self._send_json({"error": f"Drive自動回収に失敗しました: {exc}"}, HTTPStatus.BAD_REQUEST)
+                return
+
+            if path == "/api/custom_problem/import_stock_batch":
+                try:
+                    body = self._read_json_body()
+                    raw_text = _decode_cpstock_text(str(body.get("raw_text") or "").strip())
+                    default_topic = str(body.get("default_topic") or "DP").strip()
+                    default_diff = int(body.get("default_diff") or 1750)
+                    save_to_stock = bool(body.get("save_to_stock", True))
+                    reestimate_diff = bool(body.get("reestimate_diff", True))
+                    objs = _parse_custom_problem_list_lenient(raw_text)
+                    res_b = _import_problem_objects_batch(
+                        cfg,
+                        objs,
+                        default_topic=default_topic,
+                        default_diff=default_diff,
+                        save_to_stock=save_to_stock,
+                        reestimate_diff=reestimate_diff,
+                        model_label="chat-import",
+                    )
+                    stock_summary = coach_cli.summarize_custom_stock(coach_cli.load_custom_stock(cfg.data_dir))
+                    self._send_json({
+                        "ok": res_b["imported_count"] > 0,
+                        **res_b,
+                        "stock_summary": stock_summary,
+                    })
+                except Exception as exc:
+                    self._send_json({"error": f"一括取り込みに失敗しました: {exc}"}, HTTPStatus.BAD_REQUEST)
+                return
+
+            if path == "/api/custom_problem/dojo_override":
+                try:
+                    body = self._read_json_body()
+                    pid = str(body.get("problem_id") or "").strip()
+                    action = str(body.get("action") or "").strip().lower()
+                    if not pid or action not in {"exclude", "dp", "math", "auto"}:
+                        self._send_json({"error": "problem_id と action (exclude/dp/math/auto) が必要です。"}, HTTPStatus.BAD_REQUEST)
+                        return
+                    found = False
+                    with STATE_LOCK:
+                        items = coach_cli.load_custom_problems(cfg.data_dir)
+                        for it in items:
+                            if str(it.get("id") or "") == pid:
+                                it["dojo_override"] = "" if action == "auto" else action
+                                if action in ("dp", "math"):
+                                    tags = list(dict.fromkeys([*(it.get("dojo_tags") or []), action]))
+                                    it["dojo_tags"] = tags
+                                found = True
+                                break
+                        if found:
+                            coach_cli.save_custom_problems(cfg.data_dir, items)
+                        else:
+                            stock_items = coach_cli.load_custom_stock(cfg.data_dir)
+                            for it in stock_items:
+                                if str(it.get("id") or "") == pid:
+                                    it["dojo_override"] = "" if action == "auto" else action
+                                    if action in ("dp", "math"):
+                                        tags = list(dict.fromkeys([*(it.get("dojo_tags") or []), action]))
+                                        it["dojo_tags"] = tags
+                                    found = True
+                                    break
+                            if found:
+                                coach_cli.save_custom_stock(cfg.data_dir, stock_items)
+                        if found:
+                            refresh_bundle_and_standalone(cfg, None)
+                        pub_items = coach_cli.serialize_custom_problems_public(cfg.data_dir, items)
+                    if not found:
+                        self._send_json({"error": "対象の問題が見つかりません。"}, HTTPStatus.NOT_FOUND)
+                        return
+                    self._send_json({"ok": True, "problem_id": pid, "action": action, "custom_problems": pub_items})
+                except Exception as exc:
+                    self._send_json({"error": f"道場振り分けの更新に失敗しました: {exc}"}, HTTPStatus.BAD_REQUEST)
+                return
+
+            if path == "/api/custom_problem/start_vcon":
+                try:
+                    body = self._read_json_body()
+                    preset_key = str(body.get("preset") or "abc_late").strip()
+                    preset = CUSTOM_VCON_PRESETS.get(preset_key) or CUSTOM_VCON_PRESETS["abc_late"]
+                    target_diffs = body.get("diffs") if isinstance(body.get("diffs"), list) and body.get("diffs") else list(preset["diffs"])
+                    duration_min = max(15, min(300, int(body.get("duration_min") or preset["duration_min"])))
+                    topic_filter = str(body.get("topic") if body.get("topic") is not None else preset.get("topic") or "").strip()
+
+                    with STATE_LOCK:
+                        stock_items = coach_cli.load_custom_stock(cfg.data_dir)
+                        if not stock_items:
+                            self._send_json({"error": "ストック庫が空です。先に「☁️ Drive回収」で問題を取り込んでください。"}, HTTPStatus.BAD_REQUEST)
+                            return
+                        picked_entries: list[dict[str, Any]] = []
+                        pending_mods = _get_pending_curriculum_module_ids(cfg.data_dir)
+                        for td in target_diffs:
+                            if not stock_items:
+                                break
+                            td_int = max(400, min(3400, int(td)))
+                            idx = None
+                            for tol in (180, 350, 700, 2000):
+                                idx = coach_cli.match_custom_stock(
+                                    stock_items,
+                                    target_diff=td_int,
+                                    topic=topic_filter,
+                                    pending_module_ids=pending_mods,
+                                    diff_tol=tol,
+                                )
+                                if idx is not None:
+                                    break
+                            if idx is None and topic_filter:
+                                idx = coach_cli.match_custom_stock(
+                                    stock_items,
+                                    target_diff=td_int,
+                                    topic="",
+                                    pending_module_ids=pending_mods,
+                                    diff_tol=2000,
+                                )
+                            if idx is None:
+                                idx = 0
+                            ent = stock_items.pop(idx)
+                            ent["drawn_from_stock_at"] = datetime.now(coach_cli.JST).strftime("%Y-%m-%d %H:%M JST")
+                            picked_entries.append(ent)
+
+                        # Sort picked problems ascending by difficulty so A < B < C < D ...
+                        picked_entries.sort(key=lambda x: int(x.get("difficulty") or x.get("estimated_diff") or 1600))
+                        coach_cli.save_custom_stock(cfg.data_dir, stock_items)
+                        items = coach_cli.load_custom_problems(cfg.data_dir)
+                        for ent in reversed(picked_entries):
+                            items.insert(0, ent)
+                        items = items[:1000]
+                        coach_cli.save_custom_problems(cfg.data_dir, items)
+
+                        labels = ["A", "B", "C", "D", "E", "F", "G", "H"]
+                        vcon_id = f"cvcon_{int(time.time())}"
+                        slots = []
+                        pub_picked = []
+                        for i_p, ent in enumerate(picked_entries):
+                            pub_e = coach_cli.strip_custom_problem_for_public(ent, cfg.data_dir)
+                            pub_picked.append(pub_e)
+                            slots.append({
+                                "label": labels[i_p] if i_p < len(labels) else f"P{i_p+1}",
+                                "problem_id": str(ent.get("id") or ""),
+                                "title": str(ent.get("title") or ""),
+                                "difficulty": int(ent.get("difficulty") or ent.get("estimated_diff") or 1600),
+                                "status": "未AC",
+                                "wa_count": 0,
+                                "solve_sec": None,
+                            })
+                        vcon_obj = {
+                            "id": vcon_id,
+                            "preset": preset_key,
+                            "preset_label": str(preset.get("label") or preset_key),
+                            "duration_min": duration_min,
+                            "started_at": datetime.now(coach_cli.JST).isoformat(timespec="seconds"),
+                            "finished_at": "",
+                            "ac_count": 0,
+                            "total_count": len(slots),
+                            "slots": slots,
+                        }
+                        v_hist = coach_cli.load_custom_vcon_history(cfg.data_dir)
+                        v_hist.insert(0, vcon_obj)
+                        coach_cli.save_custom_vcon_history(cfg.data_dir, v_hist)
+                        refresh_bundle_and_standalone(cfg, None)
+                        pub_items = coach_cli.serialize_custom_problems_public(cfg.data_dir, items)
+                        stock_sum = coach_cli.summarize_custom_stock(stock_items)
+
+                    self._send_json({
+                        "ok": True,
+                        "vcon": vcon_obj,
+                        "problems": pub_picked,
+                        "custom_problems": pub_items,
+                        "stock_summary": stock_sum,
+                    })
+                except Exception as exc:
+                    self._send_json({"error": f"仮想コンテスト開始に失敗しました: {exc}"}, HTTPStatus.BAD_REQUEST)
+                return
+
+            if path == "/api/custom_problem/finish_vcon":
+                try:
+                    body = self._read_json_body()
+                    vcon_id = str(body.get("vcon_id") or "").strip()
+                    slots_in = body.get("slots") if isinstance(body.get("slots"), list) else None
+                    elapsed_sec = int(body.get("elapsed_sec") or 0)
+                    with STATE_LOCK:
+                        v_hist = coach_cli.load_custom_vcon_history(cfg.data_dir)
+                        target_v = next((v for v in v_hist if str(v.get("id") or "") == vcon_id), None)
+                        if target_v is None:
+                            target_v = {
+                                "id": vcon_id or f"cvcon_{int(time.time())}",
+                                "preset": str(body.get("preset") or "custom"),
+                                "preset_label": str(body.get("preset_label") or "ストック仮想コン"),
+                                "duration_min": int(body.get("duration_min") or 90),
+                                "started_at": str(body.get("started_at") or ""),
+                                "slots": slots_in or [],
+                            }
+                            v_hist.insert(0, target_v)
+                        elif slots_in is not None:
+                            target_v["slots"] = slots_in
+                        ac_cnt = sum(1 for s in (target_v.get("slots") or []) if str(s.get("status") or "") == "AC")
+                        target_v["ac_count"] = ac_cnt
+                        target_v["total_count"] = len(target_v.get("slots") or [])
+                        target_v["elapsed_sec"] = elapsed_sec
+                        target_v["finished_at"] = datetime.now(coach_cli.JST).isoformat(timespec="seconds")
+                        coach_cli.save_custom_vcon_history(cfg.data_dir, v_hist)
+                        prof_res = _sync_coach_profile_to_inbox(cfg)
+                    self._send_json({"ok": True, "vcon": target_v, "profile_synced": bool(prof_res.get("synced_path"))})
+                except Exception as exc:
+                    self._send_json({"error": f"仮想コンテスト記録に失敗しました: {exc}"}, HTTPStatus.BAD_REQUEST)
+                return
+
+            if path == "/api/custom_problem/sync_profile":
+                try:
+                    with STATE_LOCK:
+                        prof_res = _sync_coach_profile_to_inbox(cfg)
+                    self._send_json({
+                        "ok": True,
+                        "synced_path": prof_res.get("synced_path") or "",
+                        "snapshot": prof_res.get("snapshot") or {},
+                    })
+                except Exception as exc:
+                    self._send_json({"error": f"学習プロファイル同期に失敗しました: {exc}"}, HTTPStatus.BAD_REQUEST)
+                return
+
+            if path == "/api/custom_problem/draw_stock":
+                try:
+                    body = self._read_json_body()
+                    raw_diff = body.get("difficulty") if body.get("difficulty") is not None else body.get("target_diff")
+                    is_random_diff = bool(body.get("random_diff")) or str(raw_diff or "").strip().upper() in ("", "RANDOM", "ALL", "ANY")
+                    target_diff = 1750 if is_random_diff else int(raw_diff or 1750)
+                    topic = str(body.get("topic") or "").strip()
+                    diff_tol = 9999 if is_random_diff else int(body.get("diff_tol") or 150)
+                    drawn = _draw_from_custom_stock(cfg, target_diff=target_diff, topic=topic, diff_tol=diff_tol)
+                    self._send_json({"ok": True, **drawn})
+                except Exception as exc:
+                    self._send_json({"error": f"ストックからの出題に失敗しました: {exc}"}, HTTPStatus.BAD_REQUEST)
+                return
+
+            if path == "/api/custom_problem/enqueue":
+                try:
+                    body = self._read_json_body()
+                    model_req = str(body.get("model") or "auto").strip()
+                    target_diff = int(body.get("difficulty") or body.get("target_diff") or 1700)
+                    topic = str(body.get("topic") or "").strip()
+                    save_to_stock = bool(body.get("save_to_stock", False))
+                    prefer_stock = bool(body.get("prefer_stock", False))
+                    if prefer_stock and not save_to_stock:
+                        drawn = _draw_from_custom_stock(cfg, target_diff=target_diff, topic=topic, diff_tol=150)
+                        if drawn.get("hit"):
+                            self._send_json({"ok": True, "drawn_from_stock": True, **drawn})
+                            return
+                    st_agy = cp_providers.get_agy_status(force_refresh=False)
+                    if not st_agy.get("available"):
+                        self._send_json({"error": st_agy.get("error") or "agy コマンドが利用できません。"}, HTTPStatus.BAD_REQUEST)
+                        return
+                    now_str = datetime.now(coach_cli.JST).strftime("%Y-%m-%d %H:%M:%S JST")
+                    job_id = "cpjob_" + datetime.now(coach_cli.JST).strftime("%Y%m%d_%H%M%S") + "_" + uuid.uuid4().hex[:5]
+                    job_rec = {
+                        "job_id": job_id,
+                        "stage": "queued",
+                        "target_diff": target_diff,
+                        "model_requested": model_req,
+                        "model_used": "",
+                        "created_at": now_str,
+                        "updated_at": now_str,
+                        "started_ts": time.time(),
+                        "finished_ts": None,
+                        "problem_id": "",
+                        "verify_warning": "",
+                        "error_public": "",
+                        "save_to_stock": save_to_stock,
+                    }
+                    with CP_JOB_LOCK:
+                        jobs = _load_cp_jobs(cfg.data_dir)
+                        jobs.insert(0, job_rec)
+                        _save_cp_jobs(cfg.data_dir, jobs)
+                        pub_jobs = [_public_cp_job(j) for j in jobs]
+                    t = threading.Thread(
+                        target=_run_agy_generation_job,
+                        args=(cfg, job_id, dict(body)),
+                        daemon=True,
+                    )
+                    t.start()
+                    self._send_json({"ok": True, "job": _public_cp_job(job_rec), "jobs": pub_jobs})
+                except Exception as exc:
+                    self._send_json({"error": f"自動生成ジョブの開始に失敗しました: {exc}"}, HTTPStatus.BAD_REQUEST)
+                return
+
+            if path == "/api/closing/complete":
+                try:
+                    body = self._read_json_body()
+                    now_jst = datetime.now(coach_cli.JST)
+                    date_iso = str(body.get("date") or now_jst.date().isoformat()).strip()[:10]
+                    done_flag = bool(body.get("done", True))
+                    note = str(body.get("note") or "").strip()[:400]
+                    summary_txt = str(body.get("summary") or "").strip()[:500]
+                    completed_at = str(body.get("completed_at") or now_jst.strftime("%H:%M")).strip()[:16]
+                    with STATE_LOCK:
+                        st = coach_cli.load_json(cfg.data_dir / "dashboard_state.json") if (cfg.data_dir / "dashboard_state.json").exists() else {}
+                        clog = dict(st.get("closing_log") or {})
+                        if done_flag:
+                            clog[date_iso] = {
+                                "date": date_iso,
+                                "done": True,
+                                "completed_at": completed_at,
+                                "note": note,
+                                "summary": summary_txt,
+                            }
+                        else:
+                            clog.pop(date_iso, None)
+                        # Keep latest 45 days
+                        if len(clog) > 45:
+                            for old_k in sorted(clog.keys())[:-45]:
+                                clog.pop(old_k, None)
+                        st["closing_log"] = clog
+                        coach_cli.save_json(cfg.data_dir / "dashboard_state.json", st)
+                        refresh_bundle_and_standalone(cfg, st)
+                    self._send_json({"ok": True, "closing_log": clog, "state": st})
+                except Exception as exc:
+                    self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
+                return
+
+
+            if path == "/api/custom_problem/reestimate_all_ml":
+                try:
+                    import diff_model_eval as _dme
+                    with STATE_LOCK:
+                        cps = coach_cli.load_custom_problems(cfg.data_dir)
+                        stock = coach_cli.load_custom_stock(cfg.data_dir)
+                    targets_ml: list[dict[str, Any]] = []
+                    for cp in cps:
+                        pid = str(cp.get("id") or "").strip()
+                        if not pid:
+                            continue
+                        priv = coach_cli.load_custom_problem_private(cfg.data_dir, pid)
+                        p_copy = dict(cp)
+                        if not p_copy.get("editorial") and priv.get("editorial"):
+                            p_copy["editorial"] = priv["editorial"]
+                        targets_ml.append({**p_copy, "id": f"cp::{pid}"})
+                    for idx, st_it in enumerate(stock):
+                        p_obj = st_it.get("problem") if isinstance(st_it.get("problem"), dict) else st_it
+                        if not isinstance(p_obj, dict):
+                            continue
+                        targets_ml.append({**p_obj, "id": f"st::{idx}"})
+                    if not targets_ml:
+                        self._send_json({"ok": True, "updated_problems": 0, "updated_stock": 0, "model": "none"})
+                        return
+                    ml_map = _dme.predict_custom_problems_ml(targets_ml, cfg.cache_dir, cfg.data_dir, use_embed=True)
+                    if not ml_map:
+                        self._send_json(
+                            {"error": "ローカルのAtCoder ML学習キャッシュ（cache/diff_ml_texts）が見つかりません。先にMLモデル評価を1回実行してください。"},
+                            HTTPStatus.BAD_REQUEST,
+                        )
+                        return
+                    upd_cp = 0
+                    upd_st = 0
+                    used_model_label = ""
+                    with STATE_LOCK:
+                        cps2 = coach_cli.load_custom_problems(cfg.data_dir)
+                        for cp in cps2:
+                            pid = str(cp.get("id") or "").strip()
+                            hit = ml_map.get(f"cp::{pid}")
+                            if hit and hit.get("ml_diff") is not None:
+                                new_d = int(hit["ml_diff"])
+                                cp["estimated_diff"] = new_d
+                                cp["diff_model"] = str(hit.get("model") or "AtCoder ML")
+                                used_model_label = cp["diff_model"]
+                                if cp.get("user_diff") is None:
+                                    cp["difficulty"] = new_d
+                                upd_cp += 1
+                        coach_cli.save_custom_problems(cfg.data_dir, cps2)
+
+                        stock2 = coach_cli.load_custom_stock(cfg.data_dir)
+                        for idx, st_it in enumerate(stock2):
+                            hit = ml_map.get(f"st::{idx}")
+                            if hit and hit.get("ml_diff") is not None:
+                                new_d = int(hit["ml_diff"])
+                                st_it["difficulty"] = new_d
+                                st_it["estimated_diff"] = new_d
+                                st_it["target_diff"] = new_d
+                                st_it["diff_source"] = "atcoder_ml"
+                                st_it["diff_model"] = str(hit.get("model") or "AtCoder ML")
+                                used_model_label = st_it["diff_model"]
+                                if isinstance(st_it.get("problem"), dict):
+                                    st_it["problem"]["estimated_diff"] = new_d
+                                    st_it["problem"]["diff_model"] = st_it["diff_model"]
+                                upd_st += 1
+                        coach_cli.save_custom_stock(cfg.data_dir, stock2)
+                        refresh_bundle_and_standalone(cfg, None)
+                        pub_items = coach_cli.serialize_custom_problems_public(cfg.data_dir, cps2)
+                        stock_sum = coach_cli.summarize_custom_stock(stock2)
+                    self._send_json({
+                        "ok": True,
+                        "updated_problems": upd_cp,
+                        "updated_stock": upd_st,
+                        "model": used_model_label,
+                        "custom_problems": pub_items,
+                        "stock_summary": stock_sum,
+                    })
+                except Exception as exc:
+                    self._send_json({"error": f"ML一括再査定に失敗しました: {exc}"}, HTTPStatus.BAD_REQUEST)
+                return
+
+            if path == "/api/custom_problem/reestimate_one":
+                try:
+                    body = self._read_json_body()
+                    pid = str(body.get("problem_id") or "").strip()
+                    if not pid:
+                        self._send_json({"error": "problem_id を指定してください。"}, HTTPStatus.BAD_REQUEST)
+                        return
+                    with STATE_LOCK:
+                        items = coach_cli.load_custom_problems(cfg.data_dir)
+                        target = next((x for x in items if str(x.get("id") or "") == pid), None)
+                    if target is None:
+                        self._send_json({"error": f"問題 `{pid}` が見つかりません。"}, HTTPStatus.NOT_FOUND)
+                        return
+                    priv_re = coach_cli.load_custom_problem_private(cfg.data_dir, pid)
+                    prob_for_ml = dict(target)
+                    if not prob_for_ml.get("editorial") and priv_re.get("editorial"):
+                        prob_for_ml["editorial"] = priv_re["editorial"]
+                    est_rec = estimate_custom_problem_diff_ml_first(
+                        cfg,
+                        prob_for_ml,
+                        allow_pro_fallback=True,
+                    )
+                    new_diff = max(50, min(3600, int(est_rec["modern_abc_diff"])))
+                    with STATE_LOCK:
+                        items = coach_cli.load_custom_problems(cfg.data_dir)
+                        t2 = next((x for x in items if str(x.get("id") or "") == pid), None)
+                        if t2 is None:
+                            raise ValueError("対象問題が見つかりませんでした。")
+                        t2["estimated_diff"] = new_diff
+                        if t2.get("user_diff") is None:
+                            t2["difficulty"] = new_diff
+                        t2["diff_reason"] = str(est_rec.get("reason") or "")
+                        t2["diff_model"] = str(est_rec.get("model") or "")
+                        coach_cli.save_custom_problems(cfg.data_dir, items)
+                        refresh_bundle_and_standalone(cfg, None)
+                        pub_items = coach_cli.serialize_custom_problems_public(cfg.data_dir, items)
+                        pub_prob = coach_cli.strip_custom_problem_for_public(t2, cfg.data_dir)
+                    self._send_json({
+                        "ok": True,
+                        "estimated_diff": new_diff,
+                        "reason": est_rec.get("reason") or "",
+                        "model": est_rec.get("model") or "",
+                        "problem": pub_prob,
+                        "custom_problems": pub_items,
+                    })
+                except Exception as exc:
+                    self._send_json({"error": f"AI再査定に失敗しました: {exc}"}, HTTPStatus.BAD_REQUEST)
+                return
+
+            if path == "/api/custom_problem/expand_editorial":
+                try:
+                    body = self._read_json_body()
+                    pid = str(body.get("problem_id") or "").strip()
+                    if not pid:
+                        self._send_json({"error": "problem_id を指定してください。"}, HTTPStatus.BAD_REQUEST)
+                        return
+                    with STATE_LOCK:
+                        items = coach_cli.load_custom_problems(cfg.data_dir)
+                        target = next((x for x in items if str(x.get("id") or "") == pid), None)
+                    if target is None:
+                        self._send_json({"error": f"問題 `{pid}` が見つかりません。"}, HTTPStatus.NOT_FOUND)
+                        return
+                    priv = coach_cli.load_custom_problem_private(cfg.data_dir, pid)
+                    ref_cpp_cur = str(priv.get("reference_cpp") or target.get("reference_cpp") or "").strip()
+                    ed_cur = str(priv.get("editorial") or target.get("editorial") or "").strip()
+                    sys_prompt = (
+                        "あなたはAtCoder公式解説を執筆する競技プログラミングのトップライターです。\n"
+                        "与えられた問題と想定解C++をもとに、理解しやすく充実した日本語解説とクリーンなC++20想定解をJSONのみで出力してください。\n"
+                        "必須キー:\n"
+                        "- editorial: Markdown形式の充実した日本語解説。必ず次の4セクションを含めること:\n"
+                        "  ## 1. 考察のステップ（素朴解の計算量・ボトルネックと、本質に気づくための言い換え・観察）\n"
+                        "  ## 2. 解法・状態定義と漸化式（DPなら状態定義・遷移式・初期値・計算順序、数学なら式変形を途中式込みで $...$ / $$...$$ を使って丁寧に記述）\n"
+                        "  ## 3. コーナーケース・実装上の注意点（境界条件・オーバーフロー・mod・添字など）\n"
+                        "  ## 4. 計算量解析（時間計算量・空間計算量とその理由）\n"
+                        "- reference_cpp: 与えられたC++想定解が空またはC++以外の場合のみ、#include <bits/stdc++.h> から始まる完全なC++20想定解を書く（既に有効なC++20コードがある場合はそのまま返すか、簡潔な日本語コメントだけ補って返す）。\n"
+                        "重要: JSON内のLaTeXバックスラッシュは必ず二重エスケープ（\\le, \\frac など）すること。"
+                    )
+                    user_prompt = (
+                        f"タイトル: {target.get('title') or pid}\n"
+                        f"問題文:\n{target.get('statement') or ''}\n\n"
+                        f"制約:\n{target.get('constraints') or ''}\n\n"
+                        f"入力形式:\n{target.get('input_format') or ''}\n\n"
+                        f"出力形式:\n{target.get('output_format') or ''}\n\n"
+                        f"既存解説:\n{ed_cur or '(なし)'}\n\n"
+                        f"既存想定解コード:\n{ref_cpp_cur or '(なし)'}"
+                    )
+                    raw_text, used_model = call_gemini_generate(
+                        cfg.data_dir,
+                        sys_prompt,
+                        user_prompt,
+                        temperature=0.25,
+                        response_mime_type="application/json",
+                        prefer_pro=True,
+                        timeout_sec=90,
+                    )
+                    c = str(raw_text or "").strip()
+                    if "```" in c:
+                        m_j = re.search(r"```(?:json)?\s*(\{[\s\S]*\})\s*```", c)
+                        if m_j:
+                            c = m_j.group(1)
+                    fb, lb = c.find("{"), c.rfind("}")
+                    if fb != -1 and lb > fb:
+                        c = c[fb : lb + 1]
+                    try:
+                        ex_obj = json.loads(c)
+                    except json.JSONDecodeError:
+                        repaired = re.sub(r'\\(?!(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))', r'\\\\', c)
+                        ex_obj = json.loads(repaired, strict=False)
+                    new_ed = str(ex_obj.get("editorial") or "").strip()
+                    new_cpp = str(ex_obj.get("reference_cpp") or "").strip()
+                    if not new_ed:
+                        raise ValueError("解説の生成結果が空でした。")
+                    with STATE_LOCK:
+                        items = coach_cli.load_custom_problems(cfg.data_dir)
+                        t2 = next((x for x in items if str(x.get("id") or "") == pid), None)
+                        if t2 is None:
+                            raise ValueError("対象問題が見つかりませんでした。")
+                        t2["editorial"] = new_ed
+                        t2["editorial_unlocked"] = True
+                        if new_cpp and "#include" in new_cpp:
+                            t2["reference_cpp"] = new_cpp
+                        # Also update private sidecar if it exists
+                        priv2 = coach_cli.load_custom_problem_private(cfg.data_dir, pid)
+                        if priv2:
+                            priv2["editorial"] = new_ed
+                            if new_cpp and "#include" in new_cpp:
+                                priv2["reference_cpp"] = new_cpp
+                            coach_cli.save_custom_problem_private(cfg.data_dir, pid, priv2)
+                        coach_cli.save_custom_problems(cfg.data_dir, items)
+                        refresh_bundle_and_standalone(cfg, None)
+                        pub_items = coach_cli.serialize_custom_problems_public(cfg.data_dir, items)
+                        pub_prob = coach_cli.strip_custom_problem_for_public(t2, cfg.data_dir)
+                    self._send_json({"ok": True, "model": used_model, "problem": pub_prob, "custom_problems": pub_items})
+                except Exception as exc:
+                    self._send_json({"error": f"解説の詳細化に失敗しました: {exc}"}, HTTPStatus.BAD_REQUEST)
+                return
+
+            if path == "/api/custom_problem/translate_ja":
+                try:
+                    body = self._read_json_body()
+                    pid = str(body.get("problem_id") or "").strip()
+                    if not pid:
+                        self._send_json({"error": "problem_id が未指定です"}, HTTPStatus.BAD_REQUEST)
+                        return
+                    with STATE_LOCK:
+                        items = coach_cli.load_custom_problems(cfg.data_dir)
+                        target = next((x for x in items if str(x.get("id") or "") == pid), None)
+                    if not target:
+                        self._send_json({"error": "対象の自作問題が見つかりません"}, HTTPStatus.NOT_FOUND)
+                        return
+                    src_payload = {
+                        "title": target.get("title") or "",
+                        "statement": target.get("statement") or "",
+                        "constraints": target.get("constraints") or "",
+                        "input_format": target.get("input_format") or "",
+                        "output_format": target.get("output_format") or "",
+                        "sample_explanations": [str(s.get("explanation") or "") for s in (target.get("samples") or [])],
+                        "editorial": target.get("editorial") or "",
+                    }
+                    sys_inst = (
+                        "あなたはAtCoder公式の日本語問題文・解説の編集者です。"
+                        "与えられた英語（または英語混じり）の競技プログラミング問題を、自然なAtCoder風の日本語へ翻訳してください。"
+                        "数式・LaTeX記法（$...$, $$...$$, \\le, \\sum 等）・変数名・数値・入出力形式は一切壊さずそのまま保持してください。"
+                        "出力は必ず入力と同じキーを持つJSONオブジェクトのみを返してください。"
+                    )
+                    prompt_txt = (
+                        "以下のJSONの各フィールドをAtCoder風の自然な日本語に翻訳し、同じキー構造のJSONのみを返してください。"
+                        "sample_explanations は元の配列と同じ長さを維持してください。\n\n"
+                        + json.dumps(src_payload, ensure_ascii=False)
+                    )
+                    raw_out, used_model = call_gemini_generate(
+                        cfg.data_dir,
+                        sys_inst,
+                        prompt_txt,
+                        temperature=0.2,
+                        response_mime_type="application/json",
+                        prefer_pro=True,
+                        timeout_sec=90,
+                    )
+                    m_json = re.search(r"\{.*\}", raw_out, re.DOTALL)
+                    parsed = json.loads(m_json.group(0) if m_json else raw_out)
+                    with STATE_LOCK:
+                        items = coach_cli.load_custom_problems(cfg.data_dir)
+                        for x in items:
+                            if str(x.get("id") or "") == pid:
+                                for k in ("title", "statement", "constraints", "input_format", "output_format", "editorial"):
+                                    if isinstance(parsed.get(k), str) and parsed[k].strip():
+                                        x[k] = parsed[k]
+                                exps = parsed.get("sample_explanations")
+                                if isinstance(exps, list) and isinstance(x.get("samples"), list):
+                                    for s_obj, exp_txt in zip(x["samples"], exps):
+                                        if isinstance(s_obj, dict) and isinstance(exp_txt, str) and exp_txt.strip():
+                                            s_obj["explanation"] = exp_txt
+                                break
+                        coach_cli.save_custom_problems(cfg.data_dir, items)
+                        refresh_bundle_and_standalone(cfg, None)
+                        pub_items = coach_cli.serialize_custom_problems_public(cfg.data_dir, items)
+                    self._send_json({"ok": True, "model": used_model, "custom_problems": pub_items})
+                except Exception as exc:
+                    self._send_json({"error": f"日本語翻訳に失敗しました: {exc}"}, HTTPStatus.BAD_REQUEST)
+                return
+
+            if path == "/api/custom_problem/unlock_editorial":
+                try:
+                    body = self._read_json_body()
+                    pid = str(body.get("problem_id") or "").strip()
+                    if not pid:
+                        self._send_json({"error": "problem_id を指定してください。"}, HTTPStatus.BAD_REQUEST)
+                        return
+                    with STATE_LOCK:
+                        items = coach_cli.load_custom_problems(cfg.data_dir)
+                        target = None
+                        for x in items:
+                            if str(x.get("id") or "") == pid:
+                                x["editorial_unlocked"] = True
+                                target = x
+                                break
+                        if target is None:
+                            self._send_json({"error": f"問題 `{pid}` が見つかりません。"}, HTTPStatus.NOT_FOUND)
+                            return
+                        coach_cli.save_custom_problems(cfg.data_dir, items)
+                        refresh_bundle_and_standalone(cfg, None)
+                        pub_items = coach_cli.serialize_custom_problems_public(cfg.data_dir, items)
+                        pub_prob = coach_cli.strip_custom_problem_for_public(target, cfg.data_dir)
+                    self._send_json({"ok": True, "problem": pub_prob, "custom_problems": pub_items})
+                except Exception as exc:
+                    self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
                 return
 
             if path == "/api/custom_problem/log":
@@ -3854,11 +6546,13 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                                     x["review_outcome"] = "later"
                                 elif outcome == "ac_hard":
                                     x["status"] = "AC"
+                                    x["editorial_unlocked"] = True
                                     x["review_outcome"] = "ac_hard"
                                     if not x.get("solved_at"):
                                         x["solved_at"] = now_str
                                 elif outcome == "ac":
                                     x["status"] = "AC"
+                                    x["editorial_unlocked"] = True
                                     x["review_outcome"] = "ac"
                                     if not x.get("solved_at"):
                                         x["solved_at"] = now_str
@@ -3878,6 +6572,12 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                         if updated_prob is None:
                             self._send_json({"error": f"問題 `{pid}` が見つかりません。"}, HTTPStatus.NOT_FOUND)
                             return
+                        discard_after = bool(body.get("discard"))
+                        if discard_after:
+                            coach_cli.append_custom_problem_history(cfg.data_dir, [updated_prob])
+                            coach_cli.delete_custom_problem_tests(cfg.data_dir, pid)
+                            coach_cli.delete_custom_problem_private(cfg.data_dir, pid)
+                            items = [x for x in items if str(x.get("id") or "") != pid]
                         coach_cli.save_custom_problems(cfg.data_dir, items)
 
                         # Also record into weakness_logs so it integrates with Bug DNA & dashboard reflection log
@@ -3905,11 +6605,20 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                             st["weakness_logs"] = logs[:400]
                             st_override = st
 
-                        bundle = refresh_bundle_and_standalone(cfg, st_override)
+                        try:
+                            bundle = refresh_bundle_and_standalone(cfg, st_override)
+                        except Exception:
+                            bundle = {"state": st_override}
+                        if discard_after:
+                            try:
+                                _sync_coach_profile_to_inbox(cfg)
+                            except Exception:
+                                pass
                     self._send_json({
                         "ok": True,
-                        "problem": updated_prob,
-                        "custom_problems": items,
+                        "discarded": discard_after,
+                        "problem": coach_cli.strip_custom_problem_for_public(updated_prob, cfg.data_dir),
+                        "custom_problems": coach_cli.serialize_custom_problems_public(cfg.data_dir, items),
                         "state": bundle.get("state"),
                     })
                 except Exception as exc:
@@ -3956,6 +6665,9 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                                     None,
                                 )
                                 if isinstance(cp_match, dict):
+                                    cp_priv = coach_cli.load_custom_problem_private(cfg.data_dir, str(cp_match.get("id") or pid))
+                                    if cp_priv:
+                                        cp_match = {**cp_match, **cp_priv}
                                     stmt_parts = [
                                         f"タイトル: {cp_match.get('title') or pid}",
                                         f"問題文:\n{cp_match.get('statement') or ''}",
@@ -4143,14 +6855,44 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                                             (x for x in wlogs if isinstance(x, dict) and str(x.get("problem_id") or "").lower() == pid and x.get("date") == today_d),
                                             None,
                                         )
-                                    if target_item is not None:
-                                        target_item["ai_review"] = feedback
-                                        target_item["ai_review_model"] = used_model
-                                        target_item["ai_review_kind"] = "giveup" if is_giveup else "review"
-                                        target_item["ai_review_used_editorial"] = used_editorial
-                                        refresh_bundle_and_standalone(cfg, st_rv)
-                                        saved_to_log = True
-                                        saved_log_id = str(target_item.get("id") or "")
+                                    if target_item is None:
+                                        p_info = cat_rv.get(pid) or {}
+                                        cp_match = None
+                                        if not p_info:
+                                            for _cp in coach_cli.load_custom_problems_with_history(cfg.data_dir):
+                                                if str(_cp.get("id") or "").lower() == pid:
+                                                    cp_match = _cp
+                                                    break
+                                        is_custom_prob = cp_match is not None or pid.startswith("cp_")
+                                        eff_diff = p_info.get("difficulty")
+                                        if eff_diff is None and cp_match:
+                                            eff_diff = cp_match.get("difficulty") if cp_match.get("difficulty") is not None else cp_match.get("estimated_diff")
+                                        now_jst = datetime.now(coach_cli.JST)
+                                        target_item = {
+                                            "id": f"wl-{'dojo' if is_custom_prob else 'ext'}-{pid}-{int(now_jst.timestamp())}",
+                                            "date": now_jst.date().isoformat(),
+                                            "created_at": now_jst.strftime("%Y-%m-%d %H:%M JST"),
+                                            "problem_id": pid,
+                                            "title": str(body.get("title") or p_info.get("title") or (cp_match.get("title") if cp_match else "") or pid),
+                                            "topic": str((cp_match.get("topic") if cp_match else "") or ""),
+                                            "difficulty": eff_diff,
+                                            "color": p_info.get("color") or ("自作" if is_custom_prob else "未設定"),
+                                            "problem_url": str(body.get("problem_url") or p_info.get("url") or ""),
+                                            "symptom": "giveup" if is_giveup else "review",
+                                            "cause": ("自作問題・ギブアップ診断" if is_giveup else "自作問題・AI講評") if is_custom_prob else ("ギブアップ・不足点診断" if is_giveup else "AtCoder拡張AIレビュー"),
+                                            "next_rule": "",
+                                            "source": "dojo" if is_custom_prob else "atcoder_extension",
+                                        }
+                                        wlogs.insert(0, target_item)
+                                        st_rv["weakness_logs"] = wlogs[:400]
+                                    target_item["ai_review"] = feedback
+                                    target_item["ai_review_model"] = used_model
+                                    target_item["ai_review_kind"] = "giveup" if is_giveup else "review"
+                                    target_item["ai_review_used_editorial"] = used_editorial
+                                    target_item["ai_review_updated_at"] = datetime.now(coach_cli.JST).strftime("%Y-%m-%d %H:%M JST")
+                                    refresh_bundle_and_standalone(cfg, st_rv)
+                                    saved_to_log = True
+                                    saved_log_id = str(target_item.get("id") or "")
                             except Exception:
                                 pass
                         self._send_json({
@@ -4310,10 +7052,12 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
                                     header + "#include <bits/stdc++.h>\nusing namespace std;\n\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n\n    return 0;\n}\n",
                                     encoding="utf-8",
                                 )
-                        subprocess.Popen([code_bin, str(ws_dir), str(cpp_file)])
+                        _cf_vsc = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
+                        subprocess.Popen([code_bin, str(ws_dir), str(cpp_file)], creationflags=_cf_vsc)
                         target_path = cpp_file
                     else:
-                        subprocess.Popen([code_bin, str(ws_dir)])
+                        _cf_vsc = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
+                        subprocess.Popen([code_bin, str(ws_dir)], creationflags=_cf_vsc)
                     self._send_json({"ok": True, "path": str(target_path)})
                 except Exception as exc:
                     self._send_json({"error": str(exc)}, HTTPStatus.BAD_REQUEST)
@@ -4321,12 +7065,14 @@ def make_handler(cfg: CoachAppConfig) -> type[BaseHTTPRequestHandler]:
 
             if path == "/api/system/pull":
                 try:
+                    _cf_git = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
                     proc = subprocess.run(
                         ["git", "pull", "--ff-only"],
                         cwd=str(coach_cli.REPO_ROOT),
                         capture_output=True,
                         text=True,
                         timeout=30,
+                        creationflags=_cf_git,
                     )
                     out = (proc.stdout or "").strip()
                     err = (proc.stderr or "").strip()

@@ -1073,6 +1073,7 @@ def build_problem_catalog(
             "title": title,
             "difficulty": diff,
             "raw_difficulty": raw_diff,
+            "discrimination": float(model["discrimination"]) if isinstance(model.get("discrimination"), (int, float)) else None,
             "is_experimental": bool(model.get("is_experimental", False)),
             "color": diff_color_label(diff),
             "bucket": diff_bucket_key(diff),
@@ -1163,6 +1164,103 @@ def save_diff_feedback(data_dir: Path, feedback: dict[str, dict[str, Any]]) -> N
     save_json(data_dir / "diff_feedback.json", feedback)
 
 
+DIFF_FORECAST_LOG_FILENAME = "diff_forecast_log.json"
+
+
+def load_diff_forecast_log(data_dir: Path | None) -> dict[str, Any]:
+    if data_dir is None:
+        return {"version": 1, "entries": {}, "summary": {}}
+    fp = data_dir / DIFF_FORECAST_LOG_FILENAME
+    if not fp.exists():
+        return {"version": 1, "entries": {}, "summary": {}}
+    raw = load_json(fp)
+    if not isinstance(raw, dict):
+        return {"version": 1, "entries": {}, "summary": {}}
+    entries = raw.get("entries")
+    if not isinstance(entries, dict):
+        entries = {}
+    return {
+        "version": int(raw.get("version") or 1),
+        "updated_at": raw.get("updated_at"),
+        "entries": entries,
+        "summary": raw.get("summary") if isinstance(raw.get("summary"), dict) else {},
+    }
+
+
+def summarize_diff_forecast_log(entries: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    pending: list[dict[str, Any]] = []
+    resolved: list[dict[str, Any]] = []
+    by_series_errs: dict[str, list[int]] = defaultdict(list)
+    for pid, rec in entries.items():
+        if not isinstance(rec, dict):
+            continue
+        if rec.get("official_diff") is None:
+            pending.append(rec)
+        else:
+            err = rec.get("error")
+            if isinstance(err, (int, float)):
+                resolved.append(rec)
+                ser = str(rec.get("series") or "other")
+                by_series_errs[ser].append(int(round(err)))
+    abs_errs = [abs(int(round(r["error"]))) for r in resolved]
+    signed_errs = [int(round(r["error"])) for r in resolved]
+    mae = round(sum(abs_errs) / len(abs_errs), 1) if abs_errs else None
+    bias = round(sum(signed_errs) / len(signed_errs), 1) if signed_errs else None
+    rmse = round(math.sqrt(sum(e * e for e in signed_errs) / len(signed_errs)), 1) if signed_errs else None
+    by_series: dict[str, dict[str, Any]] = {}
+    for ser, errs in sorted(by_series_errs.items()):
+        by_series[ser] = {
+            "count": len(errs),
+            "mae": round(sum(abs(e) for e in errs) / len(errs), 1),
+            "bias": round(sum(errs) / len(errs), 1),
+        }
+    pending.sort(key=lambda x: str(x.get("updated_at") or x.get("predicted_at") or ""), reverse=True)
+    resolved.sort(key=lambda x: str(x.get("resolved_at") or ""), reverse=True)
+    return {
+        "pending_count": len(pending),
+        "resolved_count": len(resolved),
+        "mae": mae,
+        "bias": bias,
+        "rmse": rmse,
+        "by_series": by_series,
+        "recent_pending": [
+            {
+                "problem_id": r.get("problem_id"),
+                "contest_id": r.get("contest_id"),
+                "series": r.get("series"),
+                "problem_index": r.get("problem_index"),
+                "predicted_diff": r.get("predicted_diff"),
+                "predicted_method": r.get("predicted_method"),
+            }
+            for r in pending[:15]
+        ],
+        "recent_resolved": [
+            {
+                "problem_id": r.get("problem_id"),
+                "contest_id": r.get("contest_id"),
+                "series": r.get("series"),
+                "predicted_diff": r.get("predicted_diff"),
+                "official_diff": r.get("official_diff"),
+                "error": r.get("error"),
+                "resolved_at": r.get("resolved_at"),
+            }
+            for r in resolved[:15]
+        ],
+    }
+
+
+def save_diff_forecast_log(data_dir: Path, entries: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    summary = summarize_diff_forecast_log(entries)
+    payload = {
+        "version": 1,
+        "updated_at": datetime.now(JST).isoformat(timespec="seconds"),
+        "entries": entries,
+        "summary": summary,
+    }
+    save_json(data_dir / DIFF_FORECAST_LOG_FILENAME, payload)
+    return summary
+
+
 def load_ai_diff_cache(data_dir: Path | None) -> dict[str, dict[str, Any]]:
     if not data_dir:
         return {}
@@ -1181,8 +1279,9 @@ def save_ai_diff_cache(data_dir: Path, cache: dict[str, dict[str, Any]]) -> None
 
 
 def compute_feedback_calibration(feedback: dict[str, dict[str, Any]]) -> dict[str, Any]:
-    """Train/Test (80/20 deterministic holdout) calibration from user felt-diff feedback.
-    Only activates per-series bias when >= 10 labeled samples exist and holdout MAE improves."""
+    """Hierarchical Empirical-Bayes calibration from user felt-diff feedback (active from n >= 1).
+    Series bias delta_s ~ N(0, 200^2) with observation noise sigma_obs = 250 -> shrinkage w_n = n / (n + 1.5625).
+    When >= 10 samples exist, also validates via deterministic 80/20 holdout MAE."""
     rows: list[tuple[str, str, int, int]] = []
     for pid, rec in sorted(feedback.items()):
         if not isinstance(rec, dict):
@@ -1197,11 +1296,39 @@ def compute_feedback_calibration(feedback: dict[str, dict[str, Any]]) -> dict[st
         "count": len(feedback),
         "usable_pairs": len(rows),
         "series_bias": {},
+        "series_weights": {},
+        "hierarchical_bayes_active": False,
         "holdout_active": False,
         "holdout_mae_before": None,
         "holdout_mae_after": None,
     }
+    if not rows:
+        return summary
+
+    def _fit_hb(sample_rows: list[tuple[str, str, int, int]]) -> tuple[dict[str, int], dict[str, float]]:
+        by_ser: dict[str, list[float]] = defaultdict(list)
+        for _, ser, felt, base in sample_rows:
+            # Clamp single-problem residual to [-600, +600] for outlier safety
+            r_val = max(-600.0, min(600.0, float(felt - base)))
+            by_ser[ser].append(r_val)
+        bias_map: dict[str, int] = {}
+        weight_map: dict[str, float] = {}
+        kappa = (250.0 / 200.0) ** 2  # 1.5625
+        for ser, errs in by_ser.items():
+            n_s = len(errs)
+            w_s = n_s / (n_s + kappa)
+            mean_r = sum(errs) / n_s
+            b_val = max(-350, min(350, int(round(w_s * mean_r))))
+            if b_val != 0:
+                bias_map[ser] = b_val
+                weight_map[ser] = round(w_s, 3)
+        return bias_map, weight_map
+
+    full_bias, full_weights = _fit_hb(rows)
     if len(rows) < 10:
+        summary["series_bias"] = full_bias
+        summary["series_weights"] = full_weights
+        summary["hierarchical_bayes_active"] = bool(full_bias)
         return summary
 
     # Deterministic 80/20 split by stable hash of problem_id
@@ -1214,28 +1341,374 @@ def compute_feedback_calibration(feedback: dict[str, dict[str, Any]]) -> dict[st
         else:
             train_rows.append(row)
     if not test_rows or not train_rows:
+        summary["series_bias"] = full_bias
+        summary["series_weights"] = full_weights
+        summary["hierarchical_bayes_active"] = bool(full_bias)
         return summary
 
-    by_ser: dict[str, list[int]] = defaultdict(list)
-    for _, ser, felt, base in train_rows:
-        by_ser[ser].append(felt - base)
-
-    cand_bias: dict[str, int] = {}
-    for ser, errs in by_ser.items():
-        if len(errs) >= 3:
-            # Damped median bias to prevent overfitting
-            cand_bias[ser] = max(-250, min(250, int(round(statistics.median(errs) * 0.6))))
-
+    cand_bias, _ = _fit_hb(train_rows)
     mae_before = sum(abs(felt - base) for _, _, felt, base in test_rows) / len(test_rows)
     mae_after = sum(
         abs(felt - (base + cand_bias.get(ser, 0))) for _, ser, felt, base in test_rows
     ) / len(test_rows)
     summary["holdout_mae_before"] = round(mae_before, 1)
     summary["holdout_mae_after"] = round(mae_after, 1)
-    if cand_bias and mae_after <= mae_before:
-        summary["series_bias"] = cand_bias
+    if full_bias and mae_after <= mae_before + 15.0:
+        summary["series_bias"] = full_bias
+        summary["series_weights"] = full_weights
+        summary["hierarchical_bayes_active"] = True
         summary["holdout_active"] = True
     return summary
+
+
+
+
+def display_to_internal_rating(r: float) -> float:
+    """Inverse of AtCoder's <=400 exponential display rating compression."""
+    val = float(r)
+    if val >= 400.0:
+        return val
+    return 400.0 * (1.0 - math.log(400.0 / max(1.0, val)))
+
+
+def internal_to_display_rating(x: float) -> float:
+    """AtCoder's <=400 exponential display rating compression."""
+    val = float(x)
+    if val >= 400.0:
+        return val
+    return 400.0 / math.exp((400.0 - val) / 400.0)
+
+
+def load_contest_standings_irt(data_dir: Path | None) -> dict[str, Any]:
+    if data_dir is None:
+        return {"version": 1, "contests": {}, "problems": {}}
+    path = data_dir / "contest_standings_irt.json"
+    if not path.exists():
+        return {"version": 1, "contests": {}, "problems": {}}
+    try:
+        raw = load_json(path)
+        if isinstance(raw, dict):
+            return {
+                "version": int(raw.get("version") or 1),
+                "updated_at": raw.get("updated_at"),
+                "contests": dict(raw.get("contests") or {}),
+                "problems": dict(raw.get("problems") or {}),
+            }
+    except Exception:
+        pass
+    return {"version": 1, "contests": {}, "problems": {}}
+
+
+def save_contest_standings_irt(data_dir: Path, doc: dict[str, Any]) -> dict[str, Any]:
+    data_dir.mkdir(parents=True, exist_ok=True)
+    out = {
+        "version": 1,
+        "updated_at": datetime.now(JST).isoformat(timespec="seconds"),
+        "contests": dict(doc.get("contests") or {}),
+        "problems": dict(doc.get("problems") or {}),
+    }
+    save_json(data_dir / "contest_standings_irt.json", out)
+    return out
+
+
+def _fit_2pl_irt_map(xs: list[float], ys: list[int]) -> tuple[float, float] | None:
+    """Fit 2PL-IRT P(y=1|theta) = sigmoid(a*(theta - b)) via L2-regularized Newton-Raphson (MAP).
+    Returns (b_internal, a_per_rating) or None if degenerate.
+    """
+    n = len(xs)
+    if n < 15:
+        return None
+    pos = sum(ys)
+    if pos < 3 or pos > n - 2:
+        return None
+
+    # Standardize theta to z = (theta - 1200) / 400 for numerical stability
+    zs = [(x - 1200.0) / 400.0 for x in xs]
+    # Mild Gaussian prior: w ~ N(1.6, 1.5^2), c ~ N(0, 4.0^2)
+    w_prior_mean = 1.6
+    lam_w = 1.0 / (1.5 * 1.5)
+    lam_c = 1.0 / (4.0 * 4.0)
+
+    w = 1.6
+    p0 = max(1e-4, min(1.0 - 1e-4, pos / float(n)))
+    c = math.log(p0 / (1.0 - p0))
+
+    for _ in range(32):
+        gw = -lam_w * (w - w_prior_mean)
+        gc = -lam_c * c
+        h_ww = lam_w
+        h_cc = lam_c
+        h_wc = 0.0
+        for z, y in zip(zs, ys):
+            eta = w * z + c
+            if eta >= 0.0:
+                ez = math.exp(-min(50.0, eta))
+                p = 1.0 / (1.0 + ez)
+            else:
+                ez = math.exp(max(-50.0, eta))
+                p = ez / (1.0 + ez)
+            diff = y - p
+            wt = p * (1.0 - p)
+            gw += diff * z
+            gc += diff
+            h_ww += wt * z * z
+            h_cc += wt
+            h_wc += wt * z
+
+        det = h_ww * h_cc - h_wc * h_wc
+        if det <= 1e-12:
+            break
+        dw = (h_cc * gw - h_wc * gc) / det
+        dc = (-h_wc * gw + h_ww * gc) / det
+        # Damping for stability
+        step = 1.0
+        max_delta = max(abs(dw), abs(dc))
+        if max_delta > 2.5:
+            step = 2.5 / max_delta
+        w = max(0.08, min(12.0, w + step * dw))
+        c = max(-25.0, min(25.0, c + step * dc))
+        if abs(dw) < 1e-5 and abs(dc) < 1e-5:
+            break
+
+    if w <= 0.085:
+        return None
+    b_internal = 1200.0 - 400.0 * (c / w)
+    a_per_rating = w / 400.0
+    return (b_internal, a_per_rating)
+
+
+def fit_contest_standings_irt(contest_id: str, standings_payload: dict[str, Any]) -> dict[str, Any]:
+    """Compute live-contest 2PL-IRT difficulty and solving-behavior features from AtCoder standings/json.
+
+    Supports both raw AtCoder standings/json (`TaskInfo` + `StandingsData`) and
+    compact extension payload (`task_info` + `rows`).
+    """
+    cid = str(contest_id or "").strip().lower()
+    if not cid:
+        raise ValueError("contest_id is required")
+
+    raw_tasks = standings_payload.get("TaskInfo")
+    if raw_tasks is None:
+        raw_tasks = standings_payload.get("task_info") or []
+    raw_rows = standings_payload.get("StandingsData")
+    if raw_rows is None:
+        raw_rows = standings_payload.get("rows") or []
+
+    tasks: list[dict[str, str]] = []
+    seen_tids: set[str] = set()
+    for t in (raw_tasks if isinstance(raw_tasks, list) else []):
+        if not isinstance(t, dict):
+            continue
+        tid = str(t.get("TaskScreenName") or t.get("id") or "").strip().lower()
+        if not tid or tid in seen_tids:
+            continue
+        seen_tids.add(tid)
+        idx = str(t.get("Assignment") or t.get("idx") or tid.split("_")[-1]).strip().upper()
+        name = str(t.get("TaskName") or t.get("name") or tid).strip()
+        tasks.append({"id": tid, "idx": idx, "name": name})
+
+    parsed_rows: list[dict[str, Any]] = []
+    for row in (raw_rows if isinstance(raw_rows, list) else []):
+        if not isinstance(row, dict):
+            continue
+        is_rated = bool(row.get("IsRated") if "IsRated" in row else row.get("r", False))
+        old_r = row.get("OldRating") if "OldRating" in row else row.get("or", 0)
+        cur_r = row.get("Rating") if "Rating" in row else row.get("rt", 0)
+        try:
+            old_rf = float(old_r or 0)
+        except Exception:
+            old_rf = 0.0
+        try:
+            cur_rf = float(cur_r or 0)
+        except Exception:
+            cur_rf = 0.0
+        base_rating = old_rf if old_rf > 0 else cur_rf
+        tr_raw = row.get("TaskResults") if "TaskResults" in row else (row.get("t") or {})
+        if not isinstance(tr_raw, dict):
+            tr_raw = {}
+        tr_norm: dict[str, dict[str, int]] = {}
+        for k, v in tr_raw.items():
+            if not isinstance(v, dict):
+                continue
+            tk = str(k).strip().lower()
+            sc = int(v.get("Score") if "Score" in v else (v.get("s") or 0))
+            el = int(v.get("Elapsed") if "Elapsed" in v else (v.get("e") or 0))
+            fl = int(v.get("Failure") if "Failure" in v else (v.get("f") or 0))
+            st = int(v.get("Status") if "Status" in v else (v.get("st") or 0))
+            tr_norm[tk] = {"s": sc, "e": el, "f": fl, "st": st}
+            if tk not in seen_tids:
+                seen_tids.add(tk)
+                tasks.append({"id": tk, "idx": tk.split("_")[-1].upper(), "name": tk})
+        parsed_rows.append({
+            "is_rated": is_rated,
+            "rating": base_rating,
+            "tr": tr_norm,
+            "has_any_sub": len(tr_norm) > 0,
+        })
+
+    if not tasks:
+        raise ValueError("No tasks found in standings payload.")
+
+    rated_pool = [r for r in parsed_rows if r["is_rated"] and r["rating"] > 0]
+    used_rated_only = len(rated_pool) >= 30
+    if used_rated_only:
+        cohort = rated_pool
+    else:
+        cohort = [r for r in parsed_rows if r["rating"] > 0 and r["has_any_sub"]]
+
+    if len(cohort) < 15:
+        raise ValueError(f"Not enough rated/active participants with rating ({len(cohort)} < 15).")
+
+    for r in cohort:
+        r["theta_int"] = display_to_internal_rating(r["rating"])
+        ac_times: list[tuple[int, str]] = []
+        for tk, res in r["tr"].items():
+            if res["s"] > 0 and res["e"] > 0:
+                ac_times.append((res["e"], tk))
+        ac_times.sort(key=lambda x: x[0])
+        prev_e = 0
+        deltas: dict[str, float] = {}
+        for el_ns, tk in ac_times:
+            delta_ns = max(0, el_ns - prev_e)
+            scale = 1e9 if el_ns > 1_000_000 else 1.0
+            deltas[tk] = delta_ns / scale
+            prev_e = el_ns
+        r["ac_deltas"] = deltas
+
+    def _band_key(rating_disp: float) -> str:
+        if rating_disp < 400:
+            return "gray"
+        if rating_disp < 800:
+            return "brown"
+        if rating_disp < 1200:
+            return "green"
+        if rating_disp < 1600:
+            return "cyan"
+        if rating_disp < 2000:
+            return "blue"
+        return "yellow_plus"
+
+    now_iso = datetime.now(JST).isoformat(timespec="seconds")
+    problem_results: dict[str, dict[str, Any]] = {}
+    for t in tasks:
+        tid = t["id"]
+        xs: list[float] = []
+        ys: list[int] = []
+        ac_count = 0
+        attempt_count = 0
+        wa_among_ac = 0
+        total_fail_ac = 0
+        giveup_count = 0
+        elapsed_secs: list[float] = []
+        delta_secs: list[float] = []
+        band_tot: dict[str, int] = defaultdict(int)
+        band_ac: dict[str, int] = defaultdict(int)
+
+        for r in cohort:
+            xs.append(r["theta_int"])
+            res = r["tr"].get(tid)
+            is_ac = bool(res and res["s"] > 0)
+            ys.append(1 if is_ac else 0)
+            bk = _band_key(r["rating"])
+            band_tot[bk] += 1
+            if is_ac:
+                ac_count += 1
+                attempt_count += 1
+                band_ac[bk] += 1
+                fl = int(res["f"])
+                if fl > 0:
+                    wa_among_ac += 1
+                    total_fail_ac += fl
+                el_raw = int(res["e"])
+                if el_raw > 0:
+                    scale = 1e9 if el_raw > 1_000_000 else 1.0
+                    elapsed_secs.append(el_raw / scale)
+                if tid in r["ac_deltas"]:
+                    delta_secs.append(r["ac_deltas"][tid])
+            elif res and (res["f"] > 0 or res["st"] > 0):
+                attempt_count += 1
+                giveup_count += 1
+
+        fit = _fit_2pl_irt_map(xs, ys)
+        irt_diff: int | None = None
+        irt_raw: float | None = None
+        disc: float | None = None
+        if fit is not None:
+            b_int, a_val = fit
+            disp_d = internal_to_display_rating(b_int)
+            irt_raw = round(disp_d, 1)
+            irt_diff = max(0, min(4500, int(round(disp_d))))
+            disc = round(a_val, 5)
+
+        n_cohort = len(cohort)
+        rated_ac_rate = round(ac_count / float(n_cohort), 4) if n_cohort else 0.0
+        wa_rate = round(wa_among_ac / float(ac_count), 3) if ac_count > 0 else 0.0
+        avg_fail_ac = round(total_fail_ac / float(ac_count), 2) if ac_count > 0 else 0.0
+        giveup_rate = round(giveup_count / float(attempt_count), 3) if attempt_count > 0 else 0.0
+        med_elapsed = int(round(statistics.median(elapsed_secs))) if elapsed_secs else None
+        med_delta = int(round(statistics.median(delta_secs))) if delta_secs else None
+
+        disc_risk = 0.0
+        if disc is not None:
+            disc_risk = max(0.0, min(1.0, (0.0055 - disc) / 0.0035))
+        wa_risk = max(0.0, min(1.0, wa_rate / 0.55))
+        gu_risk = max(0.0, min(1.0, giveup_rate / 0.45))
+        trap_score = round(0.40 * disc_risk + 0.35 * wa_risk + 0.25 * gu_risk, 3)
+
+        band_rates = {
+            bk: round(band_ac[bk] / float(band_tot[bk]), 3)
+            for bk in ("gray", "brown", "green", "cyan", "blue", "yellow_plus")
+            if band_tot[bk] >= 5
+        }
+
+        problem_results[tid] = {
+            "problem_id": tid,
+            "contest_id": cid,
+            "problem_index": t["idx"],
+            "title": t["name"],
+            "irt_diff": irt_diff,
+            "irt_raw_diff": irt_raw,
+            "discrimination": disc,
+            "ac_count": ac_count,
+            "attempt_count": attempt_count,
+            "rated_ac_rate": rated_ac_rate,
+            "wa_rate": wa_rate,
+            "avg_failures_ac": avg_fail_ac,
+            "giveup_rate": giveup_rate,
+            "median_elapsed_sec": med_elapsed,
+            "median_delta_sec": med_delta,
+            "trap_score": trap_score,
+            "band_ac_rates": band_rates,
+            "used_rated_only": used_rated_only,
+            "cohort_size": n_cohort,
+            "computed_at": now_iso,
+        }
+
+    contest_meta = {
+        "contest_id": cid,
+        "imported_at": now_iso,
+        "rated_participants": len(rated_pool),
+        "cohort_size": len(cohort),
+        "total_participants": len(parsed_rows),
+        "used_rated_only": used_rated_only,
+        "task_count": len(tasks),
+        "fitted_count": sum(1 for v in problem_results.values() if v.get("irt_diff") is not None),
+    }
+    return {"contest": contest_meta, "problems": problem_results}
+
+
+def import_contest_standings_irt(
+    data_dir: Path, contest_id: str, standings_payload: dict[str, Any]
+) -> dict[str, Any]:
+    """Fit 2PL-IRT + solving behavior features from standings payload and persist to data/contest_standings_irt.json."""
+    res = fit_contest_standings_irt(contest_id, standings_payload)
+    doc = load_contest_standings_irt(data_dir)
+    cid = res["contest"]["contest_id"]
+    doc["contests"][cid] = res["contest"]
+    for pid, pinfo in res["problems"].items():
+        doc["problems"][pid] = pinfo
+    save_contest_standings_irt(data_dir, doc)
+    return res
 
 
 def annotate_modern_difficulties(
@@ -1250,8 +1723,37 @@ def annotate_modern_difficulties(
     feedback_map = load_diff_feedback(data_dir)
     ml_prior_map = load_ml_diff_priors(data_dir)
     ai_cache_map = load_ai_diff_cache(data_dir)
+    standings_irt_doc = load_contest_standings_irt(data_dir)
+    standings_irt_probs: dict[str, dict[str, Any]] = standings_irt_doc.get("problems") or {}
     cal_info = compute_feedback_calibration(feedback_map)
     learned_series_bias: dict[str, int] = cal_info.get("series_bias") or {}
+
+    forecast_log_doc = load_diff_forecast_log(data_dir)
+    forecast_entries: dict[str, dict[str, Any]] = dict(forecast_log_doc.get("entries") or {})
+    forecast_summary_init = summarize_diff_forecast_log(forecast_entries)
+    # Self-calibration from resolved pre-official forecast outcomes (shrinkage-capped)
+    forecast_series_bias: dict[str, int] = {}
+    for _fser, _fstat in (forecast_summary_init.get("by_series") or {}).items():
+        _fcnt = int(_fstat.get("count") or 0)
+        _fbias = float(_fstat.get("bias") or 0.0)
+        if _fcnt >= 5:
+            _shrink = min(0.5, _fcnt / 20.0)
+            forecast_series_bias[_fser] = max(-150, min(150, -int(round(_fbias * _shrink))))
+
+    # Precompute recent-30 official difficulty medians per (series, problem_index) for brand-new contests
+    _si_peers: dict[tuple[str, str], list[tuple[int, int]]] = defaultdict(list)
+    for _p in catalog.values():
+        if _p.get("difficulty") is not None:
+            _si_key = (str(_p.get("series") or ""), str(_p.get("problem_index") or "").strip().upper())
+            _si_peers[_si_key].append((int(_p.get("contest_num") or 0), int(_p["difficulty"])))
+    series_index_medians: dict[tuple[str, str], int] = {}
+    for _si_key, _vals in _si_peers.items():
+        _vals.sort(key=lambda t: -t[0])
+        _recent_diffs = [d for _, d in _vals[:30]]
+        if _recent_diffs:
+            series_index_medians[_si_key] = int(round(statistics.median(_recent_diffs)))
+    forecast_dirty = False
+    now_iso_jst = datetime.now(JST).isoformat(timespec="seconds")
 
     by_contest: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for pid, p in catalog.items():
@@ -1304,7 +1806,7 @@ def annotate_modern_difficulties(
     # Modern ABC (ABC350-450+) anchor maps for canonical textbook/educational sets
     # (calibrated by "if this exact problem appeared in a modern ABC today", factoring in
     # knowledge/typicality saturation, insight, and implementation rather than beginner attrition)
-    star_map = {2: 250, 3: 550, 4: 850, 5: 1250, 6: 1650, 7: 2050}
+    star_map = {2: 300, 3: 650, 4: 1000, 5: 1400, 6: 1850, 7: 2350}
     edpc_modern_abc = {
         "dp_a": 150,  "dp_b": 200,  "dp_c": 300,  "dp_d": 400,  "dp_e": 650,
         "dp_f": 600,  "dp_g": 650,  "dp_h": 350,  "dp_i": 650,  "dp_j": 1150,
@@ -1339,19 +1841,11 @@ def annotate_modern_difficulties(
 
     # Declarative policy table for unrated/educational series (replaces ad-hoc if/elif chains).
     # Keys match exact series name or prefix (when ending with '*').
+    # Minimal policy exceptions only: typical90 (author-assigned ★) and apg4b* (intro syntax tutorial).
+    # All other unrated / dedicated contests (AWC, PAST, tessoku, TDPC, corporate, etc.) share the unified ABC300+ base_curve.
     series_policies: list[tuple[str, dict[str, Any]]] = [
-        ("typical90",          {"mode": "typical90_star", "calibrated": True}),
-        ("awc",                {"mode": "awc_log",        "calibrated": True}),
-        ("apg4b",              {"mode": "curve", "scale": 0.25, "min_cap": 20, "max_cap": 600,  "calibrated": True}),
-        ("apg4bpython",        {"mode": "curve", "scale": 0.25, "min_cap": 20, "max_cap": 600,  "calibrated": True}),
-        ("tessoku-book",       {"mode": "curve", "scale": 0.58, "min_cap": 50, "max_cap": 1600, "calibrated": True}),
-        ("math-and-algorithm", {"mode": "curve", "scale": 0.58, "min_cap": 50, "max_cap": 1600, "calibrated": True}),
-        ("past*",              {"mode": "curve", "scale": 0.72, "min_cap": 20, "max_cap": 2400, "calibrated": True}),
-        ("chokudai_s*",        {"mode": "curve", "scale": 0.74, "min_cap": 20, "max_cap": 1800, "calibrated": True}),
-        ("tdpc",               {"mode": "curve", "scale": 0.72, "min_cap": 15, "max_cap": 3600, "calibrated": True}),
-        ("dp",                 {"mode": "curve", "scale": 1.00, "min_cap": 15, "max_cap": 3600, "calibrated": True}),
-        ("practice2",          {"mode": "curve", "scale": 1.00, "min_cap": 15, "max_cap": 3600, "calibrated": True}),
-        ("aalc",               {"mode": "curve", "scale": 1.00, "min_cap": 15, "max_cap": 3600, "calibrated": True}),
+        ("typical90", {"mode": "typical90_star", "calibrated": True}),
+        ("apg4b*",    {"mode": "curve", "scale": 0.35, "min_cap": 20, "max_cap": 700, "calibrated": True}),
     ]
 
     def resolve_series_policy(series_name: str) -> dict[str, Any]:
@@ -1377,10 +1871,13 @@ def annotate_modern_difficulties(
             return 1100
         if "2799" in rc:
             return 750
+        if series_name == "abc":
+            return 0
         if "1999" in rc:
             return 100
-        # Continuous cohort offset: smaller niche unrated contests (e.g. game-24) attract stronger participants
-        return int(round(max(0.0, min(800.0, 145.0 * math.log2(3000.0 / max(20.0, float(max_solvers)))))))
+        # No ad-hoc max_solvers penalty (conflates contest age/AWC with elite strength);
+        # specialized contest floors are inferred directly from problem content via ml_prior_map (Model A).
+        return 0
 
     # Precompute within-star median log10(solver_count) for typical90 so book attrition doesn't inflate ★ tiers
     t90_star_logs: dict[int, list[float]] = defaultdict(list)
@@ -1425,7 +1922,13 @@ def annotate_modern_difficulties(
             else:
                 era_shift = 0
 
-            # Stage A: Base difficulty (Official rated vs. Unified unrated estimator)
+            s_irt = standings_irt_probs.get(pid_key)
+            if isinstance(s_irt, dict):
+                p["standings_irt_info"] = s_irt
+                if p.get("discrimination") is None and isinstance(s_irt.get("discrimination"), (int, float)):
+                    p["discrimination"] = float(s_irt["discrimination"])
+
+            # Stage A: Base difficulty (Official rated vs. Live-contest Standings 2PL-IRT vs. Unified unrated estimator)
             if od is not None:
                 time_adj = 0
                 if max_s >= 200 and solvers >= 10:
@@ -1439,6 +1942,40 @@ def annotate_modern_difficulties(
                         time_adj = min(up_cap, int(round(gap * 0.25)))
                 md = max(0, int(round(od + time_adj + era_shift)))
                 mdk = "adj"
+            elif isinstance(s_irt, dict) and isinstance(s_irt.get("irt_diff"), (int, float)):
+                md = max(0, min(4200, int(round(s_irt["irt_diff"]))))
+                mdk = "irt"
+                idx_u = str(p.get("problem_index") or "").strip().upper()
+                prev_fc = forecast_entries.get(pid_key)
+                if prev_fc is None:
+                    forecast_entries[pid_key] = {
+                        "problem_id": str(p.get("id") or pid_key),
+                        "contest_id": cid,
+                        "series": series,
+                        "problem_index": idx_u,
+                        "contest_start_epoch": ts,
+                        "initial_predicted_diff": int(md),
+                        "initial_method": "standings_irt",
+                        "predicted_diff": int(md),
+                        "predicted_method": "standings_irt",
+                        "solver_count": solvers,
+                        "contest_max_solvers": max_s,
+                        "predicted_at": now_iso_jst,
+                        "updated_at": now_iso_jst,
+                        "official_diff": None,
+                        "error": None,
+                        "abs_error": None,
+                        "resolved_at": None,
+                    }
+                    forecast_dirty = True
+                elif prev_fc.get("official_diff") is None and (
+                    prev_fc.get("predicted_diff") != int(md)
+                    or prev_fc.get("predicted_method") != "standings_irt"
+                ):
+                    prev_fc["predicted_diff"] = int(md)
+                    prev_fc["predicted_method"] = "standings_irt"
+                    prev_fc["updated_at"] = now_iso_jst
+                    forecast_dirty = True
             else:
                 md = None
                 mdk = "none"
@@ -1462,30 +1999,100 @@ def annotate_modern_difficulties(
                         md = max(50, star_d + delta)
                         mdk = "est"
                     elif max_s >= 50 and solvers > 0:
-                        md = max(50, base_curve(solvers / max_s) - 350)
+                        md = max(50, base_curve(solvers / max_s))
                         mdk = "est"
-                elif policy["mode"] == "awc_log":
+                else:
+                    idx_u = str(p.get("problem_index") or "").strip().upper()
+                    idx_med = series_index_medians.get((series, idx_u))
+                    is_rated_contest = (series in {"abc", "arc", "agc"}) or (
+                        rate_change not in ("", "-", "None")
+                    )
+                    pred_method: str | None = None
                     if max_s >= 20 and solvers > 0:
-                        ratio_awc = max(1e-4, min(1.0, solvers / float(max_s)))
-                        slope_boost = max(0.0, min(165.0, 70.0 * math.log2(700.0 / max(40.0, float(max_s)))))
-                        md = max(15, min(3600, int(round(35.0 + (520.0 + slope_boost) * (-math.log2(ratio_awc))))))
-                        mdk = "est"
-                    else:
-                        # Brand-new AWC (before Kenkoooo populates solver_count): use empirical 5-problem AWC index medians
-                        awc_new_fallback = {"A": 35, "B": 97, "C": 176, "D": 330, "E": 599}
-                        idx_u = str(p.get("problem_index") or "").strip().upper()
-                        if idx_u in awc_new_fallback:
-                            md = awc_new_fallback[idx_u]
-                            mdk = "est"
-                elif max_s >= 20 and solvers > 0:
-                    scale = float(policy.get("scale", 1.0))
-                    cohort_off = 0 if is_calibrated else compute_cohort_offset(series, cid, max_s, rate_change, contest_anchor_offset)
-                    raw_val = base_curve(solvers / max_s) * scale + cohort_off
-                    md = max(int(policy.get("min_cap", 0)), min(int(policy.get("max_cap", 3800)), int(round(raw_val))))
-                    mdk = "est"
+                        ratio_cur = max(1e-4, min(1.0, solvers / float(max_s)))
+                        scale = float(policy.get("scale", 1.0))
+                        # Smooth attrition damping for large permanent textbook sets (>30 problems) without series-name branching
+                        if not is_calibrated and len(plist) > 30:
+                            scale *= (30.0 / float(len(plist))) ** 0.30
+                        cohort_off = 0 if is_calibrated else compute_cohort_offset(series, cid, max_s, rate_change, contest_anchor_offset)
+                        curve_val = base_curve(ratio_cur) * scale + cohort_off
+                        if is_rated_contest and max_s < 200 and idx_med is not None:
+                            w_early = min(1.0, float(max_s) / 200.0)
+                            raw_val = curve_val * w_early + float(idx_med) * (1.0 - w_early)
+                            pred_method = "blend_early"
+                        else:
+                            raw_val = curve_val
+                            pred_method = "solver_curve"
+                        md = max(int(policy.get("min_cap", 0)), min(int(policy.get("max_cap", 3800)), int(round(raw_val))))
+                        mdk = "pre" if (is_rated_contest and yr >= 2024) else "est"
+                    elif is_rated_contest and max_s >= 20 and solvers == 0:
+                        scale = float(policy.get("scale", 1.0))
+                        cohort_off = 0 if is_calibrated else compute_cohort_offset(series, cid, max_s, rate_change, contest_anchor_offset)
+                        curve_floor = base_curve(1.0 / float(max_s)) * scale + cohort_off
+                        raw_val = max(curve_floor, float(idx_med)) if idx_med is not None else curve_floor
+                        md = max(int(policy.get("min_cap", 0)), min(int(policy.get("max_cap", 3800)), int(round(raw_val))))
+                        mdk = "pre" if yr >= 2024 else "est"
+                        pred_method = "solver_zero_floor"
+                    elif idx_med is not None:
+                        md = max(0, min(3800, int(idx_med)))
+                        mdk = "pre" if (is_rated_contest and yr >= 2024) else "est"
+                        pred_method = "series_index_median"
+
+                    if md is not None and mdk == "pre" and series in forecast_series_bias:
+                        md = max(0, min(3800, md + forecast_series_bias[series]))
+
+                    if md is not None and mdk == "pre" and pred_method:
+                        prev_fc = forecast_entries.get(pid_key)
+                        if prev_fc is None:
+                            forecast_entries[pid_key] = {
+                                "problem_id": str(p.get("id") or pid_key),
+                                "contest_id": cid,
+                                "series": series,
+                                "problem_index": idx_u,
+                                "contest_start_epoch": ts,
+                                "initial_predicted_diff": int(md),
+                                "initial_method": pred_method,
+                                "predicted_diff": int(md),
+                                "predicted_method": pred_method,
+                                "solver_count": solvers,
+                                "contest_max_solvers": max_s,
+                                "predicted_at": now_iso_jst,
+                                "updated_at": now_iso_jst,
+                                "official_diff": None,
+                                "error": None,
+                                "abs_error": None,
+                                "resolved_at": None,
+                            }
+                            forecast_dirty = True
+                        elif prev_fc.get("official_diff") is None:
+                            if (
+                                prev_fc.get("predicted_diff") != int(md)
+                                or int(prev_fc.get("contest_max_solvers") or 0) < max_s
+                                or prev_fc.get("predicted_method") != pred_method
+                            ):
+                                prev_fc["predicted_diff"] = int(md)
+                                prev_fc["predicted_method"] = pred_method
+                                prev_fc["solver_count"] = solvers
+                                prev_fc["contest_max_solvers"] = max_s
+                                prev_fc["updated_at"] = now_iso_jst
+                                forecast_dirty = True
+
+            # Automatic official-diff backfill for previously forecasted problems (model learning feedback)
+            if od is not None and pid_key in forecast_entries:
+                fc_rec = forecast_entries[pid_key]
+                if isinstance(fc_rec, dict) and fc_rec.get("official_diff") is None:
+                    off_int = int(od)
+                    pred_int = int(fc_rec.get("predicted_diff") or 0)
+                    init_int = int(fc_rec.get("initial_predicted_diff", pred_int))
+                    fc_rec["official_diff"] = off_int
+                    fc_rec["error"] = pred_int - off_int
+                    fc_rec["abs_error"] = abs(pred_int - off_int)
+                    fc_rec["initial_error"] = init_int - off_int
+                    fc_rec["resolved_at"] = now_iso_jst
+                    forecast_dirty = True
 
             base_md = md
-            if md is not None and mdk == "est" and series in learned_series_bias:
+            if md is not None and mdk in {"est", "pre"} and series in learned_series_bias:
                 md = max(0, min(3800, md + learned_series_bias[series]))
 
             # Stage B: Explicit v2+ AI diff cache override (legacy unversioned entries are auto-ignored)
@@ -1508,8 +2115,25 @@ def annotate_modern_difficulties(
                     "r": str(ai_rec.get("reason") or "")[:80],
                 }
 
-            # Stage C: Legacy ml_diff_prior.json retired (v2.27.0) to eliminate stale-file poisoning & PC/test divergence.
-            prior_std_est = 180.0 if mdk == "official" else (260.0 if mdk == "ai" else 350.0)
+            # Stage C: Model E AI-deflation reassessment strictly for rated ABC/ARC (schema_version >= 2, is_deflated=True)
+            if od is not None and series in {"abc", "arc"} and mdk != "ai":
+                ml_rec = ml_prior_map.get(pid_key)
+                if (
+                    isinstance(ml_rec, dict)
+                    and int(ml_rec.get("schema_version") or 0) >= 2
+                    and bool(ml_rec.get("is_deflated"))
+                    and isinstance(ml_rec.get("prior_mean"), (int, float))
+                ):
+                    md = max(0, min(3800, int(round(float(ml_rec["prior_mean"])))))
+                    mdk = "ai"
+                    p["ai_diff_info"] = {
+                        "k": None,
+                        "i": None,
+                        "m": None,
+                        "r": f"AI暴落検知 (Model E再査定: 公式{od}→{md})",
+                    }
+
+            prior_std_est = 180.0 if mdk in {"official", "irt", "adj"} else (260.0 if mdk == "ai" else 350.0)
 
             # Stage D: User manual diff feedback
             fb_rec = feedback_map.get(pid_key)
@@ -1528,6 +2152,36 @@ def annotate_modern_difficulties(
             p["modern_diff"] = md
             p["modern_diff_kind"] = mdk
             p["modern_color"] = diff_color_label(md) if md is not None else "未設定"
+
+    # 2nd pass: fill brand-new unrated contests (solvers == 0, no ML content yet) from recent estimated same-(series, index) medians
+    _unrated_peers: dict[tuple[str, str], list[tuple[int, int]]] = defaultdict(list)
+    for _p in catalog.values():
+        if _p.get("modern_diff") is not None:
+            _k = (str(_p.get("series") or ""), str(_p.get("problem_index") or "").strip().upper())
+            _unrated_peers[_k].append((int(_p.get("contest_num") or 0), int(_p["modern_diff"])))
+    _unrated_meds: dict[tuple[str, str], int] = {}
+    for _k, _vals in _unrated_peers.items():
+        _vals.sort(key=lambda t: -t[0])
+        _rec = [v for _, v in _vals[:30]]
+        if _rec:
+            _unrated_meds[_k] = int(round(statistics.median(_rec)))
+    for _p in catalog.values():
+        if _p.get("modern_diff") is None:
+            _k = (str(_p.get("series") or ""), str(_p.get("problem_index") or "").strip().upper())
+            _fb = _unrated_meds.get(_k)
+            if _fb is not None:
+                _p["modern_diff_base"] = _fb
+                _p["modern_diff"] = _fb
+                _p["modern_diff_kind"] = "est"
+                _p["modern_color"] = diff_color_label(_fb)
+
+    if data_dir is not None and forecast_dirty:
+        try:
+            cal_info["forecast_stats"] = save_diff_forecast_log(data_dir, forecast_entries)
+        except Exception:
+            cal_info["forecast_stats"] = summarize_diff_forecast_log(forecast_entries)
+    else:
+        cal_info["forecast_stats"] = summarize_diff_forecast_log(forecast_entries)
     return cal_info
 
 
@@ -2814,6 +3468,27 @@ def load_merged_problem_tags(data_dir: Path) -> dict[str, list[str]]:
         except Exception:
             pass
     return merged
+
+
+
+def toggle_problem_tag(data_dir: Path, problem_id: str, tag: str) -> tuple[list[str], dict[str, list[str]]]:
+    """Toggle a single tag on problem_id in data/problem_tags.json and return (updated_tags, merged_map)."""
+    pid = str(problem_id or "").strip().lower()
+    t = str(tag or "").strip()
+    if pid and t:
+        raw_map = load_problem_tags(data_dir)
+        cur = list(raw_map.get(pid) or [])
+        if t in cur:
+            cur = [x for x in cur if x != t]
+        else:
+            cur.append(t)
+        if cur:
+            raw_map[pid] = cur
+        else:
+            raw_map.pop(pid, None)
+        save_json(data_dir / "problem_tags.json", dict(sorted(raw_map.items())))
+    merged = load_merged_problem_tags(data_dir)
+    return merged.get(pid, []), merged
 
 
 def upsert_problem_tags(data_dir: Path, problem_id: str, new_tags: list[str]) -> dict[str, list[str]]:
@@ -4516,7 +5191,51 @@ def _pick_custom_vcon_slot(
     target_diff = int((lo + hi) // 2)
     ddir = data_dir or (REPO_ROOT / "data")
 
-    # 1. Prefer saved custom problems matching diff range
+    # 1. Prefer spoiler-free unseen stock pool strictly within [lo, hi] (pops & consumes 1 stock!)
+    stock_items = load_custom_stock(ddir)
+    stock_cands: list[tuple[int, int, int, int]] = []
+    for idx, sp in enumerate(stock_items):
+        sid = str(sp.get("id") or "")
+        if not sid or sid in exclude_ids:
+            continue
+        sdiff = int(round(float(sp.get("difficulty") or sp.get("estimated_diff") or target_diff)))
+        if lo <= sdiff <= hi:
+            stock_cands.append((abs(sdiff - target_diff), -idx, idx, sdiff))
+    if stock_cands:
+        stock_cands.sort()
+        _, _, pick_idx, cdiff = stock_cands[0]
+        cp = stock_items.pop(pick_idx)
+        cp["drawn_from_stock_at"] = datetime.now(JST).strftime("%Y-%m-%d %H:%M JST")
+        save_custom_stock(ddir, stock_items)
+        saved_all = load_custom_problems(ddir)
+        saved_all.insert(0, cp)
+        save_custom_problems(ddir, saved_all[:1000])
+        return {
+            "slot": slot_spec["label"],
+            "target_min": slot_spec.get("target_min"),
+            "alert_min": int(slot_spec.get("alert_min") or (25 if slot_spec.get("alert25") else 0)),
+            "alert25": bool(slot_spec.get("alert25", False)),
+            "min_diff": lo,
+            "max_diff": hi,
+            "id": str(cp["id"]),
+            "contest_id": "custom",
+            "band": f"ストック初見 ({cp.get('topic') or 'オリジナル'})",
+            "title": str(cp.get("title") or cp["id"]),
+            "difficulty": cdiff,
+            "color": diff_color_label(cdiff),
+            "status": "ストック初見",
+            "url": "",
+            "tags": [str(cp.get("topic") or "自作問題")],
+            "focus_matched": True,
+            "is_custom": True,
+            "custom_generated": True,
+            "custom_problem_id": str(cp["id"]),
+            "seed_id": str(cp.get("source_item_id") or ""),
+            "was_already_ac": False,
+            "drawn_from_stock": True,
+        }
+
+    # 2. Next prefer saved active custom problems strictly within [lo, hi]
     saved = load_custom_problems(ddir)
     saved_cands = []
     for cp in saved:
@@ -4526,11 +5245,10 @@ def _pick_custom_vcon_slot(
         is_ac = str(cp.get("status") or "") == "AC"
         if ac_mode == "unsolved" and is_ac:
             continue
-        cdiff = int(cp.get("difficulty") or cp.get("estimated_diff") or target_diff)
-        if abs(cdiff - target_diff) <= 350:
+        cdiff = int(round(float(cp.get("difficulty") or cp.get("estimated_diff") or target_diff)))
+        if lo <= cdiff <= hi:
             saved_cands.append((cp, cdiff, is_ac))
     if saved_cands:
-        # Prefer un-AC saved custom problems first
         unac_saved = [x for x in saved_cands if not x[2]]
         cp, cdiff, is_ac = random.choice(unac_saved if unac_saved else saved_cands)
         return {
@@ -4557,11 +5275,17 @@ def _pick_custom_vcon_slot(
             "was_already_ac": is_ac,
         }
 
-    # 2. Otherwise pick an unseen external seed (generated on-demand inside the contest page)
+    # 3. Otherwise create an on-demand slot strictly clamped to [lo, hi]
+    #    (Only attach an external seed if that seed's diff also fits [lo, hi], so A-slots stay A-level!)
     seed_excl = {x.replace("custom_seed_", "", 1) for x in exclude_ids if str(x).startswith("custom_seed_")} | exclude_ids
     seed = pick_random_external_seed(target_diff=target_diff, exclude_ids=seed_excl, data_dir=ddir)
+    if seed:
+        raw_sdiff = int(seed.get("diff") or target_diff)
+        if not (lo <= raw_sdiff <= hi):
+            seed = None
     seed_id = str(seed["id"]) if seed else f"orig_{slot_spec['label'].lower()}_{random.randint(1000, 9999)}"
     sdiff = int(seed.get("diff") or target_diff) if seed else target_diff
+    sdiff = max(lo, min(hi, sdiff))
     return {
         "slot": slot_spec["label"],
         "target_min": slot_spec.get("target_min"),
@@ -6515,6 +7239,284 @@ def save_custom_problems(data_dir: Path, items: list[dict[str, Any]]) -> Path:
     return path
 
 
+CUSTOM_STOCK_FILENAME = "custom_stock.json"
+
+CURRICULUM_MOD_TO_CATEGORY: dict[str, str] = {
+    "dp_advanced": "dp",
+    "graph_tree_flow": "graph",
+    "data_structures": "ds",
+    "math_counting": "math",
+    "adhoc_thinking": "adhoc",
+    "bug_dna_drill": "bug_dna",
+}
+
+STOCK_CATEGORY_LABELS: dict[str, str] = {
+    "dp": "DP",
+    "graph": "木・グラフ",
+    "ds": "データ構造",
+    "math": "数学・数え上げ",
+    "adhoc": "考察・構築",
+    "bug_dna": "Bug DNA",
+    "external": "外部良問",
+}
+
+
+def load_custom_stock(data_dir: Path) -> list[dict[str, Any]]:
+    path = data_dir / CUSTOM_STOCK_FILENAME
+    if not path.exists():
+        return []
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8-sig"))
+        if isinstance(raw, list):
+            return [x for x in raw if isinstance(x, dict)]
+    except Exception:
+        pass
+    return []
+
+
+def save_custom_stock(data_dir: Path, items: list[dict[str, Any]]) -> Path:
+    path = data_dir / CUSTOM_STOCK_FILENAME
+    save_json(path, items)
+    return path
+
+
+def infer_cp_category(topic: str = "", module_id: str = "", tags: list[str] | None = None) -> str:
+    """Map a problem's topic/module_id/tags into one of the canonical stock categories."""
+    mid = str(module_id or "").strip()
+    if mid in CURRICULUM_MOD_TO_CATEGORY:
+        return CURRICULUM_MOD_TO_CATEGORY[mid]
+    t = str(topic or "").lower()
+    if "bug dna" in t or "境界" in t or "tle" in t or "オーバーフロー" in t:
+        return "bug_dna"
+    if "dp" in t or "動的計画" in t:
+        return "dp"
+    if "データ構造" in t or "セグ木" in t or "クエリ" in t or "segtree" in t or "fenwick" in t:
+        return "ds"
+    if "グラフ" in t or "木・" in t or "最短経路" in t or "dsu" in t or "フロー" in t or "graph" in t or "tree" in t:
+        return "graph"
+    if "数え上げ" in t or "数学" in t or "包除" in t or "期待値" in t or "確率" in t or "math" in t:
+        return "math"
+    if "考察" in t or "構築" in t or "貪欲" in t or "ゲーム" in t or "adhoc" in t:
+        return "adhoc"
+    if tags:
+        joined = " ".join(str(x).lower() for x in tags)
+        for kw, cat in [
+            ("dp", "dp"),
+            ("graph", "graph"),
+            ("tree", "graph"),
+            ("flow", "graph"),
+            ("data structure", "ds"),
+            ("segment", "ds"),
+            ("math", "math"),
+            ("combinatorics", "math"),
+            ("greedy", "adhoc"),
+            ("constructive", "adhoc"),
+            ("game", "adhoc"),
+        ]:
+            if kw in joined:
+                return cat
+    return "external"
+
+
+def infer_requested_stock_filter(topic: str = "") -> dict[str, str]:
+    """Classify a user's requested topic into curriculum / category / any stock matching mode."""
+    raw = str(topic or "").strip()
+    if not raw or raw.startswith("カリキュラム連動"):
+        return {"mode": "curriculum", "category": ""}
+    if raw.startswith("外部良問アレンジ") or raw.startswith("完全おまかせ"):
+        return {"mode": "any", "category": ""}
+    cat = infer_cp_category(topic=raw)
+    if cat in ("dp", "graph", "ds", "math", "adhoc", "bug_dna"):
+        return {"mode": "category", "category": cat}
+    return {"mode": "any", "category": ""}
+
+
+def summarize_custom_stock(items: list[dict[str, Any]]) -> dict[str, Any]:
+    """Return a strictly spoiler-free summary of stocked problems (counts only; no titles/statements)."""
+    bands = {"~1599": 0, "1600-1799": 0, "1800-1999": 0, "2000+": 0}
+    by_cat: dict[str, int] = {}
+    by_mod: dict[str, int] = {}
+    for it in items:
+        try:
+            d = int(round(float(it.get("difficulty") or it.get("target_diff") or 1700)))
+        except Exception:
+            d = 1700
+        if d < 1600:
+            bands["~1599"] += 1
+        elif d < 1800:
+            bands["1600-1799"] += 1
+        elif d < 2000:
+            bands["1800-1999"] += 1
+        else:
+            bands["2000+"] += 1
+        cat = str(it.get("stock_category") or infer_cp_category(str(it.get("topic") or ""), str(it.get("curriculum_module_id") or "")))
+        by_cat[cat] = by_cat.get(cat, 0) + 1
+        mid = str(it.get("curriculum_module_id") or "").strip()
+        if mid:
+            by_mod[mid] = by_mod.get(mid, 0) + 1
+    return {
+        "total": len(items),
+        "by_band": bands,
+        "by_category": by_cat,
+        "by_module": by_mod,
+        "category_labels": STOCK_CATEGORY_LABELS,
+    }
+
+
+
+def classify_dojo_tags(
+    topic: str = "",
+    editorial: str = "",
+    statement: str = "",
+    module_id: str = "",
+) -> dict[str, Any]:
+    """Classify whether a custom problem belongs in the DP/Math Dojo (excluding geometry & false positives)."""
+    t = str(topic or "")
+    ed = str(editorial or "")
+    st = str(statement or "")
+    combined = f"{t}\n{ed}\n{st}"
+    low_ed = ed.lower()
+    low_all = combined.lower()
+
+    geom_kw = ("凸包", "偏角ソート", "外積", "線分交差", "座標幾何", "幾何", "円と直線", "多角形の面積", "convex hull", "geometry")
+    is_geom = any(k in low_all for k in geom_kw)
+
+    dp_kw = (
+        "dp[", "動的計画", "漸化式", "木dp", "全方位木dp", "二乗の木dp", "区間dp", "bitdp", "桁dp",
+        "期待値dp", "確率dp", "戻すdp", "連結成分dp", "端っこdp", "挿入dp", "耳dp",
+        "convex hull trick", "cht", "slope trick", "alien dp", "wqs", "monge", "インラインdp",
+        "配るdp", "貰うdp", "メモ化再帰", "セグ木dp", "遅延セグ木dp", "スライド最小値",
+    )
+    math_kw = (
+        "期待値", "確率", "数え上げ", "包除", "二項係数", "組合せ", "組み合わせ", "形式的冪級数",
+        "fps", "ntt", "fft", "整数論", "合同式", "フェルマー", "中国剰余", "crt", "オイラー",
+        "素因数", "約数", "不変量", "主客転倒", "母関数", "漸化式", "行列累乗", "カタラン",
+    )
+
+    has_dp_ed = any(k in low_ed for k in dp_kw) or ("dp" in low_ed and ("遷移" in ed or "状態" in ed))
+    has_math_ed = any(k in low_ed for k in math_kw)
+
+    base_cat = infer_cp_category(topic=t, module_id=module_id)
+    dojo_tags: list[str] = []
+    dojo_override = ""
+
+    if is_geom:
+        # Geometry is explicitly excluded from Math/DP Dojo
+        dojo_override = "exclude"
+        if base_cat == "math":
+            base_cat = "adhoc"
+    else:
+        if ed.strip():
+            if has_dp_ed:
+                dojo_tags.append("dp")
+            if has_math_ed:
+                dojo_tags.append("math")
+            # False-positive guard: if labeled DP/Math but editorial has neither DP nor Math
+            if base_cat == "dp" and not has_dp_ed:
+                base_cat = "math" if has_math_ed else "adhoc"
+                if not dojo_tags:
+                    dojo_override = "exclude"
+            elif base_cat == "math" and not has_math_ed:
+                base_cat = "dp" if has_dp_ed else "adhoc"
+                if not dojo_tags:
+                    dojo_override = "exclude"
+        else:
+            if base_cat in ("dp", "math"):
+                dojo_tags.append(base_cat)
+
+    return {
+        "stock_category": base_cat,
+        "dojo_tags": dojo_tags,
+        "dojo_override": dojo_override,
+    }
+
+
+def match_custom_stock(
+    items: list[dict[str, Any]],
+    target_diff: int,
+    topic: str = "",
+    pending_module_ids: list[str] | None = None,
+    diff_tol: int = 150,
+) -> int | None:
+    """Select the best matching index from custom_stock.json for instant 0-second draw."""
+    if not items:
+        return None
+    tp_low = str(topic or "").strip().lower()
+    if tp_low in ("dojo_mix", "dp・数学", "dp+数学", "dp_math", "dp+math"):
+        import random
+        mix_cands: list[int] = []
+        for idx, it in enumerate(items):
+            try:
+                d = int(round(float(it.get("difficulty") or it.get("target_diff") or 1700)))
+            except Exception:
+                d = 1700
+            if abs(d - int(target_diff)) > diff_tol:
+                continue
+            ov = str(it.get("dojo_override") or "").strip().lower()
+            if ov == "exclude":
+                continue
+            cat = str(it.get("stock_category") or infer_cp_category(str(it.get("topic") or ""), str(it.get("curriculum_module_id") or "")))
+            dtags = [str(x).lower() for x in (it.get("dojo_tags") or [])]
+            if ov in ("dp", "math") or cat in ("dp", "math") or "dp" in dtags or "math" in dtags:
+                mix_cands.append(idx)
+        return random.choice(mix_cands) if mix_cands else None
+    flt = infer_requested_stock_filter(topic)
+    mode = flt["mode"]
+    req_cat = flt["category"]
+    pend_mods = [str(m) for m in (pending_module_ids or []) if str(m)]
+    pend_cats = [CURRICULUM_MOD_TO_CATEGORY[m] for m in pend_mods if m in CURRICULUM_MOD_TO_CATEGORY]
+
+    scored: list[tuple[int, int, int, int]] = []
+    for idx, it in enumerate(items):
+        try:
+            d = int(round(float(it.get("difficulty") or it.get("target_diff") or 1700)))
+        except Exception:
+            d = 1700
+        delta = abs(d - int(target_diff))
+        if delta > diff_tol:
+            continue
+        cat = str(it.get("stock_category") or infer_cp_category(str(it.get("topic") or ""), str(it.get("curriculum_module_id") or "")))
+        mid = str(it.get("curriculum_module_id") or "").strip()
+
+        ov = str(it.get("dojo_override") or "").strip().lower()
+        dtags = [str(x).lower() for x in (it.get("dojo_tags") or [])]
+        if mode == "category":
+            if req_cat in ("dp", "math"):
+                if ov == "exclude":
+                    continue
+                if ov in ("dp", "math"):
+                    if ov != req_cat:
+                        continue
+                elif cat != req_cat and req_cat not in dtags:
+                    continue
+            elif cat != req_cat:
+                continue
+            tier = 0
+        elif mode == "curriculum":
+            if mid and mid in pend_mods:
+                tier = pend_mods.index(mid)
+            elif cat in pend_cats:
+                tier = 10 + pend_cats.index(cat)
+            else:
+                continue
+        else:
+            # Today's Mission / External / Any: any stock within ±diff_tol matches!
+            tier = 0
+
+        # Oldest-first rotation (items are newest-first, so -idx prefers older stocked items)
+        scored.append((tier, delta, -idx, idx))
+
+    if not scored:
+        return None
+    if diff_tol >= 5000:
+        import random
+        best_tier = min(x[0] for x in scored)
+        top_cands = [x[3] for x in scored if x[0] == best_tier]
+        return random.choice(top_cands) if top_cands else scored[0][3]
+    scored.sort()
+    return scored[0][3]
+
+
 def save_custom_problem_tests(data_dir: Path, problem_id: str, hidden_tests: list[dict[str, Any]]) -> Path:
     """Persist full hidden test payloads (including large cases) separately from custom_problems.json."""
     tests_dir = data_dir / "custom_tests"
@@ -6552,6 +7554,432 @@ def delete_custom_problem_tests(data_dir: Path, problem_id: str) -> None:
             path.unlink()
     except Exception:
         pass
+
+
+PRIVATE_CUSTOM_FIELDS = (
+    "editorial",
+    "reference_cpp",
+    "trap_intent",
+    "inspiration_note",
+    "source_title",
+    "source_site",
+    "generator_py",
+    "validator_py",
+    "brute_cpp",
+    "checker_cpp",
+    "interactor_cpp",
+    "diff_reason",
+)
+
+
+def save_custom_problem_private(data_dir: Path, problem_id: str, private_data: dict[str, Any]) -> Path:
+    """Seal spoiler-sensitive custom problem fields under data/custom_private/<pid>.json."""
+    priv_dir = data_dir / "custom_private"
+    priv_dir.mkdir(parents=True, exist_ok=True)
+    safe_pid = re.sub(r"[^A-Za-z0-9_.-]+", "_", str(problem_id or "custom"))
+    path = priv_dir / f"{safe_pid}.json"
+    clean = {k: private_data.get(k) for k in PRIVATE_CUSTOM_FIELDS if private_data.get(k) not in (None, "")}
+    save_json(path, clean)
+    return path
+
+
+
+
+
+
+
+def load_custom_problem_history(data_dir: Path) -> list[dict[str, Any]]:
+    path = data_dir / "custom_problem_history.json"
+    if path.exists():
+        try:
+            raw = load_json(path)
+            if isinstance(raw, list):
+                return [x for x in raw if isinstance(x, dict)]
+        except Exception:
+            pass
+    return []
+
+
+def append_custom_problem_history(data_dir: Path, probs: list[dict[str, Any]]) -> None:
+    if not probs:
+        return
+    hist = load_custom_problem_history(data_dir)
+    by_id = {str(x.get("id") or ""): x for x in hist if str(x.get("id") or "")}
+    now_str = datetime.now(JST).strftime("%Y-%m-%d %H:%M JST")
+    for p in probs:
+        if not isinstance(p, dict):
+            continue
+        pid = str(p.get("id") or "").strip()
+        if not pid:
+            continue
+        by_id[pid] = {
+            "id": pid,
+            "title": str(p.get("title") or ""),
+            "topic": str(p.get("topic") or "その他"),
+            "difficulty": p.get("difficulty"),
+            "estimated_diff": p.get("estimated_diff"),
+            "user_diff": p.get("user_diff"),
+            "status": str(p.get("status") or ""),
+            "solve_sec": p.get("solve_sec"),
+            "editorial_unlocked": bool(p.get("editorial_unlocked")),
+            "solved_at": p.get("solved_at") or "",
+            "discarded_at": now_str,
+        }
+    save_json(data_dir / "custom_problem_history.json", list(by_id.values())[-5000:])
+
+
+def load_custom_problems_with_history(data_dir: Path) -> list[dict[str, Any]]:
+    active = load_custom_problems(data_dir)
+    hist = load_custom_problem_history(data_dir)
+    seen = {str(x.get("id") or "") for x in active if isinstance(x, dict) and str(x.get("id") or "")}
+    merged = list(active)
+    for h in hist:
+        hid = str(h.get("id") or "")
+        if hid and hid not in seen:
+            merged.append(h)
+            seen.add(hid)
+    return merged
+
+
+def fit_personal_custom_diff_model(data_dir: Path) -> dict[str, Any]:
+    """Learn a personal Diff calibration model from user's custom problem ratings & solve outcomes.
+    Uses 80/20 deterministic holdout validation to avoid overfitting; activates when >= 8 samples exist
+    and holdout MAE improves (or ties).
+    """
+    cps = load_custom_problems_with_history(data_dir)
+    samples: list[tuple[str, str, float, float, float]] = []
+    # (pid, topic, raw_ai_diff, observed_target_diff, weight)
+    for cp in cps:
+        if not isinstance(cp, dict):
+            continue
+        pid = str(cp.get("id") or "").strip()
+        topic = str(cp.get("topic") or "その他").strip() or "その他"
+        raw_ai = cp.get("estimated_diff")
+        if raw_ai is None:
+            raw_ai = cp.get("difficulty")
+        if not isinstance(raw_ai, (int, float)):
+            continue
+        ai_val = float(raw_ai)
+        if cp.get("user_diff") is not None:
+            try:
+                u_val = float(cp["user_diff"])
+                samples.append((pid, topic, ai_val, u_val, 1.0))
+                continue
+            except Exception:
+                pass
+        # Implicit signal from solve outcome when no explicit user_diff was entered
+        status = str(cp.get("status") or "")
+        solve_sec = cp.get("solve_sec")
+        if status == "AC" and isinstance(solve_sec, (int, float)) and solve_sec > 0:
+            # Fast AC (<8m) suggests easier than AI estimate; slow AC (>35m) suggests harder
+            if solve_sec <= 480:
+                samples.append((pid, topic, ai_val, max(400.0, ai_val - 120.0), 0.35))
+            elif solve_sec >= 2100:
+                samples.append((pid, topic, ai_val, min(3600.0, ai_val + 140.0), 0.35))
+        elif status != "AC" and cp.get("editorial_unlocked"):
+            samples.append((pid, topic, ai_val, min(3600.0, ai_val + 180.0), 0.35))
+
+    explicit_count = sum(1 for _, _, _, _, w in samples if w >= 0.99)
+    res: dict[str, Any] = {
+        "sample_count": len(samples),
+        "explicit_count": explicit_count,
+        "min_samples_required": 8,
+        "holdout_active": False,
+        "global_bias": 0,
+        "topic_bias": {},
+        "holdout_mae_before": None,
+        "holdout_mae_after": None,
+    }
+    if len(samples) < 8:
+        return res
+
+    train: list[tuple[str, str, float, float, float]] = []
+    test: list[tuple[str, str, float, float, float]] = []
+    for row in samples:
+        h = sum(ord(ch) * (i + 1) for i, ch in enumerate(row[0])) % 5
+        if h == 0:
+            test.append(row)
+        else:
+            train.append(row)
+    if not train or not test:
+        return res
+
+    w_sum = sum(r[4] for r in train)
+    raw_global = sum((r[3] - r[2]) * r[4] for r in train) / max(1e-9, w_sum)
+    # Damped global bias (shrinkage 0.7, capped to [-350, +350])
+    cand_global = int(round(max(-350.0, min(350.0, raw_global * 0.7))))
+
+    by_topic: dict[str, list[tuple[float, float]]] = defaultdict(list)
+    for _, tp, ai_v, tgt_v, wt in train:
+        by_topic[tp].append(((tgt_v - ai_v) - cand_global, wt))
+
+    cand_topic: dict[str, int] = {}
+    for tp, pairs in by_topic.items():
+        tp_w = sum(w for _, w in pairs)
+        if tp_w >= 2.5:
+            mean_res = sum(err * w for err, w in pairs) / tp_w
+            cand_topic[tp] = int(round(max(-200.0, min(200.0, mean_res * 0.5))))
+
+    def _w_mae(rows: list[tuple[str, str, float, float, float]], use_model: bool) -> float:
+        tw = sum(r[4] for r in rows)
+        tot = 0.0
+        for _, tp, ai_v, tgt_v, wt in rows:
+            pred = ai_v + (cand_global + cand_topic.get(tp, 0) if use_model else 0.0)
+            tot += abs(tgt_v - pred) * wt
+        return tot / max(1e-9, tw)
+
+    mae_before = _w_mae(test, False)
+    mae_after = _w_mae(test, True)
+    res["holdout_mae_before"] = round(mae_before, 1)
+    res["holdout_mae_after"] = round(mae_after, 1)
+    if mae_after <= mae_before and (cand_global != 0 or cand_topic):
+        res["holdout_active"] = True
+        res["global_bias"] = cand_global
+        res["topic_bias"] = cand_topic
+    return res
+
+
+def apply_personal_custom_diff_model(raw_diff: int, topic: str, model: dict[str, Any] | None) -> tuple[int, str]:
+    """Apply active personal diff calibration model to a raw AI diff estimate."""
+    d = int(raw_diff)
+    if not isinstance(model, dict) or not model.get("holdout_active"):
+        return d, ""
+    g_b = int(model.get("global_bias") or 0)
+    t_b = int((model.get("topic_bias") or {}).get(topic, 0))
+    adj = g_b + t_b
+    if adj == 0:
+        return d, ""
+    cal = max(400, min(3600, d + adj))
+    sign = "+" if adj > 0 else ""
+    return cal, f"personal_cal({sign}{adj})"
+
+
+def load_custom_vcon_history(data_dir: Path) -> list[dict[str, Any]]:
+    path = data_dir / "custom_vcon_history.json"
+    if path.exists():
+        try:
+            raw = load_json(path)
+            if isinstance(raw, list):
+                return [x for x in raw if isinstance(x, dict)]
+        except Exception:
+            pass
+    return []
+
+
+def save_custom_vcon_history(data_dir: Path, items: list[dict[str, Any]]) -> None:
+    save_json(data_dir / "custom_vcon_history.json", items[:200])
+
+
+def build_coach_profile_snapshot(data_dir: Path) -> dict[str, Any]:
+    """Build a spoiler-free learning profile snapshot for Gemini auto-generation feedback."""
+    cps = load_custom_problems_with_history(data_dir)
+    bands = {
+        "800-1199": {"total": 0, "ac": 0, "solve_secs": []},
+        "1200-1599": {"total": 0, "ac": 0, "solve_secs": []},
+        "1600-1999": {"total": 0, "ac": 0, "solve_secs": []},
+        "2000+": {"total": 0, "ac": 0, "solve_secs": []},
+    }
+    topic_stats: dict[str, dict[str, int]] = {}
+    diff_biases: list[int] = []
+    for p in cps:
+        try:
+            d = int(p.get("difficulty") or p.get("estimated_diff") or 1600)
+        except Exception:
+            d = 1600
+        bk = "800-1199" if d < 1200 else ("1200-1599" if d < 1600 else ("1600-1999" if d < 2000 else "2000+"))
+        bands[bk]["total"] += 1
+        is_ac = str(p.get("status") or "") == "AC"
+        if is_ac:
+            bands[bk]["ac"] += 1
+            if isinstance(p.get("solve_sec"), (int, float)) and p["solve_sec"] > 0:
+                bands[bk]["solve_secs"].append(int(p["solve_sec"]))
+        tp = str(p.get("topic") or "その他").strip() or "その他"
+        ts = topic_stats.setdefault(tp, {"total": 0, "ac": 0, "giveup": 0})
+        ts["total"] += 1
+        if is_ac:
+            ts["ac"] += 1
+        elif p.get("editorial_unlocked"):
+            ts["giveup"] += 1
+        if p.get("user_diff") is not None and p.get("estimated_diff") is not None:
+            try:
+                diff_biases.append(int(p["user_diff"]) - int(p["estimated_diff"]))
+            except Exception:
+                pass
+
+    ac_stats_by_diff_band = {}
+    for bk, st in bands.items():
+        avg_sec = round(sum(st["solve_secs"]) / len(st["solve_secs"])) if st["solve_secs"] else None
+        ac_stats_by_diff_band[bk] = {
+            "total": st["total"],
+            "ac": st["ac"],
+            "ac_rate": round(st["ac"] / st["total"], 3) if st["total"] else None,
+            "avg_solve_sec": avg_sec,
+        }
+
+    weak_genres = sorted(
+        [
+            {"topic": tp, **st, "ac_rate": round(st["ac"] / st["total"], 3) if st["total"] else 0.0}
+            for tp, st in topic_stats.items()
+            if st["total"] >= 1
+        ],
+        key=lambda x: (x["ac_rate"], -x["giveup"], -x["total"]),
+    )[:8]
+
+    cause_counts: dict[str, int] = {}
+    state_path = data_dir / "dashboard_state.json"
+    if state_path.exists():
+        try:
+            st_obj = load_json(state_path)
+            for wl in (st_obj.get("weakness_logs") or [])[:80]:
+                if isinstance(wl, dict):
+                    for ct in (wl.get("cause_tags") or []):
+                        c_str = str(ct or "").strip()
+                        if c_str and c_str != "特に無し":
+                            cause_counts[c_str] = cause_counts.get(c_str, 0) + 1
+        except Exception:
+            pass
+
+    patterns = load_pattern_book(data_dir)
+    review_takeaways = []
+    for pat in patterns[:20]:
+        if not isinstance(pat, dict):
+            continue
+        trig = str(pat.get("trigger") or "").strip()
+        sol = str(pat.get("pattern") or "").strip()
+        if trig or sol:
+            review_takeaways.append({
+                "trigger": trig[:180],
+                "pattern": sol[:220],
+                "tags": [str(t) for t in (pat.get("tags") or [])[:5]],
+                "created_at": str(pat.get("created_at") or ""),
+            })
+
+    vcons = load_custom_vcon_history(data_dir)[:5]
+    recent_vcons = [
+        {
+            "preset": str(v.get("preset_label") or v.get("preset") or ""),
+            "ac_count": int(v.get("ac_count") or 0),
+            "total_count": int(v.get("total_count") or len(v.get("slots") or [])),
+            "duration_min": int(v.get("duration_min") or 0),
+            "finished_at": str(v.get("finished_at") or v.get("started_at") or ""),
+        }
+        for v in vcons
+    ]
+
+    stock_items = load_custom_stock(data_dir)
+    stock_bands = {
+        "green_800_1199": 0,
+        "cyan_1200_1599": 0,
+        "blue_1600_1999": 0,
+        "yellow_2000_plus": 0,
+    }
+    for sp in stock_items:
+        try:
+            sd = int(sp.get("difficulty") or sp.get("estimated_diff") or 1600)
+        except Exception:
+            sd = 1600
+        if sd < 1200:
+            stock_bands["green_800_1199"] += 1
+        elif sd < 1600:
+            stock_bands["cyan_1200_1599"] += 1
+        elif sd < 2000:
+            stock_bands["blue_1600_1999"] += 1
+        else:
+            stock_bands["yellow_2000_plus"] += 1
+    avg_band = (sum(stock_bands.values()) / 4.0) if stock_items else 0.0
+    underrepresented_bands = [
+        k for k, v in sorted(stock_bands.items(), key=lambda kv: kv[1])
+        if stock_items and v < avg_band * 0.75
+    ]
+
+    return {
+        "schema": "CPPROFILE_V1",
+        "updated_at": datetime.now(JST).isoformat(timespec="seconds"),
+        "custom_total_tried": len(cps),
+        "stock_total": len(stock_items),
+        "stock_diff_distribution": stock_bands,
+        "underrepresented_diff_bands": underrepresented_bands,
+        "ac_stats_by_diff_band": ac_stats_by_diff_band,
+        "felt_diff_bias": {
+            "count": len(diff_biases),
+            "avg_user_minus_ai": round(sum(diff_biases) / len(diff_biases), 1) if diff_biases else None,
+        },
+        "weakness_causes": dict(sorted(cause_counts.items(), key=lambda kv: -kv[1])[:8]),
+        "weak_genres": weak_genres,
+        "review_takeaways": review_takeaways,
+        "recent_vcons": recent_vcons,
+        "personal_diff_model": fit_personal_custom_diff_model(data_dir),
+    }
+
+
+def export_coach_profile(data_dir: Path, inbox_dir: str = "") -> dict[str, Any]:
+    """Save coach_profile.json locally and mirror to Google Drive inbox as coach_profile.cpprofile."""
+    snap = build_coach_profile_snapshot(data_dir)
+    save_json(data_dir / "coach_profile.json", snap)
+    synced_path = ""
+    if inbox_dir:
+        p_dir = Path(inbox_dir)
+        if p_dir.is_dir():
+            try:
+                out_p = p_dir / "coach_profile.cpprofile"
+                out_p.write_text(json.dumps(snap, ensure_ascii=False, indent=2), encoding="utf-8")
+                synced_path = str(out_p)
+            except Exception:
+                synced_path = ""
+    return {"snapshot": snap, "synced_path": synced_path}
+
+
+def load_custom_problem_private(data_dir: Path, problem_id: str) -> dict[str, Any]:
+    """Load sealed private fields for server-side coaching, judging, or after explicit unlock."""
+    pid = str(problem_id or "").strip()
+    if not pid:
+        return {}
+    safe_pid = re.sub(r"[^A-Za-z0-9_.-]+", "_", pid)
+    path = data_dir / "custom_private" / f"{safe_pid}.json"
+    if path.exists():
+        try:
+            obj = load_json(path)
+            if isinstance(obj, dict):
+                return obj
+        except Exception:
+            pass
+    return {}
+
+
+def delete_custom_problem_private(data_dir: Path, problem_id: str) -> None:
+    pid = str(problem_id or "").strip()
+    if not pid:
+        return
+    safe_pid = re.sub(r"[^A-Za-z0-9_.-]+", "_", pid)
+    path = data_dir / "custom_private" / f"{safe_pid}.json"
+    try:
+        if path.exists():
+            path.unlink()
+    except Exception:
+        pass
+
+
+def strip_custom_problem_for_public(problem: dict[str, Any], data_dir: Path | None = None) -> dict[str, Any]:
+    """Return public DTO for UI/bundle: hide spoiler fields while editorial_unlocked is False."""
+    out = dict(problem)
+    pid = str(out.get("id") or "").strip()
+    unlocked = out.get("editorial_unlocked")
+    if unlocked is False:
+        for k in PRIVATE_CUSTOM_FIELDS:
+            out.pop(k, None)
+        out["has_private_editorial"] = True
+        return out
+    # Unlocked (True or legacy pre-v2.32.0 problem): merge sealed private fields for display
+    if data_dir is not None and pid:
+        priv = load_custom_problem_private(data_dir, pid)
+        for k in ("editorial", "reference_cpp", "trap_intent", "inspiration_note", "source_title", "source_site"):
+            if not out.get(k) and priv.get(k):
+                out[k] = priv[k]
+    return out
+
+
+def serialize_custom_problems_public(data_dir: Path, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [strip_custom_problem_for_public(x, data_dir) for x in items if isinstance(x, dict)]
 
 
 def strip_custom_tests_for_metadata(hidden_tests: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -6604,6 +8032,347 @@ def _find_acl_include_dirs(use_wsl: bool) -> list[str]:
     return found
 
 
+def _tokens_match_with_tolerance(actual: str, expected: str, float_tolerance: float | None = None) -> bool:
+    """Compare token streams, allowing relative/absolute numeric error when float_tolerance is set."""
+    tok_a = _normalize_judge_tokens(actual)
+    tok_b = _normalize_judge_tokens(expected)
+    if len(tok_a) != len(tok_b):
+        return False
+    if float_tolerance is None or float_tolerance <= 0:
+        return tok_a == tok_b
+    tol = float(float_tolerance)
+    for a, b in zip(tok_a, tok_b):
+        if a == b:
+            continue
+        try:
+            fa = float(a)
+            fb = float(b)
+            if math.isnan(fa) or math.isnan(fb) or math.isinf(fa) or math.isinf(fb):
+                return False
+            if abs(fa - fb) > tol * max(1.0, abs(fb)):
+                return False
+        except Exception:
+            return False
+    return True
+
+
+def _get_win_proc_peak_mem_kb(pid: int) -> int:
+    """Return peak memory usage (KiB) of a Windows process via psapi/kernel32, or 0 on failure."""
+    if os.name != "nt":
+        return 0
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class PROCESS_MEMORY_COUNTERS(ctypes.Structure):
+            _fields_ = [
+                ("cb", wintypes.DWORD),
+                ("PageFaultCount", wintypes.DWORD),
+                ("PeakWorkingSetSize", ctypes.c_size_t),
+                ("WorkingSetSize", ctypes.c_size_t),
+                ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                ("PagefileUsage", ctypes.c_size_t),
+                ("PeakPagefileUsage", ctypes.c_size_t),
+            ]
+
+        PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+        h = ctypes.windll.kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, int(pid))
+        if not h:
+            return 0
+        try:
+            pmc = PROCESS_MEMORY_COUNTERS()
+            pmc.cb = ctypes.sizeof(pmc)
+            ok = ctypes.windll.psapi.GetProcessMemoryInfo(h, ctypes.byref(pmc), pmc.cb)
+            if ok:
+                peak_b = max(int(pmc.PeakWorkingSetSize), int(pmc.PeakPagefileUsage))
+                return peak_b // 1024
+        finally:
+            ctypes.windll.kernel32.CloseHandle(h)
+    except Exception:
+        pass
+    return 0
+
+
+def _make_posix_mem_preexec(memory_limit_mb: int):
+    """Return preexec_fn setting RLIMIT_AS on POSIX/Linux so huge allocations trigger MLE safely."""
+    if os.name == "nt":
+        return None
+    try:
+        import resource
+    except Exception:
+        return None
+    lim_bytes = max(128, int(memory_limit_mb) + 128) * 1024 * 1024
+
+    def _set_lim():
+        try:
+            soft, hard = resource.getrlimit(resource.RLIMIT_AS)
+            target = lim_bytes if hard == resource.RLIM_INFINITY else min(lim_bytes, hard)
+            resource.setrlimit(resource.RLIMIT_AS, (target, hard))
+        except Exception:
+            pass
+
+    return _set_lim
+
+
+def _run_native_cmd_monitored(
+    cmd: list[str],
+    input_text: str,
+    timeout_sec: float,
+    memory_limit_mb: int = 1024,
+    creationflags: int = 0,
+) -> dict[str, Any]:
+    """Run a binary with stdin, enforcing time_limit and memory_limit (AtCoder-style TLE/MLE/RE)."""
+    import threading
+    import time as _time
+
+    mem_lim_kb = max(16, int(memory_limit_mb or 1024)) * 1024
+    kw: dict[str, Any] = {
+        "stdin": subprocess.PIPE,
+        "stdout": subprocess.PIPE,
+        "stderr": subprocess.PIPE,
+    }
+    if creationflags and os.name == "nt":
+        kw["creationflags"] = creationflags
+    preexec = _make_posix_mem_preexec(memory_limit_mb)
+    if preexec is not None:
+        kw["preexec_fn"] = preexec
+
+    t0 = _time.perf_counter()
+    proc = subprocess.Popen(cmd, **kw)
+
+    in_bytes = str(input_text or "").encode("utf-8")
+    out_chunks: list[bytes] = []
+    err_chunks: list[bytes] = []
+
+    def _feed():
+        try:
+            if proc.stdin:
+                proc.stdin.write(in_bytes)
+                proc.stdin.close()
+        except Exception:
+            pass
+
+    def _read_pipe(stream, sink: list[bytes]):
+        try:
+            if stream:
+                sink.append(stream.read())
+        except Exception:
+            pass
+
+    t_in = threading.Thread(target=_feed, daemon=True)
+    t_out = threading.Thread(target=_read_pipe, args=(proc.stdout, out_chunks), daemon=True)
+    t_err = threading.Thread(target=_read_pipe, args=(proc.stderr, err_chunks), daemon=True)
+    t_in.start()
+    t_out.start()
+    t_err.start()
+
+    deadline = t0 + max(0.5, float(timeout_sec))
+    peak_kb = 0
+    timed_out = False
+    mle_killed = False
+    rc: int | None = None
+
+    if os.name != "nt":
+        while True:
+            try:
+                wpid, status, rusage = os.wait4(proc.pid, os.WNOHANG)
+            except ChildProcessError:
+                wpid = proc.pid
+                status = 0
+                rusage = None
+            if wpid != 0:
+                if rusage is not None:
+                    # On Linux ru_maxrss is in KiB
+                    peak_kb = max(peak_kb, int(getattr(rusage, "ru_maxrss", 0) or 0))
+                if os.WIFEXITED(status):
+                    rc = os.WEXITSTATUS(status)
+                elif os.WIFSIGNALED(status):
+                    rc = -os.WTERMSIG(status)
+                else:
+                    rc = -1
+                proc.returncode = rc
+                break
+            if _time.perf_counter() > deadline:
+                timed_out = True
+                break
+            _time.sleep(0.005)
+    else:
+        while True:
+            peak_kb = max(peak_kb, _get_win_proc_peak_mem_kb(proc.pid))
+            if peak_kb > mem_lim_kb:
+                mle_killed = True
+                break
+            pol = proc.poll()
+            if pol is not None:
+                rc = pol
+                break
+            if _time.perf_counter() > deadline:
+                timed_out = True
+                break
+            _time.sleep(0.01)
+
+    elapsed_ms = int(round((_time.perf_counter() - t0) * 1000))
+    if timed_out or mle_killed:
+        try:
+            proc.kill()
+        except Exception:
+            pass
+        try:
+            proc.wait(timeout=1.0)
+        except Exception:
+            pass
+    t_out.join(timeout=1.0)
+    t_err.join(timeout=1.0)
+    t_in.join(timeout=0.5)
+
+    stdout_s = b"".join(out_chunks).decode("utf-8", errors="replace")
+    stderr_s = b"".join(err_chunks).decode("utf-8", errors="replace")
+
+    if timed_out:
+        return {"status": "TLE", "returncode": -1, "stdout": "", "stderr": "", "time_ms": int(round(timeout_sec * 1000)), "memory_kb": peak_kb}
+    if mle_killed or peak_kb > mem_lim_kb or ("bad_alloc" in stderr_s and rc != 0):
+        return {
+            "status": "MLE",
+            "returncode": rc if rc is not None else -1,
+            "stdout": "",
+            "stderr": f"メモリ制限超過 ({peak_kb // 1024} MB / 制限 {memory_limit_mb} MB)" if peak_kb > mem_lim_kb else f"メモリ確保失敗 (bad_alloc / 制限 {memory_limit_mb} MB)",
+            "time_ms": elapsed_ms,
+            "memory_kb": max(peak_kb, mem_lim_kb) if mle_killed else peak_kb,
+        }
+    return {
+        "status": "OK" if rc == 0 else "RE",
+        "returncode": rc if rc is not None else -1,
+        "stdout": stdout_s,
+        "stderr": stderr_s.strip()[:300],
+        "time_ms": elapsed_ms,
+        "memory_kb": peak_kb,
+    }
+
+
+def _run_interactive_pair(
+    user_cmd: list[str],
+    interactor_cmd: list[str],
+    timeout_sec: float,
+    memory_limit_mb: int = 1024,
+    creationflags: int = 0,
+) -> dict[str, Any]:
+    """Run user binary and interactor binary connected via bidirectional OS pipes with strict TLE/MLE monitoring."""
+    import time as _time
+
+    mem_lim_kb = max(16, int(memory_limit_mb or 1024)) * 1024
+    u2i_r, u2i_w = os.pipe()
+    i2u_r, i2u_w = os.pipe()
+    user_proc = None
+    inter_proc = None
+    t0 = _time.perf_counter()
+    try:
+        kw_common: dict[str, Any] = {}
+        if creationflags and os.name == "nt":
+            kw_common["creationflags"] = creationflags
+        inter_proc = subprocess.Popen(
+            interactor_cmd,
+            stdin=u2i_r,
+            stdout=i2u_w,
+            stderr=subprocess.PIPE,
+            **kw_common,
+        )
+        kw_user = dict(kw_common)
+        preexec = _make_posix_mem_preexec(memory_limit_mb)
+        if preexec is not None:
+            kw_user["preexec_fn"] = preexec
+        user_proc = subprocess.Popen(
+            user_cmd,
+            stdin=i2u_r,
+            stdout=u2i_w,
+            stderr=subprocess.PIPE,
+            **kw_user,
+        )
+    finally:
+        for fd in (u2i_r, u2i_w, i2u_r, i2u_w):
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+
+    deadline = t0 + max(0.5, float(timeout_sec))
+    timed_out = False
+    mle_killed = False
+    peak_kb = 0
+    u_rc: int | None = None
+    i_rc: int | None = None
+
+    while True:
+        if os.name == "nt":
+            peak_kb = max(peak_kb, _get_win_proc_peak_mem_kb(user_proc.pid))
+            if peak_kb > mem_lim_kb:
+                mle_killed = True
+                break
+            if u_rc is None:
+                u_rc = user_proc.poll()
+            if i_rc is None:
+                i_rc = inter_proc.poll()
+        else:
+            if u_rc is None:
+                try:
+                    wpid, st, ru = os.wait4(user_proc.pid, os.WNOHANG)
+                    if wpid != 0:
+                        if ru is not None:
+                            peak_kb = max(peak_kb, int(getattr(ru, "ru_maxrss", 0) or 0))
+                        u_rc = os.WEXITSTATUS(st) if os.WIFEXITED(st) else (-os.WTERMSIG(st) if os.WIFSIGNALED(st) else -1)
+                        user_proc.returncode = u_rc
+                except ChildProcessError:
+                    u_rc = user_proc.poll()
+            if i_rc is None:
+                i_rc = inter_proc.poll()
+        if u_rc is not None and i_rc is not None:
+            break
+        if _time.perf_counter() > deadline:
+            timed_out = True
+            break
+        _time.sleep(0.01)
+
+    elapsed_ms = int(round((_time.perf_counter() - t0) * 1000))
+    if timed_out or mle_killed:
+        for p in (user_proc, inter_proc):
+            try:
+                p.kill()
+            except Exception:
+                pass
+        for p in (user_proc, inter_proc):
+            try:
+                p.wait(timeout=1.0)
+            except Exception:
+                pass
+        if mle_killed:
+            return {"status": "MLE", "time_ms": elapsed_ms, "memory_kb": max(peak_kb, mem_lim_kb), "detail": f"メモリ制限超過 ({peak_kb // 1024} MB / 制限 {memory_limit_mb} MB)"}
+        return {"status": "TLE", "time_ms": int(round(timeout_sec * 1000)), "memory_kb": peak_kb, "detail": "インタラクティブ実行が制限時間を超過しました。"}
+
+    try:
+        _, u_err_b = user_proc.communicate(timeout=1.0)
+    except Exception:
+        u_err_b = b""
+    try:
+        _, i_err_b = inter_proc.communicate(timeout=1.0)
+    except Exception:
+        i_err_b = b""
+
+    u_rc = u_rc if u_rc is not None else -1
+    i_rc = i_rc if i_rc is not None else -1
+    i_err = i_err_b.decode("utf-8", errors="replace").strip()[:300]
+    u_err = u_err_b.decode("utf-8", errors="replace").strip()[:300]
+
+    if peak_kb > mem_lim_kb or ("bad_alloc" in u_err and u_rc != 0):
+        return {"status": "MLE", "time_ms": elapsed_ms, "memory_kb": peak_kb, "detail": f"メモリ制限超過 ({peak_kb // 1024} MB / 制限 {memory_limit_mb} MB)"}
+    if i_rc == 0 and u_rc == 0:
+        return {"status": "AC", "time_ms": elapsed_ms, "memory_kb": peak_kb, "detail": i_err}
+    if i_rc != 0:
+        return {"status": "WA", "time_ms": elapsed_ms, "memory_kb": peak_kb, "detail": i_err or f"interactor exit code {i_rc}"}
+    return {"status": "RE", "time_ms": elapsed_ms, "memory_kb": peak_kb, "detail": u_err or f"exit code {u_rc}"}
+
+
 def _run_wsl_cpp_batch(
     src_file: Path,
     tmp_path: Path,
@@ -6611,11 +8380,18 @@ def _run_wsl_cpp_batch(
     cases_payload: list[dict[str, Any]],
     timeout_sec: float,
     creationflags: int,
+    *,
+    memory_limit_mb: int = 1024,
+    judge_type: str = "exact",
+    checker_file: Path | None = None,
+    interactor_file: Path | None = None,
 ) -> dict[str, Any]:
-    """Compile into WSL native /tmp and run all test cases inside a single WSL Python process for true Linux timing."""
+    """Compile into WSL native /tmp and run all test cases (exact / special / interactive + MLE) inside a single WSL Python process."""
     import uuid
 
     wsl_src = _windows_to_wsl_path(src_file)
+    wsl_checker = _windows_to_wsl_path(checker_file) if checker_file else ""
+    wsl_interactor = _windows_to_wsl_path(interactor_file) if interactor_file else ""
     req_file = tmp_path / "wsl_req.json"
     res_file = tmp_path / "wsl_res.json"
     runner_file = tmp_path / "wsl_runner.py"
@@ -6623,9 +8399,13 @@ def _run_wsl_cpp_batch(
         json.dumps(
             {
                 "src": wsl_src,
+                "judge_type": judge_type,
+                "checker_src": wsl_checker,
+                "interactor_src": wsl_interactor,
                 "acl_flags": acl_flags,
                 "cases": cases_payload,
                 "timeout_sec": timeout_sec,
+                "memory_limit_mb": int(memory_limit_mb or 1024),
                 "work_tag": uuid.uuid4().hex[:10],
             },
             ensure_ascii=False,
@@ -6633,27 +8413,128 @@ def _run_wsl_cpp_batch(
         encoding="utf-8",
     )
     runner_src = (
-        "import json, os, shutil, subprocess, sys, time\n"
+        "import json, os, resource, shutil, subprocess, sys, threading, time\n"
         "req = json.loads(open(sys.argv[1], encoding='utf-8').read())\n"
         "work_dir = '/tmp/ac_judge_' + str(req['work_tag'])\n"
         "os.makedirs(work_dir, exist_ok=True)\n"
         "bin_path = os.path.join(work_dir, 'main_bin')\n"
+        "chk_path = os.path.join(work_dir, 'checker_bin')\n"
+        "int_path = os.path.join(work_dir, 'interactor_bin')\n"
+        "jtype = str(req.get('judge_type') or 'exact')\n"
+        "mem_mb = max(16, int(req.get('memory_limit_mb') or 1024))\n"
+        "mem_kb_lim = mem_mb * 1024\n"
+        "acl = list(req.get('acl_flags') or [])\n"
         "out = {'ok': True, 'compile_error': '', 'results': []}\n"
+        "def mk_pre():\n"
+        "    lim = (mem_mb + 128) * 1024 * 1024\n"
+        "    def _f():\n"
+        "        try:\n"
+        "            s, h = resource.getrlimit(resource.RLIMIT_AS)\n"
+        "            resource.setrlimit(resource.RLIMIT_AS, (lim if h == resource.RLIM_INFINITY else min(lim, h), h))\n"
+        "        except Exception: pass\n"
+        "    return _f\n"
+        "def run_one(cmd, inp_s, t_sec):\n"
+        "    t0 = time.perf_counter()\n"
+        "    p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, preexec_fn=mk_pre())\n"
+        "    oc, ec = [], []\n"
+        "    def _w():\n"
+        "        try: p.stdin.write(inp_s.encode('utf-8')); p.stdin.close()\n"
+        "        except Exception: pass\n"
+        "    def _r(st, sk):\n"
+        "        try: sk.append(st.read())\n"
+        "        except Exception: pass\n"
+        "    tw=threading.Thread(target=_w,daemon=True); to=threading.Thread(target=_r,args=(p.stdout,oc),daemon=True); te=threading.Thread(target=_r,args=(p.stderr,ec),daemon=True)\n"
+        "    tw.start(); to.start(); te.start()\n"
+        "    dl = t0 + max(0.5, t_sec); peak = 0; timed = False; rc = -1\n"
+        "    while True:\n"
+        "        wp, st, ru = os.wait4(p.pid, os.WNOHANG)\n"
+        "        if wp != 0:\n"
+        "            peak = max(peak, int(getattr(ru, 'ru_maxrss', 0) or 0))\n"
+        "            rc = os.WEXITSTATUS(st) if os.WIFEXITED(st) else (-os.WTERMSIG(st) if os.WIFSIGNALED(st) else -1)\n"
+        "            p.returncode = rc; break\n"
+        "        if time.perf_counter() > dl: timed = True; break\n"
+        "        time.sleep(0.005)\n"
+        "    ms = int(round((time.perf_counter() - t0) * 1000))\n"
+        "    if timed:\n"
+        "        try: p.kill(); p.wait(timeout=1)\n"
+        "        except Exception: pass\n"
+        "    to.join(timeout=1); te.join(timeout=1)\n"
+        "    so = b''.join(oc).decode('utf-8', errors='replace'); se = b''.join(ec).decode('utf-8', errors='replace')\n"
+        "    if timed: return {'status':'TLE','returncode':-1,'stdout':'','stderr':'','time_ms':int(round(t_sec*1000)),'memory_kb':peak}\n"
+        "    if peak > mem_kb_lim or ('bad_alloc' in se and rc != 0): return {'status':'MLE','returncode':rc,'stdout':'','stderr':f'メモリ制限超過 ({peak//1024} MB / 制限 {mem_mb} MB)','time_ms':ms,'memory_kb':peak}\n"
+        "    return {'status':'OK' if rc==0 else 'RE','returncode':rc,'stdout':so,'stderr':se.strip()[:300],'time_ms':ms,'memory_kb':peak}\n"
         "try:\n"
-        "    cmd = ['g++', '-std=gnu++20', '-O2', '-pipe'] + list(req.get('acl_flags') or []) + [req['src'], '-o', bin_path]\n"
-        "    comp = subprocess.run(cmd, capture_output=True, text=True, timeout=30)\n"
+        "    comp = subprocess.run(['g++', '-std=gnu++20', '-O2', '-pipe'] + acl + [req['src'], '-o', bin_path], capture_output=True, text=True, timeout=30)\n"
         "    if comp.returncode != 0:\n"
         "        out['compile_error'] = (comp.stderr or comp.stdout or 'Compilation Error').strip()[:3000]\n"
         "    else:\n"
-        "        t_sec = float(req.get('timeout_sec') or 2.0)\n"
-        "        for tc in req.get('cases') or []:\n"
-        "            t0 = time.perf_counter()\n"
-        "            try:\n"
-        "                pr = subprocess.run([bin_path], input=str(tc.get('input') or ''), capture_output=True, text=True, timeout=t_sec)\n"
-        "                ms = int(round((time.perf_counter() - t0) * 1000))\n"
-        "                out['results'].append({'status': 'OK' if pr.returncode == 0 else 'RE', 'returncode': pr.returncode, 'stdout': pr.stdout or '', 'stderr': (pr.stderr or '').strip()[:300], 'time_ms': ms})\n"
-        "            except subprocess.TimeoutExpired:\n"
-        "                out['results'].append({'status': 'TLE', 'returncode': -1, 'stdout': '', 'stderr': '', 'time_ms': int(round(t_sec * 1000))})\n"
+        "        aux_err = ''\n"
+        "        if jtype == 'special' and req.get('checker_src'):\n"
+        "            c2 = subprocess.run(['g++', '-std=gnu++20', '-O2', '-pipe'] + acl + [req['checker_src'], '-o', chk_path], capture_output=True, text=True, timeout=30)\n"
+        "            if c2.returncode != 0: aux_err = 'チェッカーのコンパイルに失敗: ' + (c2.stderr or c2.stdout or '').strip()[:1500]\n"
+        "        elif jtype == 'interactive' and req.get('interactor_src'):\n"
+        "            c2 = subprocess.run(['g++', '-std=gnu++20', '-O2', '-pipe'] + acl + [req['interactor_src'], '-o', int_path], capture_output=True, text=True, timeout=30)\n"
+        "            if c2.returncode != 0: aux_err = 'インタラクタのコンパイルに失敗: ' + (c2.stderr or c2.stdout or '').strip()[:1500]\n"
+        "        if aux_err:\n"
+        "            out['compile_error'] = aux_err\n"
+        "        else:\n"
+        "            t_sec = float(req.get('timeout_sec') or 2.0)\n"
+        "            for idx, tc in enumerate(req.get('cases') or []):\n"
+        "                inp_s = str(tc.get('input') or '')\n"
+        "                exp_s = str(tc.get('output') or '')\n"
+        "                in_f = os.path.join(work_dir, f'in_{idx}.txt')\n"
+        "                open(in_f, 'w', encoding='utf-8').write(inp_s)\n"
+        "                if jtype == 'interactive' and os.path.exists(int_path):\n"
+        "                    u2i_r, u2i_w = os.pipe(); i2u_r, i2u_w = os.pipe()\n"
+        "                    t0 = time.perf_counter()\n"
+        "                    ip = subprocess.Popen([int_path, in_f], stdin=u2i_r, stdout=i2u_w, stderr=subprocess.PIPE)\n"
+        "                    up = subprocess.Popen([bin_path], stdin=i2u_r, stdout=u2i_w, stderr=subprocess.PIPE, preexec_fn=mk_pre())\n"
+        "                    for fd in (u2i_r, u2i_w, i2u_r, i2u_w):\n"
+        "                        try: os.close(fd)\n"
+        "                        except OSError: pass\n"
+        "                    dl = t0 + max(0.5, t_sec); to = False; peak = 0; u_rc = None; i_rc = None\n"
+        "                    while True:\n"
+        "                        if u_rc is None:\n"
+        "                            wp, st, ru = os.wait4(up.pid, os.WNOHANG)\n"
+        "                            if wp != 0:\n"
+        "                                peak = max(peak, int(getattr(ru, 'ru_maxrss', 0) or 0))\n"
+        "                                u_rc = os.WEXITSTATUS(st) if os.WIFEXITED(st) else (-os.WTERMSIG(st) if os.WIFSIGNALED(st) else -1)\n"
+        "                                up.returncode = u_rc\n"
+        "                        if i_rc is None: i_rc = ip.poll()\n"
+        "                        if u_rc is not None and i_rc is not None: break\n"
+        "                        if time.perf_counter() > dl: to = True; break\n"
+        "                        time.sleep(0.01)\n"
+        "                    ms = int(round((time.perf_counter() - t0) * 1000))\n"
+        "                    if to:\n"
+        "                        for p in (up, ip):\n"
+        "                            try: p.kill(); p.wait(timeout=1)\n"
+        "                            except Exception: pass\n"
+        "                        out['results'].append({'status': 'TLE', 'returncode': -1, 'stdout': '', 'stderr': '', 'time_ms': int(round(t_sec * 1000)), 'memory_kb': peak})\n"
+        "                    else:\n"
+        "                        _, ue = up.communicate(timeout=1); _, ie = ip.communicate(timeout=1)\n"
+        "                        ies = ie.decode('utf-8', errors='replace').strip()[:300]\n"
+        "                        ues = ue.decode('utf-8', errors='replace').strip()[:300]\n"
+        "                        if peak > mem_kb_lim or ('bad_alloc' in ues and u_rc != 0):\n"
+        "                            out['results'].append({'status': 'MLE', 'returncode': u_rc, 'stdout': '', 'stderr': f'メモリ制限超過 ({peak//1024} MB / 制限 {mem_mb} MB)', 'time_ms': ms, 'memory_kb': peak})\n"
+        "                        elif i_rc == 0 and u_rc == 0:\n"
+        "                            out['results'].append({'status': 'AC', 'returncode': 0, 'stdout': '', 'stderr': ies, 'time_ms': ms, 'memory_kb': peak})\n"
+        "                        elif i_rc != 0:\n"
+        "                            out['results'].append({'status': 'WA', 'returncode': i_rc, 'stdout': '', 'stderr': ies or f'interactor exit {i_rc}', 'time_ms': ms, 'memory_kb': peak})\n"
+        "                        else:\n"
+        "                            out['results'].append({'status': 'RE', 'returncode': u_rc, 'stdout': '', 'stderr': ues or f'exit {u_rc}', 'time_ms': ms, 'memory_kb': peak})\n"
+        "                else:\n"
+        "                    r1 = run_one([bin_path], inp_s, t_sec)\n"
+        "                    if r1['status'] != 'OK':\n"
+        "                        out['results'].append(r1)\n"
+        "                    elif jtype == 'special' and os.path.exists(chk_path):\n"
+        "                        out_f = os.path.join(work_dir, f'out_{idx}.txt'); exp_f = os.path.join(work_dir, f'exp_{idx}.txt')\n"
+        "                        open(out_f, 'w', encoding='utf-8').write(r1['stdout'])\n"
+        "                        open(exp_f, 'w', encoding='utf-8').write(exp_s)\n"
+        "                        cr = subprocess.run([chk_path, in_f, out_f, exp_f], capture_output=True, text=True, timeout=10)\n"
+        "                        cerr = (cr.stderr or cr.stdout or '').strip()[:300]\n"
+        "                        out['results'].append({'status': 'AC' if cr.returncode == 0 else 'WA', 'returncode': cr.returncode, 'stdout': r1['stdout'], 'stderr': cerr, 'time_ms': r1['time_ms'], 'memory_kb': r1['memory_kb']})\n"
+        "                    else:\n"
+        "                        out['results'].append(r1)\n"
         "except subprocess.TimeoutExpired:\n"
         "    out['compile_error'] = 'コンパイルがタイムアウトしました。'\n"
         "except Exception as exc:\n"
@@ -6667,7 +8548,7 @@ def _run_wsl_cpp_batch(
     wsl_runner = _windows_to_wsl_path(runner_file)
     wsl_req = _windows_to_wsl_path(req_file)
     wsl_res = _windows_to_wsl_path(res_file)
-    total_timeout = max(35.0, 30.0 + len(cases_payload) * (timeout_sec + 0.5))
+    total_timeout = max(40.0, 35.0 + len(cases_payload) * (timeout_sec + 1.0))
     proc = subprocess.run(
         ["wsl", "python3", wsl_runner, wsl_req, wsl_res],
         capture_output=True,
@@ -6684,15 +8565,32 @@ def judge_cpp_submission(
     code: str,
     test_cases: list[dict[str, Any]],
     time_limit_ms: int = 2000,
+    *,
+    memory_limit_mb: int = 1024,
+    judge_type: str = "exact",
+    checker_cpp: str = "",
+    interactor_cpp: str = "",
+    float_tolerance: float | None = None,
 ) -> dict[str, Any]:
-    """Compile and judge C++ code against sample + hidden test cases (native g++ or WSL g++, with ACL)."""
+    """Compile and judge C++ code against sample + hidden test cases (AC/WA/TLE/MLE/RE/CE; exact, float_tolerance, special checker_cpp, interactive interactor_cpp)."""
     import shutil
     import tempfile
-    import time as _time
 
     code_text = str(code or "").strip()
     if not code_text:
-        return {"ok": False, "verdict": "CE", "compile_error": "コードが空です。", "passed": 0, "total": len(test_cases), "max_time_ms": 0, "cases": []}
+        return {"ok": False, "verdict": "CE", "compile_error": "コードが空です。", "passed": 0, "total": len(test_cases), "max_time_ms": 0, "max_memory_kb": 0, "cases": []}
+
+    jtype = str(judge_type or "exact").strip().lower()
+    checker_src = str(checker_cpp or "").strip()
+    interactor_src = str(interactor_cpp or "").strip()
+    if jtype == "interactive" and not interactor_src:
+        jtype = "exact"
+    elif jtype == "special" and not checker_src:
+        jtype = "exact"
+    elif jtype not in ("exact", "special", "interactive"):
+        jtype = "interactive" if interactor_src else ("special" if checker_src else "exact")
+
+    mem_lim_mb = max(16, int(memory_limit_mb or 1024))
 
     native_gpp = shutil.which("g++")
     use_wsl = False
@@ -6706,6 +8604,7 @@ def judge_cpp_submission(
             "passed": 0,
             "total": len(test_cases),
             "max_time_ms": 0,
+            "max_memory_kb": 0,
             "cases": [],
         }
 
@@ -6714,6 +8613,7 @@ def judge_cpp_submission(
     for d in acl_dirs:
         acl_flags.extend(["-I", d])
     acl_suffix = ", ACL" if acl_dirs else ""
+    mode_suffix = " · Special Judge" if jtype == "special" else (" · Interactive" if jtype == "interactive" else (f" · tol={float_tolerance:g}" if float_tolerance else ""))
 
     timeout_sec = max(0.5, min(10.0, float(time_limit_ms or 2000) / 1000.0))
     creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
@@ -6722,17 +8622,29 @@ def judge_cpp_submission(
         tmp_path = Path(tmp_dir)
         src_file = tmp_path / "main.cpp"
         src_file.write_text(code_text, encoding="utf-8")
+        chk_file = None
+        int_file = None
+        if jtype == "special" and checker_src:
+            chk_file = tmp_path / "checker.cpp"
+            chk_file.write_text(checker_src, encoding="utf-8")
+        elif jtype == "interactive" and interactor_src:
+            int_file = tmp_path / "interactor.cpp"
+            int_file.write_text(interactor_src, encoding="utf-8")
 
         if use_wsl:
-            compiler_label = f"WSL g++ (-std=gnu++20 -O2{acl_suffix})"
+            compiler_label = f"WSL g++ (-std=gnu++20 -O2{acl_suffix}){mode_suffix}"
             try:
                 batch_res = _run_wsl_cpp_batch(
                     src_file=src_file,
                     tmp_path=tmp_path,
                     acl_flags=acl_flags,
-                    cases_payload=[{"input": str(tc.get("input") or "")} for tc in test_cases],
+                    cases_payload=[{"input": str(tc.get("input") or ""), "output": str(tc.get("output") or "")} for tc in test_cases],
                     timeout_sec=timeout_sec,
                     creationflags=creationflags,
+                    memory_limit_mb=mem_lim_mb,
+                    judge_type=jtype,
+                    checker_file=chk_file,
+                    interactor_file=int_file,
                 )
             except Exception as exc:
                 batch_res = {"ok": False, "compile_error": str(exc), "results": []}
@@ -6741,16 +8653,19 @@ def judge_cpp_submission(
                     return {
                         "ok": True,
                         "verdict": "CE",
+                        "judge_type": jtype,
                         "compiler": compiler_label,
                         "compile_error": str(batch_res["compile_error"]),
                         "passed": 0,
                         "total": len(test_cases),
                         "max_time_ms": 0,
+                        "max_memory_kb": 0,
                         "cases": [],
                     }
                 cases_out_w: list[dict[str, Any]] = []
                 passed_w = 0
                 max_time_ms_w = 0
+                max_mem_kb_w = 0
                 overall_w = "AC"
                 for idx, (tc, r) in enumerate(zip(test_cases, batch_res.get("results") or []), 1):
                     tc_name = str(tc.get("name") or f"Case {idx}")
@@ -6758,12 +8673,31 @@ def judge_cpp_submission(
                     tc_cat = str(tc.get("category") or tc_kind)
                     tc_exp = str(tc.get("output") or "")
                     elapsed_ms = int(r.get("time_ms") or 0)
+                    mem_kb = int(r.get("memory_kb") or 0)
                     max_time_ms_w = max(max_time_ms_w, elapsed_ms)
+                    max_mem_kb_w = max(max_mem_kb_w, mem_kb)
                     st_raw = str(r.get("status") or "RE")
-                    if st_raw == "TLE":
+                    detail_msg = str(r.get("stderr") or "").strip()
+                    if st_raw in ("TLE", "MLE"):
                         if overall_w == "AC":
-                            overall_w = "TLE"
-                        cases_out_w.append({"name": tc_name, "kind": tc_kind, "category": tc_cat, "status": "TLE", "time_ms": elapsed_ms})
+                            overall_w = st_raw
+                        item_lim: dict[str, Any] = {"name": tc_name, "kind": tc_kind, "category": tc_cat, "status": st_raw, "time_ms": elapsed_ms, "memory_kb": mem_kb}
+                        if detail_msg:
+                            item_lim["detail"] = detail_msg
+                        cases_out_w.append(item_lim)
+                    elif st_raw == "AC":
+                        passed_w += 1
+                        cases_out_w.append({"name": tc_name, "kind": tc_kind, "category": tc_cat, "status": "AC", "time_ms": elapsed_ms, "memory_kb": mem_kb})
+                    elif st_raw == "WA":
+                        if overall_w == "AC":
+                            overall_w = "WA"
+                        item_res_w: dict[str, Any] = {"name": tc_name, "kind": tc_kind, "category": tc_cat, "status": "WA", "time_ms": elapsed_ms, "memory_kb": mem_kb}
+                        if detail_msg:
+                            item_res_w["detail"] = detail_msg
+                        if tc_kind == "sample" and jtype != "interactive":
+                            item_res_w["expected"] = tc_exp.strip()[:400]
+                            item_res_w["actual"] = str(r.get("stdout") or "").strip()[:400]
+                        cases_out_w.append(item_res_w)
                     elif st_raw != "OK":
                         if overall_w == "AC":
                             overall_w = "RE"
@@ -6773,17 +8707,18 @@ def judge_cpp_submission(
                             "category": tc_cat,
                             "status": "RE",
                             "time_ms": elapsed_ms,
-                            "detail": str(r.get("stderr") or f"exit code {r.get('returncode')}"),
+                            "memory_kb": mem_kb,
+                            "detail": detail_msg or f"exit code {r.get('returncode')}",
                         })
                     else:
                         actual_out = str(r.get("stdout") or "")
-                        if _normalize_judge_tokens(actual_out) == _normalize_judge_tokens(tc_exp):
+                        if _tokens_match_with_tolerance(actual_out, tc_exp, float_tolerance):
                             passed_w += 1
-                            cases_out_w.append({"name": tc_name, "kind": tc_kind, "category": tc_cat, "status": "AC", "time_ms": elapsed_ms})
+                            cases_out_w.append({"name": tc_name, "kind": tc_kind, "category": tc_cat, "status": "AC", "time_ms": elapsed_ms, "memory_kb": mem_kb})
                         else:
                             if overall_w == "AC":
                                 overall_w = "WA"
-                            item_res_w: dict[str, Any] = {"name": tc_name, "kind": tc_kind, "category": tc_cat, "status": "WA", "time_ms": elapsed_ms}
+                            item_res_w = {"name": tc_name, "kind": tc_kind, "category": tc_cat, "status": "WA", "time_ms": elapsed_ms, "memory_kb": mem_kb}
                             if tc_kind == "sample":
                                 item_res_w["expected"] = tc_exp.strip()[:400]
                                 item_res_w["actual"] = actual_out.strip()[:400]
@@ -6791,23 +8726,34 @@ def judge_cpp_submission(
                 return {
                     "ok": True,
                     "verdict": overall_w,
+                    "judge_type": jtype,
                     "compiler": compiler_label,
                     "compile_error": "",
                     "passed": passed_w,
                     "total": len(test_cases),
                     "max_time_ms": max_time_ms_w,
+                    "max_memory_kb": max_mem_kb_w,
                     "cases": cases_out_w,
                 }
-            # Fallback if WSL python3 is unavailable
-            wsl_src = _windows_to_wsl_path(src_file)
-            wsl_bin = _windows_to_wsl_path(tmp_path / "main_bin")
-            compile_cmd = ["wsl", "g++", "-std=gnu++20", "-O2", "-pipe", *acl_flags, wsl_src, "-o", wsl_bin]
-            run_cmd = ["wsl", wsl_bin]
-        else:
-            bin_file = tmp_path / ("main.exe" if os.name == "nt" else "main")
-            compile_cmd = [native_gpp, "-std=gnu++20", "-O2", "-pipe", *acl_flags, str(src_file), "-o", str(bin_file)]
-            run_cmd = [str(bin_file)]
-            compiler_label = f"g++ (-std=gnu++20 -O2{acl_suffix})"
+            return {
+                "ok": True,
+                "verdict": "CE",
+                "judge_type": jtype,
+                "compiler": compiler_label,
+                "compile_error": str(batch_res.get("compile_error") or "WSL実行に失敗しました。"),
+                "passed": 0,
+                "total": len(test_cases),
+                "max_time_ms": 0,
+                "max_memory_kb": 0,
+                "cases": [],
+            }
+
+        # Native g++ path
+        exe_ext = ".exe" if os.name == "nt" else ""
+        bin_file = tmp_path / f"main_bin{exe_ext}"
+        compile_cmd = [native_gpp, "-std=gnu++20", "-O2", "-pipe", *acl_flags, str(src_file), "-o", str(bin_file)]
+        run_cmd = [str(bin_file)]
+        compiler_label = f"g++ (-std=gnu++20 -O2{acl_suffix}){mode_suffix}"
 
         try:
             comp = subprocess.run(
@@ -6818,26 +8764,48 @@ def judge_cpp_submission(
                 creationflags=creationflags,
             )
         except subprocess.TimeoutExpired:
-            return {"ok": True, "verdict": "CE", "compiler": compiler_label, "compile_error": "コンパイルがタイムアウトしました。", "passed": 0, "total": len(test_cases), "max_time_ms": 0, "cases": []}
+            return {"ok": True, "verdict": "CE", "judge_type": jtype, "compiler": compiler_label, "compile_error": "コンパイルがタイムアウトしました。", "passed": 0, "total": len(test_cases), "max_time_ms": 0, "max_memory_kb": 0, "cases": []}
         except Exception as exc:
-            return {"ok": True, "verdict": "CE", "compiler": compiler_label, "compile_error": str(exc), "passed": 0, "total": len(test_cases), "max_time_ms": 0, "cases": []}
+            return {"ok": True, "verdict": "CE", "judge_type": jtype, "compiler": compiler_label, "compile_error": str(exc), "passed": 0, "total": len(test_cases), "max_time_ms": 0, "max_memory_kb": 0, "cases": []}
 
         if comp.returncode != 0:
             err_msg = (comp.stderr or comp.stdout or "Compilation Error").strip()[:3000]
             return {
                 "ok": True,
                 "verdict": "CE",
+                "judge_type": jtype,
                 "compiler": compiler_label,
                 "compile_error": err_msg,
                 "passed": 0,
                 "total": len(test_cases),
                 "max_time_ms": 0,
+                "max_memory_kb": 0,
                 "cases": [],
             }
+
+        chk_bin = None
+        int_bin = None
+        if jtype == "special" and chk_file is not None:
+            chk_bin = tmp_path / f"checker_bin{exe_ext}"
+            c_chk = subprocess.run(
+                [native_gpp, "-std=gnu++20", "-O2", "-pipe", *acl_flags, str(chk_file), "-o", str(chk_bin)],
+                capture_output=True, text=True, timeout=30, creationflags=creationflags,
+            )
+            if c_chk.returncode != 0:
+                return {"ok": True, "verdict": "CE", "judge_type": jtype, "compiler": compiler_label, "compile_error": "チェッカーのコンパイルに失敗: " + (c_chk.stderr or c_chk.stdout or "").strip()[:1500], "passed": 0, "total": len(test_cases), "max_time_ms": 0, "max_memory_kb": 0, "cases": []}
+        elif jtype == "interactive" and int_file is not None:
+            int_bin = tmp_path / f"interactor_bin{exe_ext}"
+            c_int = subprocess.run(
+                [native_gpp, "-std=gnu++20", "-O2", "-pipe", *acl_flags, str(int_file), "-o", str(int_bin)],
+                capture_output=True, text=True, timeout=30, creationflags=creationflags,
+            )
+            if c_int.returncode != 0:
+                return {"ok": True, "verdict": "CE", "judge_type": jtype, "compiler": compiler_label, "compile_error": "インタラクタのコンパイルに失敗: " + (c_int.stderr or c_int.stdout or "").strip()[:1500], "passed": 0, "total": len(test_cases), "max_time_ms": 0, "max_memory_kb": 0, "cases": []}
 
         cases_out: list[dict[str, Any]] = []
         passed = 0
         max_time_ms = 0
+        max_mem_kb = 0
         overall = "AC"
 
         for idx, tc in enumerate(test_cases, 1):
@@ -6846,79 +8814,122 @@ def judge_cpp_submission(
             tc_cat = str(tc.get("category") or tc_kind)
             tc_in = str(tc.get("input") or "")
             tc_exp = str(tc.get("output") or "")
-            t0 = _time.perf_counter()
-            try:
-                proc = subprocess.run(
-                    run_cmd,
-                    input=tc_in,
-                    capture_output=True,
-                    text=True,
-                    timeout=timeout_sec,
+            in_file = tmp_path / f"in_{idx}.txt"
+            in_file.write_text(tc_in, encoding="utf-8")
+
+            if jtype == "interactive" and int_bin is not None:
+                ires = _run_interactive_pair(
+                    user_cmd=run_cmd,
+                    interactor_cmd=[str(int_bin), str(in_file)],
+                    timeout_sec=timeout_sec,
+                    memory_limit_mb=mem_lim_mb,
                     creationflags=creationflags,
                 )
-                elapsed_ms = int(round((_time.perf_counter() - t0) * 1000))
+                elapsed_ms = int(ires.get("time_ms") or 0)
+                mem_kb = int(ires.get("memory_kb") or 0)
                 max_time_ms = max(max_time_ms, elapsed_ms)
-                if proc.returncode != 0:
-                    st = "RE"
-                    if overall == "AC":
-                        overall = "RE"
-                    cases_out.append({
-                        "name": tc_name,
-                        "kind": tc_kind,
-                        "category": tc_cat,
-                        "status": st,
-                        "time_ms": elapsed_ms,
-                        "detail": (proc.stderr or f"exit code {proc.returncode}").strip()[:300],
-                    })
+                max_mem_kb = max(max_mem_kb, mem_kb)
+                st = str(ires.get("status") or "RE")
+                if st == "AC":
+                    passed += 1
+                    cases_out.append({"name": tc_name, "kind": tc_kind, "category": tc_cat, "status": "AC", "time_ms": elapsed_ms, "memory_kb": mem_kb})
                 else:
-                    actual_out = proc.stdout or ""
-                    if _normalize_judge_tokens(actual_out) == _normalize_judge_tokens(tc_exp):
-                        passed += 1
-                        cases_out.append({
-                            "name": tc_name,
-                            "kind": tc_kind,
-                            "category": tc_cat,
-                            "status": "AC",
-                            "time_ms": elapsed_ms,
-                        })
-                    else:
-                        if overall == "AC":
-                            overall = "WA"
-                        item_res: dict[str, Any] = {
-                            "name": tc_name,
-                            "kind": tc_kind,
-                            "category": tc_cat,
-                            "status": "WA",
-                            "time_ms": elapsed_ms,
-                        }
-                        if tc_kind == "sample":
-                            item_res["expected"] = tc_exp.strip()[:400]
-                            item_res["actual"] = actual_out.strip()[:400]
-                        cases_out.append(item_res)
-            except subprocess.TimeoutExpired:
-                elapsed_ms = int(round(timeout_sec * 1000))
-                max_time_ms = max(max_time_ms, elapsed_ms)
+                    if overall == "AC":
+                        overall = st
+                    item_res: dict[str, Any] = {"name": tc_name, "kind": tc_kind, "category": tc_cat, "status": st, "time_ms": elapsed_ms, "memory_kb": mem_kb}
+                    if ires.get("detail"):
+                        item_res["detail"] = str(ires["detail"])
+                    cases_out.append(item_res)
+                continue
+
+            mres = _run_native_cmd_monitored(
+                cmd=run_cmd,
+                input_text=tc_in,
+                timeout_sec=timeout_sec,
+                memory_limit_mb=mem_lim_mb,
+                creationflags=creationflags,
+            )
+            elapsed_ms = int(mres.get("time_ms") or 0)
+            mem_kb = int(mres.get("memory_kb") or 0)
+            max_time_ms = max(max_time_ms, elapsed_ms)
+            max_mem_kb = max(max_mem_kb, mem_kb)
+            st_raw = str(mres.get("status") or "RE")
+            if st_raw in ("TLE", "MLE"):
                 if overall == "AC":
-                    overall = "TLE"
+                    overall = st_raw
+                item_lim = {"name": tc_name, "kind": tc_kind, "category": tc_cat, "status": st_raw, "time_ms": elapsed_ms, "memory_kb": mem_kb}
+                if mres.get("stderr"):
+                    item_lim["detail"] = str(mres["stderr"])
+                cases_out.append(item_lim)
+            elif st_raw != "OK":
+                if overall == "AC":
+                    overall = "RE"
                 cases_out.append({
                     "name": tc_name,
                     "kind": tc_kind,
                     "category": tc_cat,
-                    "status": "TLE",
+                    "status": "RE",
                     "time_ms": elapsed_ms,
+                    "memory_kb": mem_kb,
+                    "detail": str(mres.get("stderr") or f"exit code {mres.get('returncode')}"),
                 })
+            else:
+                actual_out = str(mres.get("stdout") or "")
+                if jtype == "special" and chk_bin is not None:
+                    out_file = tmp_path / f"out_{idx}.txt"
+                    exp_file = tmp_path / f"exp_{idx}.txt"
+                    out_file.write_text(actual_out, encoding="utf-8")
+                    exp_file.write_text(tc_exp, encoding="utf-8")
+                    try:
+                        chk_proc = subprocess.run(
+                            [str(chk_bin), str(in_file), str(out_file), str(exp_file)],
+                            capture_output=True,
+                            text=True,
+                            timeout=10,
+                            creationflags=creationflags,
+                        )
+                        if chk_proc.returncode == 0:
+                            passed += 1
+                            cases_out.append({"name": tc_name, "kind": tc_kind, "category": tc_cat, "status": "AC", "time_ms": elapsed_ms, "memory_kb": mem_kb})
+                        else:
+                            if overall == "AC":
+                                overall = "WA"
+                            item_res = {"name": tc_name, "kind": tc_kind, "category": tc_cat, "status": "WA", "time_ms": elapsed_ms, "memory_kb": mem_kb}
+                            cerr = (chk_proc.stderr or chk_proc.stdout or "").strip()[:300]
+                            if cerr:
+                                item_res["detail"] = cerr
+                            if tc_kind == "sample":
+                                item_res["expected"] = tc_exp.strip()[:400]
+                                item_res["actual"] = actual_out.strip()[:400]
+                            cases_out.append(item_res)
+                    except subprocess.TimeoutExpired:
+                        if overall == "AC":
+                            overall = "WA"
+                        cases_out.append({"name": tc_name, "kind": tc_kind, "category": tc_cat, "status": "WA", "time_ms": elapsed_ms, "memory_kb": mem_kb, "detail": "チェッカーがタイムアウトしました。"})
+                elif _tokens_match_with_tolerance(actual_out, tc_exp, float_tolerance):
+                    passed += 1
+                    cases_out.append({"name": tc_name, "kind": tc_kind, "category": tc_cat, "status": "AC", "time_ms": elapsed_ms, "memory_kb": mem_kb})
+                else:
+                    if overall == "AC":
+                        overall = "WA"
+                    item_res = {"name": tc_name, "kind": tc_kind, "category": tc_cat, "status": "WA", "time_ms": elapsed_ms, "memory_kb": mem_kb}
+                    if tc_kind == "sample":
+                        item_res["expected"] = tc_exp.strip()[:400]
+                        item_res["actual"] = actual_out.strip()[:400]
+                    cases_out.append(item_res)
 
         return {
             "ok": True,
             "verdict": overall,
+            "judge_type": jtype,
             "compiler": compiler_label,
             "compile_error": "",
             "passed": passed,
             "total": len(test_cases),
             "max_time_ms": max_time_ms,
+            "max_memory_kb": max_mem_kb,
             "cases": cases_out,
         }
-
 
 def compute_reference_outputs(
     ref_cpp: str,
@@ -7024,10 +9035,10 @@ def compute_reference_outputs(
 
 def run_custom_test_generator(
     generator_py: str,
-    max_cases: int = 12,
-    timeout_sec: float = 8.0,
+    max_cases: int = 36,
+    timeout_sec: float = 15.0,
     max_input_bytes: int = 2_500_000,
-    max_total_bytes: int = 8_000_000,
+    max_total_bytes: int = 20_000_000,
 ) -> tuple[list[dict[str, Any]], str]:
     """Execute LLM-generated generator_py in an isolated subprocess to produce diverse medium/large test cases."""
     import tempfile
@@ -7037,16 +9048,22 @@ def run_custom_test_generator(
         return [], ""
 
     creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
-    runner_code = """import importlib.util, json, sys
+    runner_code = """import contextlib, importlib.util, io, json, sys
 from pathlib import Path
 
+buf = io.StringIO()
 spec = importlib.util.spec_from_file_location("gen_mod", sys.argv[1])
 mod = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(mod)
+with contextlib.redirect_stdout(buf):
+    spec.loader.exec_module(mod)
 fn = getattr(mod, "generate_cases", None)
-if not callable(fn):
-    raise RuntimeError("generate_cases() not found")
-raw = fn()
+if callable(fn):
+    raw = fn()
+else:
+    printed = buf.getvalue().strip()
+    if not printed:
+        raise RuntimeError("generate_cases() not found")
+    raw = json.loads(printed)
 out = []
 for idx, item in enumerate(raw or [], 1):
     if isinstance(item, dict):
@@ -7057,6 +9074,10 @@ for idx, item in enumerate(raw or [], 1):
         name = str(item[0] or f"Gen {idx}")
         cat = "generated"
         inp = item[1]
+    elif isinstance(item, str):
+        name = f"Gen {idx}"
+        cat = "generated"
+        inp = item
     else:
         continue
     if inp is None:
@@ -7165,6 +9186,13 @@ def build_dashboard_bundle(
                 "mcol": p.get("modern_color") or p["color"],
                 "st": "Attempted" if is_att else "Unsolved",
                 "u": p["url"],
+                **({"si": {
+                    "wa": p["standings_irt_info"].get("wa_rate"),
+                    "gu": p["standings_irt_info"].get("giveup_rate"),
+                    "dt": p["standings_irt_info"].get("median_delta_sec"),
+                    "tr": p["standings_irt_info"].get("trap_score"),
+                    "disc": p["standings_irt_info"].get("discrimination"),
+                }} if isinstance(p.get("standings_irt_info"), dict) else {}),
             }
         )
 
@@ -7189,6 +9217,13 @@ def build_dashboard_bundle(
             "u": p["url"],
             "ac": pid in ac_set,
             **({"aid": 1} if (p.get("ai_diff_info") and "AI暴落" in str(p["ai_diff_info"].get("r") or "")) else {}),
+            **({"si": {
+                "wa": p["standings_irt_info"].get("wa_rate"),
+                "gu": p["standings_irt_info"].get("giveup_rate"),
+                "dt": p["standings_irt_info"].get("median_delta_sec"),
+                "tr": p["standings_irt_info"].get("trap_score"),
+                "disc": p["standings_irt_info"].get("discrimination"),
+            }} if isinstance(p.get("standings_irt_info"), dict) else {}),
         }
 
     vcon_history = load_vcon_history(data_dir)
@@ -7224,13 +9259,14 @@ def build_dashboard_bundle(
     recent_ac_problems = build_recent_ac_problems(submissions, catalog, limit=30)
 
     curriculum = build_curriculum_state(stats, state)
-    custom_problems = load_custom_problems(data_dir)
+    custom_problems = serialize_custom_problems_public(data_dir, load_custom_problems(data_dir))
     bundle = {
         "generated_at_jst": datetime.now(JST).strftime("%Y-%m-%d %H:%M:%S JST"),
         "summary": summary,
         "state": state,
         "curriculum": curriculum,
         "custom_problems": custom_problems,
+        "custom_stock_summary": summarize_custom_stock(load_custom_stock(data_dir)),
         "unsolved_problems": unsolved_problems,
         "problem_index": problem_index,
         "problem_tags": problem_tags,
@@ -7249,6 +9285,7 @@ def build_dashboard_bundle(
         "pending_requests": pending_requests,
         "contest_retrospectives": contest_retrospectives,
         "diff_feedbacks": load_diff_feedback(data_dir),
+        "diff_forecast_summary": summarize_diff_forecast_log(load_diff_forecast_log(data_dir).get("entries") or {}),
     }
     save_json(cache_dir / "dashboard_data.json", bundle)
     build_standalone_dashboard_html(bundle, output_path=STANDALONE_DASHBOARD_PATH)
@@ -7298,6 +9335,22 @@ def build_extension_files(
 
     app_js = m.group(1).lstrip("\r\n")
     ext_html = html_src[: m.start()] + '<script src="app.js"></script>' + html_src[m.end() :]
+    ext_html = re.sub(
+        r'<a href="dojo\.html" class="btn btn-sm" id="btn-go-dojo" onclick="[^"]*"',
+        '<a href="http://127.0.0.1:8000/dojo.html" class="btn btn-sm" id="btn-go-dojo"',
+        ext_html,
+    )
+    # MV3 CSP compliance: swap external KaTeX CDN + inline onload= for bundled local assets
+    ext_html = re.sub(
+        r'<link\s+rel="stylesheet"\s+href="https://cdn\.jsdelivr\.net/npm/katex@[^"]+/dist/katex\.min\.css"[^>]*>',
+        '<link rel="stylesheet" href="vendor/katex/katex.min.css">',
+        ext_html,
+    )
+    ext_html = re.sub(
+        r'<script\s+defer\s+src="https://cdn\.jsdelivr\.net/npm/katex@[^"]+/dist/katex\.min\.js"[^>]*></script>',
+        '<script defer src="vendor/katex/katex.min.js"></script>',
+        ext_html,
+    )
 
     (ext_dir / "dashboard.html").write_text(ext_html, encoding="utf-8")
     (ext_dir / "app.js").write_text(app_js, encoding="utf-8")
@@ -7309,10 +9362,20 @@ def build_extension_files(
     manifest = {
         "manifest_version": 3,
         "name": "AtCoder Coach Dashboard",
-        "version": "2.30.1",
+        "version": "2.38.40",
         "description": "AtCoder専属コーチ（ワンクリック「解いた！」蓄え・まとめ反映・Shadow DOMバー・即時AIフィードバック）",
+        "icons": {
+            "16": "icons/icon16.png",
+            "48": "icons/icon48.png",
+            "128": "icons/icon128.png",
+        },
         "action": {
             "default_title": "AtCoder Coach を開く",
+            "default_icon": {
+                "16": "icons/icon16.png",
+                "48": "icons/icon48.png",
+                "128": "icons/icon128.png",
+            },
         },
         "background": {
             "service_worker": "background.js",
@@ -7327,7 +9390,7 @@ def build_extension_files(
                 "run_at": "document_idle",
             }
         ],
-        "permissions": ["storage", "tabs"],
+        "permissions": ["storage", "tabs", "alarms", "contextMenus"],
         "host_permissions": [
             "http://127.0.0.1/*",
             "http://localhost/*",
@@ -7365,8 +9428,55 @@ async function updateBadgeCount() {
   }
 }
 
-chrome.runtime.onInstalled.addListener(() => { updateBadgeCount(); });
-chrome.runtime.onStartup.addListener(() => { updateBadgeCount(); });
+function setupExtensionHooks() {
+  try {
+    if (chrome.alarms) {
+      chrome.alarms.create("ac_coach_auto_flush", { periodInMinutes: 5 });
+    }
+    if (chrome.contextMenus) {
+      chrome.contextMenus.removeAll(() => {
+        chrome.contextMenus.create({
+          id: "ac_coach_open_dojo",
+          title: "🥋 自作問題道場 (Dojo) を開く",
+          contexts: ["action"],
+        });
+      });
+    }
+  } catch (_) {}
+}
+
+async function openOrFocusDojo() {
+  const base = (await detectLocalServerBase()) || "http://127.0.0.1:8000";
+  const url = base + "/dojo.html";
+  const tabs = await chrome.tabs.query({ url: base + "/dojo.html*" });
+  if (tabs && tabs.length > 0) {
+    const tab = tabs[0];
+    await chrome.tabs.update(tab.id, { active: true });
+    if (tab.windowId !== undefined) {
+      await chrome.windows.update(tab.windowId, { focused: true });
+    }
+  } else {
+    await chrome.tabs.create({ url });
+  }
+}
+
+chrome.runtime.onInstalled.addListener(() => { updateBadgeCount(); setupExtensionHooks(); });
+chrome.runtime.onStartup.addListener(() => { updateBadgeCount(); setupExtensionHooks(); });
+if (chrome.alarms && chrome.alarms.onAlarm) {
+  chrome.alarms.onAlarm.addListener(async alarm => {
+    if (alarm && alarm.name === "ac_coach_auto_flush") {
+      const base = await detectLocalServerBase();
+      if (base) await flushUnsyncedLogs(base);
+    }
+  });
+}
+if (chrome.contextMenus && chrome.contextMenus.onClicked) {
+  chrome.contextMenus.onClicked.addListener(info => {
+    if (info && info.menuItemId === "ac_coach_open_dojo") {
+      openOrFocusDojo();
+    }
+  });
+}
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && changes.ac_coach_ext_logs) {
     updateBadgeCount();
@@ -7399,16 +9509,24 @@ async function detectLocalServerBase() {
   return b8001 || "";
 }
 
-async function postToLocalServer(base, path, payload) {
-  const res = await fetch(base + path, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-Coach-Request": "1",
-    },
-    body: JSON.stringify(payload),
-  });
-  return res;
+async function postToLocalServer(base, path, payload, timeoutMs) {
+  const limit = Number(timeoutMs) || (path.indexOf("/api/ai/") >= 0 ? 90000 : 25000);
+  const ctrl = new AbortController();
+  const tid = setTimeout(() => ctrl.abort(), limit);
+  try {
+    const res = await fetch(base + path, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Coach-Request": "1",
+      },
+      body: JSON.stringify(payload),
+      signal: ctrl.signal,
+    });
+    return res;
+  } finally {
+    clearTimeout(tid);
+  }
 }
 
 async function sendEntryToServer(base, entry) {
@@ -7470,26 +9588,35 @@ async function sendEntryToServer(base, entry) {
   return rWl.ok;
 }
 
+let _flushInFlight = null;
 async function flushUnsyncedLogs(base) {
   if (!base) return 0;
-  const res = await chrome.storage.local.get(["ac_coach_ext_logs"]);
-  const logs = Array.isArray(res.ac_coach_ext_logs) ? res.ac_coach_ext_logs : [];
-  let flushed = 0;
-  for (const item of logs) {
-    if (!item || item.syncedToServer) continue;
-    try {
-      const ok = await sendEntryToServer(base, item);
-      if (ok) {
-        item.syncedToServer = true;
-        flushed++;
-      }
-    } catch (_) {}
+  if (_flushInFlight) return _flushInFlight;
+  _flushInFlight = (async () => {
+    const res = await chrome.storage.local.get(["ac_coach_ext_logs"]);
+    const logs = Array.isArray(res.ac_coach_ext_logs) ? res.ac_coach_ext_logs : [];
+    let flushed = 0;
+    for (const item of logs) {
+      if (!item || item.syncedToServer) continue;
+      try {
+        const ok = await sendEntryToServer(base, item);
+        if (ok) {
+          item.syncedToServer = true;
+          flushed++;
+        }
+      } catch (_) {}
+    }
+    if (flushed > 0) {
+      await chrome.storage.local.set({ ac_coach_ext_logs: logs });
+      await updateBadgeCount();
+    }
+    return flushed;
+  })();
+  try {
+    return await _flushInFlight;
+  } finally {
+    _flushInFlight = null;
   }
-  if (flushed > 0) {
-    await chrome.storage.local.set({ ac_coach_ext_logs: logs });
-    await updateBadgeCount();
-  }
-  return flushed;
 }
 
 async function appendAndSyncExtLog(entry) {
@@ -7694,6 +9821,33 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 
     content_js = r"""(function () {
   if (document.getElementById("ac-coach-ext-host")) return;
+
+  async function fetchWithTimeout(url, opts, timeoutMs = 12000) {
+    const ctrl = new AbortController();
+    const tid = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      return await fetch(url, Object.assign({}, opts || {}, { signal: ctrl.signal }));
+    } finally {
+      clearTimeout(tid);
+    }
+  }
+
+  function pruneTimerMap(map) {
+    if (!map || typeof map !== "object") return {};
+    const now = Date.now();
+    const maxAgeMs = 30 * 24 * 60 * 60 * 1000;
+    const entries = Object.entries(map).filter(([_, v]) => {
+      if (!v || typeof v !== "object") return false;
+      if (v.running) return true;
+      const ts = Number(v.updatedAt || v.startEpochMs || 0);
+      return !ts || (now - ts) <= maxAgeMs;
+    });
+    if (entries.length > 250) {
+      entries.sort((a, b) => Number((b[1] && (b[1].updatedAt || b[1].startEpochMs)) || 0) - Number((a[1] && (a[1].updatedAt || a[1].startEpochMs)) || 0));
+      entries.length = 250;
+    }
+    return Object.fromEntries(entries);
+  }
 
   const editorialMatch = location.pathname.match(/^\/contests\/([^/]+)\/tasks\/([^/]+)\/editorial(?:\/|$)/);
   const taskMatch = editorialMatch ? null : location.pathname.match(/^\/contests\/([^/]+)\/tasks\/([^/]+)\/?$/);
@@ -7912,7 +10066,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     setInterval(refreshSubActiveTimer, 1000);
     async function fetchAllContestTasks() {
       try {
-        const res = await fetch(location.origin + "/contests/" + cid + "/tasks", { credentials: "same-origin" });
+        const res = await fetchWithTimeout(location.origin + "/contests/" + cid + "/tasks", { credentials: "same-origin" });
         if (!res.ok) return [];
         const html = await res.text();
         const doc = new DOMParser().parseFromString(html, "text/html");
@@ -8318,7 +10472,8 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   async function saveTimerState() {
     try {
       const res = await chrome.storage.local.get([TIMER_KEY]);
-      const map = (res && res[TIMER_KEY]) || {};
+      const map = pruneTimerMap((res && res[TIMER_KEY]) || {});
+      timerState.updatedAt = Date.now();
       map[problemId] = timerState;
       await chrome.storage.local.set({ [TIMER_KEY]: map });
     } catch (_) {}
@@ -8954,7 +11109,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     acGateMsg.textContent = "⏳ AtCoder上のAC提出を確認中...";
     try {
       const checkUrl = location.origin + "/contests/" + cidForCheck + "/submissions/me?f.Task=" + encodeURIComponent(problemId) + "&f.Status=AC";
-      const r = await fetch(checkUrl, { credentials: "same-origin" });
+      const r = await fetchWithTimeout(checkUrl, { credentials: "same-origin" });
       if (!r.ok || (r.url && r.url.includes("/login"))) {
         updateAcGateUi(false, "🔒 AtCoder にログインしてください（ログイン後に「↻ AC再確認」）");
         return false;
@@ -8972,7 +11127,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         try {
           const subHref = acSubLink.getAttribute("href") || "";
           const subUrl = subHref.startsWith("http") ? subHref : (location.origin + subHref);
-          const sr = await fetch(subUrl, { credentials: "same-origin" });
+          const sr = await fetchWithTimeout(subUrl, { credentials: "same-origin" });
           if (sr.ok) {
             const sDoc = new DOMParser().parseFromString(await sr.text(), "text/html");
             const sCodeEl = sDoc.getElementById("submission-code");
@@ -9560,6 +11715,8 @@ def git_publish_dashboard(
     use_wsl = shutil.which("git") is None and shutil.which("wsl") is not None
     wsl_root = _windows_to_wsl_path(repo_root) if use_wsl else ""
 
+    _cf_git = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
+
     def run_git(git_args: list[str]) -> subprocess.CompletedProcess[str]:
         if use_wsl:
             return subprocess.run(
@@ -9569,6 +11726,7 @@ def git_publish_dashboard(
                 encoding="utf-8",
                 errors="replace",
                 check=False,
+                creationflags=_cf_git,
             )
         return subprocess.run(
             ["git", *git_args],
@@ -9578,6 +11736,7 @@ def git_publish_dashboard(
             encoding="utf-8",
             errors="replace",
             check=False,
+            creationflags=_cf_git,
         )
 
     check = run_git(["rev-parse", "--is-inside-work-tree"])

@@ -86,10 +86,10 @@ function problemMatchesFocusJs(pid, focusKey) {
 const APP = {
   serverMode: false,
   data: null,
-  unsolvedPreset: "blue",
+  unsolvedPreset: "all",
   unsolvedSeries: "all",
   diffMode: "modern",
-  unsolvedStatus: "unsolved",
+  unsolvedStatus: "all",
   unsolvedFocus: "balanced",
   unsolvedAttemptedOnly: false,
   unsolvedRecentAbc: false,
@@ -258,6 +258,7 @@ async function init() {
           APP.serverMode = true;
           if (hRes && hRes.ok) {
             const hJson = await hRes.json().catch(() => ({}));
+            APP.serverVersion = String(hJson.api_version || "");
             if (!hJson.api_version) {
               setTimeout(() => showToast("⚠ ローカルサーバー(server.py)が旧版です。再起動してください"), 600);
             }
@@ -395,14 +396,23 @@ function renderHeader() {
   document.getElementById("hdr-user").textContent =
     `${prof.user} · ${prof.current_rating} (Max ${prof.highest_rating})`;
   const modeEl = document.getElementById("hdr-mode");
+  const uiVer = (typeof chrome !== "undefined" && chrome.runtime && typeof chrome.runtime.getManifest === "function")
+    ? String(chrome.runtime.getManifest().version || "2.38.40")
+    : "2.38.40";
+  const srvVer = String(APP.serverVersion || "");
   if (APP.serverMode) {
-    modeEl.textContent = "● Local";
-    modeEl.title = "ローカルサーバー接続中 (自動保存・Sync有効)";
+    if (srvVer && srvVer !== uiVer) {
+      modeEl.textContent = `● Local · ext v${uiVer} / srv v${srvVer}`;
+      modeEl.title = `拡張機能(v${uiVer})とローカルサーバー(v${srvVer})のバージョンが異なっています`;
+    } else {
+      modeEl.textContent = `● Local · v${srvVer || uiVer}`;
+      modeEl.title = `ローカルサーバー接続中 (v${srvVer || uiVer} / 自動保存・Sync有効)`;
+    }
     modeEl.className = "pill pill-live";
   } else {
-    modeEl.textContent = "● Read-only（クリックで再接続）";
+    modeEl.textContent = `● Read-only · v${uiVer}（クリックで再接続）`;
     modeEl.style.cursor = "pointer";
-    modeEl.title = "ローカルサーバー(python scripts/server.py)に未接続です。サーバー起動後にクリックで再接続します";
+    modeEl.title = `ローカルサーバー(python scripts/server.py)に未接続です (UI v${uiVer})。サーバー起動後にクリックで再接続します`;
     modeEl.onclick = () => location.reload();
     modeEl.className = "pill pill-offline";
   }
@@ -867,30 +877,60 @@ function getEffectiveDiff(p) {
   return p.d;
 }
 
+function formatStandingsMetaTitle(si) {
+  if (!si || typeof si !== "object") return "";
+  const parts = [];
+  if (typeof si.wa === "number") parts.push(`WA率 ${Math.round(si.wa * 100)}%`);
+  if (typeof si.gu === "number") parts.push(`撤退率 ${Math.round(si.gu * 100)}%`);
+  if (typeof si.dt === "number" && si.dt > 0) parts.push(`中央所要 ${Math.max(1, Math.round(si.dt / 60))}分`);
+  if (typeof si.disc === "number") parts.push(`識別力a=${si.disc.toFixed(4)}`);
+  if (typeof si.tr === "number") parts.push(`罠度 ${Math.round(si.tr * 100)}%`);
+  return parts.join(" / ");
+}
+
 function renderUnsolvedDiffCell(p, showAiBtn = false) {
   const hasOff = p.d !== null && p.d !== undefined;
   const hasMod = p.md !== null && p.md !== undefined;
   const pid = p.id || "";
+  const si = p.si || null;
+  const siTip = formatStandingsMetaTitle(si);
+  const trapBadge = (si && typeof si.tr === "number" && si.tr >= 0.55)
+    ? ` <span style="color:#fb923c;font-weight:700;" title="${escapeHtml(siTip)}">⚠罠</span>`
+    : "";
   // v2.25.1: AI Diff査定ボタンを廃止（連続推定モデル＋体感Diff投票による自動学習へ一本化）
   const aiBtnHtml = "";
   if (APP.diffMode === "modern" && hasMod) {
     let suffix = "";
     if (p.mdk === "fb") suffix = " 体感";
+    else if (p.mdk === "irt") suffix = " IRT";
     else if (p.mdk === "ai") suffix = " AI";
+    else if (p.mdk === "pre") suffix = " 推定";
     else if (p.mdk === "est" || !hasOff) suffix = " 推定";
     const main = diffBadgeHtml(p.md, suffix);
     let sub = "";
-    if (!hasOff) {
+    if (!hasOff && p.mdk === "irt") {
+      sub = `<div class="meta-inline" style="font-size:10.5px;margin-top:2px;color:#38bdf8;" title="本番順位表JSONから算出した2PL-IRT Diff（Upsolve除外）${siTip ? "｜" + escapeHtml(siTip) : ""}">順位表IRT${trapBadge}</div>`;
+    } else if (!hasOff && p.mdk === "pre") {
+      sub = `<div class="meta-inline" style="font-size:10.5px;margin-top:2px;color:#fcd34d;" title="公式Diff未公表のため自動推定式を適用中（公表後に自動で精度検証・学習ログへ反映）">公式未公表·自動推定</div>`;
+    } else if (!hasOff) {
       sub = `<div class="meta-inline" style="font-size:10.5px;margin-top:2px;">公式未設定${aiBtnHtml}</div>`;
     } else if (Math.abs(p.md - p.d) >= 60) {
-      sub = `<div class="meta-inline" style="font-size:10.5px;margin-top:2px;">公式 ${p.d}</div>`;
+      sub = `<div class="meta-inline" style="font-size:10.5px;margin-top:2px;"${siTip ? ` title="${escapeHtml(siTip)}"` : ""}>公式 ${p.d}${trapBadge}</div>`;
+    } else if (trapBadge) {
+      sub = `<div class="meta-inline" style="font-size:10.5px;margin-top:2px;">${trapBadge}</div>`;
     }
     return main + sub;
   }
-  const main = diffBadgeHtml(p.d);
-  const sub = hasMod && (!hasOff || Math.abs(p.md - p.d) >= 60)
-    ? `<div class="meta-inline" style="font-size:10.5px;margin-top:2px;">現代 ~${p.md}${aiBtnHtml}</div>`
-    : (aiBtnHtml ? `<div class="meta-inline" style="font-size:10.5px;margin-top:2px;">${aiBtnHtml}</div>` : "");
+  const main = (!hasOff && hasMod && p.mdk === "irt")
+    ? diffBadgeHtml(p.md, " IRT")
+    : ((!hasOff && hasMod && p.mdk === "pre") ? diffBadgeHtml(p.md, " 推定") : diffBadgeHtml(p.d));
+  const sub = (!hasOff && hasMod && p.mdk === "irt")
+    ? `<div class="meta-inline" style="font-size:10.5px;margin-top:2px;color:#38bdf8;" title="本番順位表JSONから算出した2PL-IRT Diff（Upsolve除外）${siTip ? "｜" + escapeHtml(siTip) : ""}">順位表IRT${trapBadge}</div>`
+    : ((!hasOff && hasMod && p.mdk === "pre")
+      ? `<div class="meta-inline" style="font-size:10.5px;margin-top:2px;color:#fcd34d;" title="公式Diff未公表のため自動推定式を適用中（公表後に自動で精度検証・学習ログへ反映）">公式未公表·自動推定</div>`
+      : (hasMod && (!hasOff || Math.abs(p.md - p.d) >= 60)
+        ? `<div class="meta-inline" style="font-size:10.5px;margin-top:2px;"${siTip ? ` title="${escapeHtml(siTip)}"` : ""}>現代 ~${p.md}${trapBadge}${aiBtnHtml}</div>`
+        : (trapBadge ? `<div class="meta-inline" style="font-size:10.5px;margin-top:2px;">${trapBadge}</div>` : (aiBtnHtml ? `<div class="meta-inline" style="font-size:10.5px;margin-top:2px;">${aiBtnHtml}</div>` : ""))));
   return main + sub;
 }
 
@@ -956,6 +996,35 @@ function getFilteredUnsolved() {
     return true;
   });
 
+  function problemIndexKey(idxStr) {
+    const raw = String(idxStr || "").trim();
+    if (!raw) return [9, "", 0, ""];
+    if (/^\d+$/.test(raw)) return [0, "", Number(raw), raw];
+    const mAlphaNum = raw.match(/^([A-Za-z]+)[-_]?(\d+)$/);
+    if (mAlphaNum) return [1, mAlphaNum[1].toUpperCase(), Number(mAlphaNum[2]), raw];
+    const up = raw.toUpperCase();
+    if (up === "EX") return [2, "Z", 999, raw];
+    if (/^[A-Z]+$/.test(up)) {
+      // Bijective base-26 (A..Z -> 1..26, AA.. -> 27..)
+      let val = 0;
+      for (let i = 0; i < up.length; i++) val = val * 26 + (up.charCodeAt(i) - 64);
+      return [2, "", val, raw];
+    }
+    return [3, up, 0, raw];
+  }
+  function compareWithinSameNum(a, b) {
+    const ac = String(a.c || "");
+    const bc = String(b.c || "");
+    if (ac !== bc) return ac.localeCompare(bc, undefined, { numeric: true });
+    const ka = problemIndexKey(a.i);
+    const kb = problemIndexKey(b.i);
+    if (ka[0] !== kb[0]) return ka[0] - kb[0];
+    if (ka[1] !== kb[1]) return ka[1].localeCompare(kb[1]);
+    if (ka[2] !== kb[2]) return ka[2] - kb[2];
+    const ic = String(ka[3]).localeCompare(String(kb[3]), undefined, { numeric: true });
+    if (ic !== 0) return ic;
+    return String(a.id || "").localeCompare(String(b.id || ""), undefined, { numeric: true });
+  }
   filtered.sort((a, b) => {
     const aAtt = a.st === "Attempted" ? 0 : 1;
     const bAtt = b.st === "Attempted" ? 0 : 1;
@@ -964,18 +1033,20 @@ function getFilteredUnsolved() {
     if (sortMode === "attempted-newest") {
       if (aAtt !== bAtt) return aAtt - bAtt;
       if (a.n !== b.n) return b.n - a.n;
-      return a.id.localeCompare(b.id);
+      return compareWithinSameNum(a, b);
     }
     if (sortMode === "diff-asc") {
       if (aD !== bD) return aD - bD;
-      return b.n - a.n;
+      if (a.n !== b.n) return b.n - a.n;
+      return compareWithinSameNum(a, b);
     }
     if (sortMode === "diff-desc") {
       if (aD !== bD) return bD - aD;
-      return b.n - a.n;
+      if (a.n !== b.n) return b.n - a.n;
+      return compareWithinSameNum(a, b);
     }
     if (a.n !== b.n) return b.n - a.n;
-    return a.id.localeCompare(b.id);
+    return compareWithinSameNum(a, b);
   });
   return filtered;
 }
@@ -1004,20 +1075,151 @@ function renderUnsolved() {
         <td>${renderUnsolvedDiffCell(p, true)}</td>
         <td>${statusBadgeHtml(p.st)}</td>
         <td style="white-space:nowrap;">
-          <a class="btn btn-sm" href="${safeHref(p.u)}" target="_blank" rel="noopener">開く ↗</a>
-          <button class="btn btn-sm btn-ghost server-only" type="button" data-action="open-review-modal" data-pid="${escapeHtml(p.id)}" data-url="${safeHref(p.u)}" data-mode="hint" title="解答前ヒントを開く">💡</button>
-          <button class="btn btn-sm btn-ghost server-only" type="button" data-action="open-quick-review" data-pid="${escapeHtml(p.id)}" data-title="${escapeHtml(p.t)}" data-url="${safeHref(p.u)}" title="10秒クイック振り返り">🔍</button>
-          <button class="btn btn-sm btn-ghost server-only" type="button" data-action="quick-add-weekly" data-pid="${escapeHtml(p.id)}" title="今週のチェックリストへ追加">＋今週</button>
-          <button class="btn btn-sm btn-ghost" type="button" data-action="open-similar" data-pid="${escapeHtml(p.id)}">類題</button>
+          <div style="display:flex;gap:5px;align-items:flex-start;flex-wrap:nowrap;">
+            <a class="btn btn-sm" href="${safeHref(p.u)}" target="_blank" rel="noopener" style="padding:3px 8px;">開く↗</a>
+            <details class="triage-details" data-triage-pid="${escapeHtml(p.id)}"${window._openTriagePids && window._openTriagePids.has(p.id) ? " open" : ""} style="position:relative;">
+              <summary class="btn btn-sm btn-ghost" style="padding:3px 8px;font-size:11.5px;list-style:none;cursor:pointer;">🏷 仕分け${(() => { const n = (tagMap[p.id] || []).length + (APP.data?.diff_feedbacks?.[p.id]?.felt_diff != null ? 1 : 0); return n ? ` (${n})` : ""; })()}</summary>
+              <div style="margin-top:6px;padding:9px 10px;border-radius:8px;border:1px solid rgba(148,163,184,0.32);background:rgba(15,23,42,0.98);min-width:250px;max-width:300px;white-space:normal;display:flex;flex-direction:column;gap:7px;box-shadow:0 10px 26px rgba(0,0,0,0.45);">
+                <div style="display:flex;gap:4px;flex-wrap:wrap;">
+                  ${[
+                    ["DP", "#0284c7", "#38bdf8"],
+                    ["データ構造", "#059669", "#34d399"],
+                    ["グラフ", "#0f766e", "#2dd4bf"],
+                    ["木", "#0f766e", "#2dd4bf"],
+                    ["数え上げ", "#7c3aed", "#a78bfa"],
+                    ["数学", "#7c3aed", "#a78bfa"],
+                    ["考察", "#b45309", "#fbbf24"],
+                    ["構築", "#b45309", "#fbbf24"],
+                    ["文字列", "#be123c", "#fb7185"],
+                    ["ビット演算", "#be123c", "#fb7185"],
+                    ["幾何", "#be123c", "#fb7185"],
+                  ].map(([tg, bgHex, bdHex]) => {
+                    const on = (tagMap[p.id] || []).includes(tg);
+                    const st = on ? `background:${bgHex};color:#fff;border-color:${bdHex};` : "";
+                    return `<button type="button" class="btn btn-sm btn-ghost" style="padding:2px 7px;font-size:11px;${st}" data-action="triage-tag" data-pid="${escapeHtml(p.id)}" data-tag="${tg}">${tg}</button>`;
+                  }).join("")}
+                </div>
+                <div style="display:flex;gap:5px;align-items:center;padding-top:6px;border-top:1px dashed rgba(148,163,184,0.22);">
+                  <span style="font-size:11px;color:#cbd5e1;font-weight:700;">体感Diff:</span>
+                  <input type="number" class="input mono" style="width:82px;padding:3px 6px;font-size:11.5px;" placeholder="例: 1650" data-triage-diff-input="${escapeHtml(p.id)}" value="${(APP.data?.diff_feedbacks?.[p.id]?.felt_diff ?? "")}" min="0" max="4000" />
+                  <button type="button" class="btn btn-sm btn-primary" style="padding:3px 9px;font-size:11.5px;" data-action="triage-diff" data-pid="${escapeHtml(p.id)}" title="体感/査定Diffを記録">💾 保存</button>
+                </div>
+              </div>
+            </details>
+          </div>
         </td>
       </tr>
     `;
     }).join("");
   }
 
+  updateMobileTriageBar();
   const moreBtn = document.getElementById("btn-load-more");
   moreBtn.style.display = filtered.length > shown.length ? "inline-flex" : "none";
 }
+
+
+document.addEventListener("toggle", (ev) => {
+  const d = ev.target;
+  if (d && d.matches && d.matches("details.triage-details")) {
+    window._openTriagePids = window._openTriagePids || new Set();
+    const pid = d.dataset.triagePid;
+    if (pid) { if (d.open) window._openTriagePids.add(pid); else window._openTriagePids.delete(pid); }
+  }
+}, true);
+const MOBILE_TRIAGE_KEY = "ac_coach_pending_triage_v1";
+function loadMobileTriage() {
+  try {
+    const raw = localStorage.getItem(MOBILE_TRIAGE_KEY);
+    const j = raw ? JSON.parse(raw) : {};
+    return { tags: j.tags || {}, diffs: j.diffs || {} };
+  } catch (_) { return { tags: {}, diffs: {} }; }
+}
+function saveMobileTriage(obj) {
+  try { localStorage.setItem(MOBILE_TRIAGE_KEY, JSON.stringify(obj)); } catch (_) {}
+  updateMobileTriageBar();
+}
+function updateMobileTriageBar() {
+  const bar = document.getElementById("mobile-triage-bar");
+  const cntEl = document.getElementById("mobile-triage-count");
+  if (!bar || !cntEl) return;
+  const buf = loadMobileTriage();
+  const n = Object.keys(buf.tags).length + Object.keys(buf.diffs).length;
+  bar.style.display = (!APP.serverMode || n > 0) ? "flex" : "none";
+  cntEl.textContent = `📱 スマホ/オフライン仕分けバッファ: タグ ${Object.keys(buf.tags).length}問 / Diff ${Object.keys(buf.diffs).length}問`;
+}
+document.getElementById("btn-export-cptags")?.addEventListener("click", () => {
+  const buf = loadMobileTriage();
+  if (!Object.keys(buf.tags).length && !Object.keys(buf.diffs).length) {
+    showToast("保存する仕分けデータがまだありません");
+    return;
+  }
+  const blob = new Blob([JSON.stringify(buf, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  const ts = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 12);
+  a.href = URL.createObjectURL(blob);
+  a.download = `triage_${ts}.cptags`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+  showToast("📤 .cptags を保存しました！Drive の atcoder-coach-inbox に入れると PC で回収できます");
+});
+document.getElementById("btn-clear-cptags")?.addEventListener("click", () => {
+  if (!confirm("オフライン仕分けバッファをクリアしますか？")) return;
+  saveMobileTriage({ tags: {}, diffs: {} });
+  showToast("バッファをクリアしました");
+});
+document.getElementById("unsolved-tbody")?.addEventListener("click", async (ev) => {
+  const btn = ev.target.closest("button[data-action='triage-tag'], button[data-action='triage-diff']");
+  if (btn) {
+    window._openTriagePids = window._openTriagePids || new Set();
+    if (btn.dataset.pid) window._openTriagePids.add(btn.dataset.pid);
+  }
+  if (!btn) return;
+  const act = btn.dataset.action;
+  const pid = btn.dataset.pid;
+  if (!pid) return;
+  if (act === "triage-tag") {
+    const tag = btn.dataset.tag;
+    if (APP.serverMode) {
+      try {
+        const res = await apiPostJson("/api/problem_tags/toggle", { problem_id: pid, tag });
+        if (res.problem_tags) APP.data.problem_tags = res.problem_tags;
+        renderUnsolved();
+        showToast(`🏷 ${pid}: ${tag} を更新しました`);
+      } catch (e) { showToast("⚠ " + e.message); }
+    } else {
+      const cur = (APP.data.problem_tags[pid] || []).slice();
+      const idx = cur.indexOf(tag);
+      if (idx >= 0) cur.splice(idx, 1); else cur.push(tag);
+      APP.data.problem_tags[pid] = cur;
+      const buf = loadMobileTriage();
+      buf.tags[pid] = cur;
+      saveMobileTriage(buf);
+      renderUnsolved();
+      showToast(`📱 ${pid}: ${tag} をオフライン保存しました`);
+    }
+  } else if (act === "triage-diff") {
+    const inp = document.querySelector(`input[data-triage-diff-input="${CSS.escape(pid)}"]`);
+    const val = inp ? inp.value.trim() : "";
+    if (!val) { showToast("Diffの数値を入力してください"); return; }
+    const dNum = Number(val);
+    if (APP.serverMode) {
+      try {
+        await apiPostJson("/api/diff_feedback", { problem_id: pid, felt_diff: dNum, note: "quick-triage" });
+        APP.data.diff_feedbacks = APP.data.diff_feedbacks || {};
+        APP.data.diff_feedbacks[pid] = { felt_diff: dNum, note: "quick-triage" };
+        showToast(`🎯 ${pid}: Diff ${dNum} を保存しました`);
+      } catch (e) { showToast("⚠ " + e.message); }
+    } else {
+      const buf = loadMobileTriage();
+      buf.diffs[pid] = dNum;
+      saveMobileTriage(buf);
+      APP.data.diff_feedbacks = APP.data.diff_feedbacks || {};
+      APP.data.diff_feedbacks[pid] = { felt_diff: dNum, note: "mobile-cptags" };
+      showToast(`📱 ${pid}: Diff ${dNum} をオフライン保存しました`);
+    }
+  }
+});
 
 /* TAB 3: WEAKNESS LOG */
 function renderWeakness() {
@@ -1102,7 +1304,7 @@ function renderWeakness() {
       <div class="wl-memo">${escapeHtml(l.memo)}</div>
       ${l.felt_diff !== undefined && l.felt_diff !== null ? `<div class="meta-inline" style="color:#c4b5fd;margin-bottom:4px;">🗳 体感Diff: ${escapeHtml(String(l.felt_diff))}</div>` : ""}
       ${(l.prevention && String(l.prevention).trim() !== String(l.memo || "").trim()) ? `<div class="wl-prev"><strong>再発防止策:</strong> ${escapeHtml(l.prevention)}</div>` : ""}
-      ${l.ai_review ? `<details style="margin-top:8px;background:rgba(15,23,42,0.55);border:1px solid rgba(56,189,248,0.28);border-radius:8px;padding:7px 10px;"><summary style="cursor:pointer;font-size:12px;font-weight:600;color:#67e8f9;">${l.ai_review_kind === "giveup" ? "🏳 AI不足点診断を見る" : "🤖 AIコード講評を見る"}${l.ai_review_model ? ` (${escapeHtml(l.ai_review_model)}${/lite/i.test(String(l.ai_review_model)) ? " ※軽量" : ""})` : ""}${typeof l.ai_review_used_editorial === "boolean" ? (l.ai_review_used_editorial ? " · 📖 解説参照済" : " · ⚠ 解説なし") : ""}</summary><div style="margin-top:6px;font-size:12.5px;white-space:pre-wrap;line-height:1.55;color:#e2e8f0;">${escapeHtml(l.ai_review)}</div></details>` : ""}
+      ${l.ai_review ? `<details style="margin-top:8px;background:rgba(15,23,42,0.55);border:1px solid rgba(56,189,248,0.28);border-radius:8px;padding:7px 10px;"><summary style="cursor:pointer;font-size:12px;font-weight:600;color:#67e8f9;">${l.ai_review_kind === "giveup" ? "🏳 AI不足点診断を見る" : "🤖 AIコード講評を見る"}${l.ai_review_model ? ` (${escapeHtml(l.ai_review_model)}${/lite/i.test(String(l.ai_review_model)) ? " ※軽量" : ""})` : ""}${typeof l.ai_review_used_editorial === "boolean" ? (l.ai_review_used_editorial ? " · 📖 解説参照済" : " · ⚠ 解説なし") : ""}</summary><div class="atc-stmt" style="margin-top:6px;font-size:13px;white-space:normal;line-height:1.7;color:#e2e8f0;">${renderAtCoderText(l.ai_review, false, { markdown: true })}</div></details>` : ""}
       <div class="wl-foot">
         <span class="meta-inline">記録日 ${escapeHtml(l.date || "-")}${(() => { const sr = (APP.data?.daily_plan?.sr_schedule || {})[String(l.problem_id || "").toLowerCase()]; return (sr && sr.kind === "unsolved_retry" && sr.next_due_date && l.status !== "AC済" && l.status !== "解説AC") ? ` · 🔁 再挑戦予定 ${escapeHtml(sr.next_due_date)}` : ""; })()}</span>
         <div style="display:flex;gap:6px;">
@@ -1151,239 +1353,270 @@ function rqCategoryBadge(cat) {
 }
 
 let RAC_SHOW_ALL = false;
+function _extractFirstLineSnippet(text, maxLen = 110) {
+  const lines = String(text || "")
+    .replace(/\r/g, "")
+    .split("\n")
+    .map(l => l.replace(/^#+\s*/, "").replace(/^[-*•]\s*/, "").replace(/\*\*/g, "").trim())
+    .filter(l => l.length >= 4);
+  const first = lines[0] || "";
+  return first.length > maxLen ? first.slice(0, maxLen) + "…" : first;
+}
+
 function renderRecentAcHistory() {
-  const all = APP.data.recent_ac_problems || [];
-  const sc = document.getElementById("subcnt-rac");
-  if (sc) sc.textContent = String(all.length);
-  const el = document.getElementById("rac-cards");
+  if (typeof renderReviewQueue === "function") renderReviewQueue();
+}
+
+function renderReviewQueue() {
+  const el = document.getElementById("rq-cards");
   if (!el) return;
+
+  const recentAc = Array.isArray(APP.data?.recent_ac_problems) ? APP.data.recent_ac_problems : [];
+  const wlogs = Array.isArray(APP.data?.state?.weakness_logs) ? APP.data.state.weakness_logs : [];
+  const retros = Array.isArray(APP.data?.contest_retrospectives) ? APP.data.contest_retrospectives : [];
+  const legacyRq = Array.isArray(APP.data?.review_queue) ? APP.data.review_queue : [];
+  const probIdx = APP.data?.problem_index || {};
+
+  const extRevByPid = {};
+  wlogs.forEach(w => {
+    if (!w || !w.problem_id) return;
+    const pid = String(w.problem_id).toLowerCase();
+    if (!w.ai_review || !String(w.ai_review).trim()) return;
+    if (!extRevByPid[pid]) extRevByPid[pid] = w;
+  });
+
+  const contestRevByPid = {};
+  retros.forEach(c => {
+    if (!c || !c.contest_id) return;
+    const prMap = (c.review || {}).problem_reviews || {};
+    Object.entries(prMap).forEach(([rawPid, pr]) => {
+      if (!pr || typeof pr !== "object") return;
+      const pid = String(rawPid).toLowerCase();
+      if (!contestRevByPid[pid]) {
+        contestRevByPid[pid] = {
+          ...pr,
+          contest_id: c.contest_id,
+          contest_date: c.date_jst || "",
+        };
+      }
+    });
+  });
+
+  const legacyByPid = {};
+  legacyRq.forEach(r => {
+    if (!r || !r.problem_id || r.status !== "reviewed" || !r.feedback) return;
+    const pid = String(r.problem_id).toLowerCase();
+    if (!legacyByPid[pid]) legacyByPid[pid] = r;
+  });
+
+  const unified = [];
+  const seen = new Set();
+
+  recentAc.forEach(item => {
+    const pid = String(item.problem_id || "").toLowerCase();
+    if (!pid || seen.has(pid)) return;
+    seen.add(pid);
+    const cid = String(item.contest_id || (probIdx[pid]?.c) || pid.split("_")[0] || "").toLowerCase();
+    unified.push({
+      pid,
+      cid,
+      title: item.title || probIdx[pid]?.t || pid,
+      difficulty: item.difficulty ?? probIdx[pid]?.d ?? probIdx[pid]?.md ?? null,
+      problem_url: item.problem_url || probIdx[pid]?.u || "",
+      ac_url: item.ac_url || "",
+      non_ac_url: item.latest_non_ac_url || "",
+      language: item.language || "",
+      wa_count: Number(item.wa_count || 0),
+      submitted_at: item.submitted_at || item.ac_at || "",
+      sort_ts: String(item.submitted_at || item.ac_at || ""),
+      is_ac: true,
+      ext_rev: extRevByPid[pid] || null,
+      contest_rev: contestRevByPid[pid] || null,
+      legacy_rev: legacyByPid[pid] || null,
+    });
+  });
+
+  Object.entries(extRevByPid).forEach(([pid, w]) => {
+    if (seen.has(pid)) return;
+    seen.add(pid);
+    const cid = String((probIdx[pid]?.c) || pid.split("_")[0] || "").toLowerCase();
+    unified.push({
+      pid,
+      cid,
+      title: w.title || probIdx[pid]?.t || pid,
+      difficulty: w.difficulty ?? probIdx[pid]?.d ?? probIdx[pid]?.md ?? null,
+      problem_url: w.problem_url || probIdx[pid]?.u || "",
+      ac_url: "",
+      non_ac_url: "",
+      language: "",
+      wa_count: 0,
+      submitted_at: w.ai_review_updated_at || w.created_at || w.date || "",
+      sort_ts: String(w.ai_review_updated_at || w.created_at || w.date || ""),
+      is_ac: w.symptom !== "giveup" && w.symptom !== "later",
+      ext_rev: w,
+      contest_rev: contestRevByPid[pid] || null,
+      legacy_rev: legacyByPid[pid] || null,
+    });
+  });
+
+  Object.entries(contestRevByPid).forEach(([pid, cr]) => {
+    if (seen.has(pid)) return;
+    seen.add(pid);
+    const cid = String(cr.contest_id || (probIdx[pid]?.c) || pid.split("_")[0] || "").toLowerCase();
+    unified.push({
+      pid,
+      cid,
+      title: cr.title || probIdx[pid]?.t || pid,
+      difficulty: probIdx[pid]?.d ?? probIdx[pid]?.md ?? null,
+      problem_url: probIdx[pid]?.u || (cid ? `https://atcoder.jp/contests/${cid}/tasks/${pid}` : ""),
+      ac_url: cr.verdict === "AC" ? (cr.submission_url || "") : "",
+      non_ac_url: cr.wa_submission_url || (cr.verdict !== "AC" ? (cr.submission_url || "") : ""),
+      language: "",
+      wa_count: Number(cr.wa_count || 0),
+      submitted_at: cr.contest_date || "",
+      sort_ts: String(cr.contest_date || ""),
+      is_ac: cr.verdict === "AC",
+      ext_rev: null,
+      contest_rev: cr,
+      legacy_rev: legacyByPid[pid] || null,
+    });
+  });
+
+  unified.sort((a, b) => b.sort_ts.localeCompare(a.sort_ts));
+
+  const subCnt = document.getElementById("subcnt-rq");
+  if (subCnt) subCnt.textContent = String(unified.length);
+
+  const q = (document.getElementById("rq-search-input")?.value || "").trim().toLowerCase();
+  const onlyRev = Boolean(document.getElementById("rq-only-reviewed")?.checked);
+
+  const filtered = unified.filter(item => {
+    const hasRev = Boolean(item.ext_rev || item.contest_rev || item.legacy_rev);
+    if (onlyRev && !hasRev) return false;
+    if (q) {
+      const hay = `${item.pid} ${item.cid} ${item.title}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
   const toggleBtn = document.getElementById("btn-rac-toggle-limit");
   if (toggleBtn) {
-    toggleBtn.style.display = all.length > 20 ? "" : "none";
-    toggleBtn.textContent = RAC_SHOW_ALL ? "最新20件に戻す" : `全${all.length}件を表示`;
+    toggleBtn.style.display = filtered.length > 25 ? "" : "none";
+    toggleBtn.textContent = RAC_SHOW_ALL ? "最新25件に戻す" : `全${filtered.length}件を表示`;
   }
-  if (!all.length) {
-    el.innerHTML = `<div class="empty-state" style="padding:20px;">直近のAC履歴がありません。「同期」を実行すると反映されます。</div>`;
+
+  const list = RAC_SHOW_ALL ? filtered : filtered.slice(0, 25);
+
+  if (!list.length) {
+    el.innerHTML = `<div class="empty-state" style="padding:22px;">条件に一致する提出・レビュー履歴はありません。AtCoder内の拡張パネルまたは「🏆 コンテスト振り返り」でレビューを実行するとここに自動反映されます。</div>`;
     return;
   }
-  const rqByPid = {};
-  (APP.data.review_queue || []).forEach(r => {
-    const pid = (r.problem_id || "").toLowerCase();
-    if (pid && (!rqByPid[pid] || r.status === "reviewed")) rqByPid[pid] = r;
-  });
-  const list = RAC_SHOW_ALL ? all : all.slice(0, 20);
-  el.innerHTML = list.map((item, idx) => {
-    const rq = rqByPid[(item.problem_id || "").toLowerCase()];
-    const isReviewed = rq && rq.status === "reviewed" && rq.feedback;
-    const badge = isReviewed
-      ? `<span class="status-badge st-ac">✓ AIレビュー済</span>`
-      : `<span class="status-badge st-unsolved">AC</span>`;
-    const lessonHtml = isReviewed && rq.feedback.one_line_lesson
-      ? `<div class="ai-fb-lesson" style="margin-top:6px;">💡 1行教訓: ${escapeHtml(rq.feedback.one_line_lesson)}</div>`
-      : "";
+
+  el.innerHTML = list.map(item => {
+    const hasExt = Boolean(item.ext_rev);
+    const hasCon = Boolean(item.contest_rev);
+    const hasLeg = Boolean(item.legacy_rev);
+    const hasAnyRev = hasExt || hasCon || hasLeg;
+
+    const badges = [];
+    if (hasExt) {
+      const isGiveup = item.ext_rev.ai_review_kind === "giveup" || item.ext_rev.symptom === "giveup";
+      badges.push(isGiveup
+        ? `<span class="pill" style="font-size:10.5px;padding:1px 7px;background:rgba(245,158,11,0.18);color:#fde047;border-color:rgba(245,158,11,0.45);">🧭 拡張診断済</span>`
+        : `<span class="pill" style="font-size:10.5px;padding:1px 7px;background:rgba(16,185,129,0.18);color:#6ee7b7;border-color:rgba(16,185,129,0.45);">✓ 拡張レビュー</span>`);
+    }
+    if (hasCon) {
+      const cidLbl = String(item.contest_rev.contest_id || item.cid || "").toUpperCase();
+      badges.push(`<span class="pill" style="font-size:10.5px;padding:1px 7px;background:rgba(168,85,247,0.18);color:#e9d5ff;border-color:rgba(168,85,247,0.45);">🏆 ${escapeHtml(cidLbl)} 一括レビュー</span>`);
+    }
+    if (!hasExt && !hasCon && hasLeg) {
+      badges.push(`<span class="pill" style="font-size:10.5px;padding:1px 7px;background:rgba(56,189,248,0.15);color:#7dd3fc;border-color:rgba(56,189,248,0.4);">✓ レビュー済</span>`);
+    }
+    if (!hasAnyRev) {
+      badges.push(`<span class="pill" style="font-size:10.5px;padding:1px 7px;color:#94a3b8;border-color:rgba(148,163,184,0.28);">${item.is_ac ? "AC" : "未AC"}</span>`);
+    }
+
+    const accentColor = hasExt ? "#10b981" : (hasCon ? "#a855f7" : (hasLeg ? "#38bdf8" : "rgba(148,163,184,0.28)"));
     const metaParts = [
       item.language || "",
-      item.wa_count > 0 ? `非AC ${item.wa_count}回` : "1発AC",
+      item.is_ac ? (item.wa_count > 0 ? `非AC ${item.wa_count}回` : "1発AC") : (item.wa_count > 0 ? `WA ${item.wa_count}回` : ""),
+      item.submitted_at ? String(item.submitted_at).replace(/^\d{4}-/, "") : "",
     ].filter(Boolean);
+
+    let previewLine = "";
+    if (hasCon && item.contest_rev.one_line_lesson) {
+      previewLine = `💡 ${item.contest_rev.one_line_lesson}`;
+    } else if (hasExt && item.ext_rev.ai_review) {
+      previewLine = `💬 ${_extractFirstLineSnippet(item.ext_rev.ai_review, 110)}`;
+    } else if (hasLeg && item.legacy_rev.feedback?.one_line_lesson) {
+      previewLine = `💡 ${item.legacy_rev.feedback.one_line_lesson}`;
+    }
+
+    const detailBlocks = [];
+    if (hasExt) {
+      const renderedExt = typeof renderAtCoderText === "function"
+        ? renderAtCoderText(String(item.ext_rev.ai_review || ""))
+        : escapeHtml(String(item.ext_rev.ai_review || ""));
+      detailBlocks.push(`
+        <div style="padding:10px 12px;border-radius:8px;background:rgba(15,23,42,0.72);border:1px solid rgba(16,185,129,0.28);margin-top:6px;">
+          <div style="font-size:11.5px;font-weight:700;color:#6ee7b7;margin-bottom:6px;">✨ AtCoder拡張 AIレビュー ${item.ext_rev.ai_review_model ? `<span class="mono" style="font-weight:400;color:#94a3b8;">(${escapeHtml(item.ext_rev.ai_review_model)})</span>` : ""}</div>
+          <div style="font-size:12.5px;line-height:1.7;color:#e2e8f0;">${renderedExt}</div>
+        </div>
+      `);
+    }
+    if (hasCon) {
+      const cr = item.contest_rev;
+      detailBlocks.push(`
+        <div style="padding:10px 12px;border-radius:8px;background:rgba(15,23,42,0.72);border:1px solid rgba(168,85,247,0.3);margin-top:6px;display:grid;gap:6px;">
+          <div style="font-size:11.5px;font-weight:700;color:#e9d5ff;">🏆 コンテスト一括レビュー (${escapeHtml(String(cr.contest_id || "").toUpperCase())})</div>
+          ${cr.wa_cause_analysis ? `<div style="font-size:12.5px;color:#fef3c7;background:rgba(245,158,11,0.1);border-left:3px solid #f59e0b;padding:6px 9px;border-radius:5px;white-space:pre-wrap;line-height:1.6;"><strong>🎯 WA原因・学び:</strong> ${escapeHtml(cr.wa_cause_analysis)}</div>` : ""}
+          ${cr.summary_good ? `<div style="font-size:12.5px;color:#cbd5e1;line-height:1.6;"><strong style="color:#86efac;">◎ 良かった点:</strong> ${escapeHtml(cr.summary_good)}</div>` : ""}
+          ${cr.improvements ? `<div style="font-size:12.5px;color:#e2e8f0;white-space:pre-wrap;line-height:1.6;"><strong style="color:#7dd3fc;">🔧 改善・別解:</strong> ${escapeHtml(cr.improvements)}</div>` : ""}
+          ${cr.one_line_lesson ? `<div style="font-size:12px;color:#fde68a;">💡 <strong>1行教訓:</strong> ${escapeHtml(cr.one_line_lesson)}</div>` : ""}
+        </div>
+      `);
+    }
+    if (!hasExt && !hasCon && hasLeg) {
+      const fb = item.legacy_rev.feedback || {};
+      detailBlocks.push(`
+        <div style="padding:10px 12px;border-radius:8px;background:rgba(15,23,42,0.72);border:1px solid rgba(56,189,248,0.28);margin-top:6px;display:grid;gap:5px;font-size:12.5px;line-height:1.6;color:#e2e8f0;">
+          ${fb.why_wa_tle ? `<div><strong>考察・WA原因:</strong> ${escapeHtml(fb.why_wa_tle)}</div>` : ""}
+          ${fb.library_suggestion ? `<div><strong>ライブラリ活用:</strong> ${escapeHtml(fb.library_suggestion)}</div>` : ""}
+          ${fb.one_line_lesson ? `<div style="color:#fde68a;">💡 <strong>1行教訓:</strong> ${escapeHtml(fb.one_line_lesson)}</div>` : ""}
+        </div>
+      `);
+    }
+
+    const detailsHtml = detailBlocks.length ? `
+      <details style="margin-top:6px;">
+        <summary style="cursor:pointer;font-size:12px;color:#7dd3fc;font-weight:600;user-select:none;">📖 レビュー詳細を開く</summary>
+        ${detailBlocks.join("")}
+      </details>
+    ` : "";
+
     return `
-      <div class="wl-card">
-        <div class="wl-card-top">
-          <div class="wl-title">
-            ${badge}
-            <a class="mono" href="${safeHref(item.problem_url)}" target="_blank" rel="noopener">${escapeHtml(item.problem_id)}</a>
-            <span>${escapeHtml(item.title)}</span>
+      <div class="wl-card" style="padding:10px 13px;border-left:3px solid ${accentColor};">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;min-width:0;">
+            ${badges.join("")}
+            <a class="mono" href="${safeHref(item.problem_url)}" target="_blank" rel="noopener" style="font-weight:700;">${escapeHtml(item.pid)}</a>
+            <span style="font-size:13px;color:#f1f5f9;">${escapeHtml(item.title)}</span>
             ${diffBadgeHtml(item.difficulty)}
           </div>
-          <span class="meta-inline">${escapeHtml(item.submitted_at || "")}</span>
-        </div>
-        <div class="meta-inline" style="margin-bottom:6px;">${escapeHtml(metaParts.join(" · "))}</div>
-        ${lessonHtml}
-        <div class="wl-foot">
-          <div style="display:flex;gap:4px;flex-wrap:wrap;">
-            <a class="btn btn-sm btn-ghost" href="${safeHref(item.problem_url)}" target="_blank" rel="noopener">問題 ↗</a>
-            ${item.ac_url ? `<a class="btn btn-sm btn-ghost" style="color:#86efac;" href="${safeHref(item.ac_url)}" target="_blank" rel="noopener">AC提出 ↗</a>` : ""}
-            ${item.latest_non_ac_url ? `<a class="btn btn-sm btn-ghost" style="color:#fde047;" href="${safeHref(item.latest_non_ac_url)}" target="_blank" rel="noopener">非AC提出 ↗</a>` : ""}
-          </div>
-          <div style="display:flex;gap:4px;flex-wrap:wrap;">
-            <button class="btn btn-sm btn-primary server-only" type="button" data-action="open-review-recent-ac" data-idx="${idx}">${isReviewed ? "🔍 レビューを見る/編集" : "🔍 AIレビュー"}</button>
-            <button class="btn btn-sm btn-ghost" type="button" data-action="open-similar" data-pid="${escapeHtml(item.problem_id)}">類題</button>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <span class="meta-inline mono" style="font-size:11px;">${escapeHtml(metaParts.join(" · "))}</span>
+            ${item.ac_url ? `<a class="btn btn-sm btn-ghost" style="color:#86efac;padding:2px 7px;" href="${safeHref(item.ac_url)}" target="_blank" rel="noopener">AC提出 ↗</a>` : ""}
+            ${item.non_ac_url ? `<a class="btn btn-sm btn-ghost" style="color:#fde047;padding:2px 7px;" href="${safeHref(item.non_ac_url)}" target="_blank" rel="noopener">非AC ↗</a>` : ""}
+            <button class="btn btn-sm btn-ghost" style="padding:2px 7px;" type="button" data-action="open-similar" data-pid="${escapeHtml(item.pid)}">類題</button>
           </div>
         </div>
+        ${previewLine ? `<div style="margin-top:5px;font-size:12px;color:#cbd5e1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(previewLine)}</div>` : ""}
+        ${detailsHtml}
       </div>
     `;
   }).join("");
 }
-
-function renderReviewQueue() {
-  const all = APP.data.review_queue || [];
-  const pendingCnt = all.filter(x => x.status === "pending").length;
-  const reviewedCnt = all.filter(x => x.status === "reviewed").length;
-
-  // Auto-switch to reviewed if pending is 0 and reviewed > 0 on first view
-  if (APP.rqStatusFilter === "pending" && pendingCnt === 0 && reviewedCnt > 0) {
-    APP.rqStatusFilter = "reviewed";
-  }
-
-  const racCnt = (APP.data.recent_ac_problems || []).length;
-  const chipsHtml = [
-    ["pending", `要レビュー (${pendingCnt})`],
-    ["recent_ac", `✅ 直近AC履歴 (${racCnt})`],
-    ["reviewed", `AIフィードバック済み (${reviewedCnt})`],
-    ["ALL", `すべて (${all.length})`],
-  ].map(([val, label]) => `
-    <button type="button" class="chip ${APP.rqStatusFilter === val ? "active" : ""}" data-action="set-rq-status" data-status="${escapeHtml(val)}">${escapeHtml(label)}</button>
-  `).join("");
-  document.getElementById("rq-status-chips").innerHTML = chipsHtml;
-  const racChipsEl = document.getElementById("rac-status-chips");
-  if (racChipsEl) racChipsEl.innerHTML = chipsHtml;
-
-  const statusFiltered = APP.rqStatusFilter === "ALL"
-    ? all
-    : all.filter(x => x.status === APP.rqStatusFilter);
-
-  const catCounts = { ALL: statusFiltered.length, 本番取りこぼし: 0, 苦戦AC: 0, 未AC: 0, 高難度AC: 0 };
-  statusFiltered.forEach(x => { if (catCounts[x.category] !== undefined) catCounts[x.category]++; });
-  document.getElementById("rq-cat-chips").innerHTML = `<span class="card-sub">検知種別:</span>` + Object.entries(catCounts).map(([cat, cnt]) => `
-    <button type="button" class="chip ${APP.rqCatFilter === cat ? "active" : ""}" data-action="set-rq-cat" data-cat="${escapeHtml(cat)}">
-      ${cat === "ALL" ? "すべて" : escapeHtml(cat)} (${cnt})
-    </button>
-  `).join("");
-
-  const allItems = APP.rqCatFilter === "ALL"
-    ? statusFiltered
-    : statusFiltered.filter(x => x.category === APP.rqCatFilter);
-  const rqLimitActive = APP.rqStatusFilter === "pending" && !APP.rqShowAllPending && allItems.length > 5;
-  const items = rqLimitActive ? allItems.slice(0, 5) : allItems;
-
-  const el = document.getElementById("rq-cards");
-  if (!allItems.length) {
-    const msg = APP.rqStatusFilter === "reviewed"
-      ? "AIフィードバック済みのカードはまだありません。Antigravityチャットで <code>/auto-review</code> を実行するとここに結果が表示されます。"
-      : "条件に一致する要レビュー問題はありません。";
-    el.innerHTML = `<div class="empty-state" style="padding:22px;">${msg}</div>`;
-    return;
-  }
-
-  el.innerHTML = items.map(item => {
-    const elapsedMin = Math.floor((item.elapsed_sec || 0) / 60);
-    const nonAcLink = item.latest_non_ac_url
-      ? `<a class="btn btn-sm btn-ghost" style="color:#fde047;" href="${safeHref(item.latest_non_ac_url)}" target="_blank" rel="noopener">非AC提出 ↗</a>`
-      : "";
-    const acLink = item.ac_url
-      ? `<a class="btn btn-sm btn-ghost" style="color:#86efac;" href="${safeHref(item.ac_url)}" target="_blank" rel="noopener">AC提出 ↗</a>`
-      : "";
-    const fb = item.feedback;
-    const rawComments = Array.isArray(item.user_comments) && item.user_comments.length
-      ? item.user_comments
-      : (fb && Array.isArray(fb.user_comments) ? fb.user_comments : []);
-    const userMemoHtml = rawComments.length ? `
-      <div class="user-memo-box">
-        <strong>📝 ユーザーメモ（提出コード内コメント）</strong>
-        <ul>
-          ${rawComments.map(c => `<li>${escapeHtml(typeof c === "string" ? c : (c.line ? `L${c.line}: ${c.text}` : c.text))}</li>`).join("")}
-        </ul>
-      </div>
-    ` : "";
-    const simProbs = fb && Array.isArray(fb.similar_problems) && fb.similar_problems.length ? `
-      <div class="ai-fb-row">
-        <strong>🎯 自動提案された類題</strong>
-        <div class="vcon-hist-probs" style="margin:4px 0 0;">
-          ${fb.similar_problems.map(sp => `
-            <a class="vcon-hist-chip" href="${safeHref(sp.url)}" target="_blank" rel="noopener">
-              <span class="mono">${escapeHtml(sp.id)}</span>
-              <span>${escapeHtml(sp.title || "")}</span>
-              ${sp.difficulty !== undefined ? diffBadgeHtml(sp.difficulty) : ""}
-            </a>
-          `).join("")}
-        </div>
-      </div>
-    ` : "";
-    const fbHtml = fb ? `
-      <div class="ai-fb-box">
-        ${Array.isArray(fb.cause_tags) && fb.cause_tags.length ? `<div class="wl-tags" style="margin:0;">${fb.cause_tags.map(t => `<span class="wl-tag ${tagClass(t)}">${escapeHtml(t)}</span>`).join("")}</div>` : ""}
-        ${fb.comment_reply ? `<div class="ai-fb-row"><strong>💬 ユーザーコメントへの回答</strong>${escapeHtml(fb.comment_reply)}</div>` : ""}
-        ${fb.why_wa_tle ? `<div class="ai-fb-row"><strong>なぜ WA/TLE になったか・考察ポイント</strong>${escapeHtml(fb.why_wa_tle)}</div>` : ""}
-        ${fb.library_suggestion ? `<div class="ai-fb-row"><strong>既存ライブラリ（template/main.cpp・ACL）活用案</strong>${escapeHtml(fb.library_suggestion)}</div>` : ""}
-        ${fb.one_line_lesson ? `<div class="ai-fb-lesson">💡 1行教訓: ${escapeHtml(fb.one_line_lesson)}</div>` : ""}
-        ${simProbs}
-      </div>
-    ` : "";
-
-    const statusLabelMap = {
-      reviewed: "AIレビュー済",
-      skipped: "スキップ済",
-      archived: "アーカイブ済",
-      pending: "要レビュー",
-    };
-    const metaParts = [
-      statusLabelMap[item.status] || "要レビュー",
-      `非AC ${item.wa_count || 0}回`,
-      `所要 ${elapsedMin}分`,
-    ];
-    if (Array.isArray(item.reasons) && item.reasons.length) {
-      metaParts.push(item.reasons.join(" / "));
-    }
-
-    return `
-      <div class="wl-card">
-        <div class="wl-card-top">
-          <div class="wl-title">
-            ${rqCategoryBadge(item.category)}
-            <a class="mono" href="${safeHref(item.problem_url)}" target="_blank" rel="noopener">${escapeHtml(item.problem_id)}</a>
-            <span>${escapeHtml(item.title)}</span>
-            ${diffBadgeHtml(item.difficulty)}
-          </div>
-          <span class="meta-inline">${escapeHtml(item.submitted_at || item.detected_at || "")}</span>
-        </div>
-        <div class="meta-inline" style="margin-bottom:8px;">${escapeHtml(metaParts.join(" · "))}</div>
-        ${userMemoHtml}
-        ${fbHtml}
-        <div class="wl-foot">
-          <div style="display:flex;gap:4px;flex-wrap:wrap;">
-            <a class="btn btn-sm btn-ghost" href="${safeHref(item.problem_url)}" target="_blank" rel="noopener">問題 ↗</a>
-            ${nonAcLink}
-            ${acLink}
-          </div>
-          <div style="display:flex;gap:4px;flex-wrap:wrap;">
-            <button class="btn btn-sm btn-primary server-only" type="button" data-action="open-review-by-id" data-id="${escapeHtml(item.id)}">🔍 レビュー</button>
-            ${item.status === "pending" ? `<button class="btn btn-sm btn-ghost server-only" type="button" data-action="skip-review-item" data-id="${escapeHtml(item.id)}" title="不要なレビューをスキップ">✕ スキップ</button>` : ""}
-            <button class="btn btn-sm btn-ghost" type="button" data-action="open-similar" data-pid="${escapeHtml(item.problem_id)}">類題</button>
-          </div>
-        </div>
-      </div>
-    `;
-  }).join("") + (rqLimitActive ? `
-    <div style="text-align:center;padding:8px 0;">
-      <button class="btn btn-sm btn-ghost" type="button" data-action="toggle-rq-show-all">残り ${allItems.length - 5} 件をすべて表示（14日超は自動アーカイブ）</button>
-    </div>
-  ` : (APP.rqStatusFilter === "pending" && APP.rqShowAllPending && allItems.length > 5 ? `
-    <div style="text-align:center;padding:8px 0;">
-      <button class="btn btn-sm btn-ghost" type="button" data-action="toggle-rq-show-all">優先上位5件に戻す</button>
-    </div>
-  ` : ""));
-}
-
-window.updateWlStatus = function(id, status) {
-  const item = (APP.data.state.weakness_logs || []).find(x => x.id === id);
-  if (!item) return;
-  item.status = status;
-  renderWeakness();
-  persistState(`ステータスを「${status}」に更新しました`);
-};
-
-window.deleteWlEntry = function(id) {
-  if (!confirm("このカルテ項目を削除しますか？")) return;
-  APP.data.state.weakness_logs = (APP.data.state.weakness_logs || []).filter(x => x.id !== id);
-  renderWeakness();
-  persistState("カルテ項目を削除しました");
-};
-
-window.prefillWeakness = function(pid) {
-  document.getElementById("wl-pid").value = pid;
-  updateWlPidPreview();
-  switchTab("weakness");
-  document.getElementById("wl-memo").focus();
-};
 
 function updateWlPidPreview() {
   const pid = document.getElementById("wl-pid").value.trim().toLowerCase();
@@ -1826,15 +2059,16 @@ function bindEvents() {
     });
   });
   document.getElementById("btn-reset-unsolved").addEventListener("click", () => {
-    APP.unsolvedPreset = "blue";
+    APP.unsolvedPreset = "all";
     APP.unsolvedSeries = "all";
+    APP.unsolvedStatus = "all";
     APP.unsolvedFocus = "balanced";
     APP.unsolvedAttemptedOnly = false;
     APP.unsolvedRecentAbc = false;
     APP.unsolvedShowLimit = 60;
     document.getElementById("unsolved-search").value = "";
-    document.getElementById("unsolved-sort").value = "attempted-newest";
-    applyPresetBounds("blue");
+    document.getElementById("unsolved-sort").value = "newest";
+    applyPresetBounds("all");
     updateUnsolvedChips();
     renderUnsolved();
   });
@@ -1986,7 +2220,7 @@ function bindDelegatedActions() {
       openReviewModal(pid ? { problem_id: pid, problem_url: el.dataset.url || "", initialMode: mode } : { initialMode: mode });
     }
     else if (act === "open-review-by-id") {
-      document.getElementById("closing-modal")?.classList.remove("open");
+      closeClosingModal();
       openReviewModalById(el.dataset.id);
     }
     else if (act === "skip-review-item") skipReviewQueueItem(el.dataset.id);
@@ -2651,7 +2885,9 @@ function bindInSiteEvents() {
   });
   document.getElementById("btn-rm-load-local").addEventListener("click", () => loadLocalCodeForModal(false));
   document.getElementById("btn-rm-analyze").addEventListener("click", runInSiteAnalyze);
-  document.getElementById("btn-rac-toggle-limit")?.addEventListener("click", () => {
+  document.getElementById("rq-search-input")?.addEventListener("input", () => renderReviewQueue());
+document.getElementById("rq-only-reviewed")?.addEventListener("change", () => renderReviewQueue());
+document.getElementById("btn-rac-toggle-limit")?.addEventListener("click", () => {
     RAC_SHOW_ALL = !RAC_SHOW_ALL;
     renderRecentAcHistory();
   });
@@ -2857,7 +3093,7 @@ function renderDailyMission() {
     };
     const actionArea = `
       <div class="sr-btn-row server-only">
-        ${isAntiOverfit ? `<button type="button" class="btn btn-sm btn-primary" data-action="open-custom-gen" data-source-item-id="${escapeHtml(it.problem_id || "")}" data-diff="${escapeHtml(String(it.difficulty || 1600))}" data-site="自作初見">🧪 問題を開いて解く</button>` : ""}
+        ${isAntiOverfit ? `<button type="button" class="btn btn-sm btn-primary" data-action="enqueue-agy-mission" data-source-item-id="${escapeHtml(it.problem_id || "")}" data-diff="${escapeHtml(String(it.difficulty || 1600))}" data-title="${escapeHtml(it.title || "")}" title="ストック庫からこの枠のDiff(${escapeHtml(String(it.difficulty || 1600))})に合わせた完全初見問題を0秒出題します" style="background:linear-gradient(135deg,#0284c7,#0ea5e9);border-color:rgba(125,211,252,0.5);">⚡ ストックから0秒出題 (Diff ${escapeHtml(String(it.difficulty || 1600))})</button>` : ""}
         ${mkSrBtn("easy", "sr-btn-easy", easyLbl)}
         ${mkSrBtn("slightly_stuck", "sr-btn-mid", midLbl)}
         ${mkSrBtn("unsolved", "sr-btn-hard", hardLbl)}
@@ -2900,6 +3136,8 @@ document.addEventListener("click", (e) => {
   const tabBtn = document.querySelector(".tab-btn[data-tab='curriculum']");
   if (tabBtn) tabBtn.click();
   setTimeout(() => {
+    const diffInput = document.getElementById("cp-diff-custom");
+    if (diffInput && diffVal > 0) diffInput.value = String(diffVal);
     const genBtn = document.getElementById("btn-cp-generate");
     if (genBtn) genBtn.scrollIntoView({ behavior: "smooth", block: "center" });
     if (sourceItemId && typeof triggerCustomProblemGenerate === "function") {
@@ -2910,6 +3148,43 @@ document.addEventListener("click", (e) => {
       });
     }
   }, 80);
+});
+
+document.addEventListener("click", async (e) => {
+  const btn = e.target.closest("[data-action='enqueue-agy-mission']");
+  if (!btn) return;
+  const srcId = btn.dataset.sourceItemId || "";
+  const diff = Number(btn.dataset.diff || 1600);
+  const diffEl = document.getElementById("cp-diff-custom");
+  if (diffEl) diffEl.value = String(diff);
+  const topicEl = document.getElementById("cp-topic");
+  if (topicEl) topicEl.value = "外部良問アレンジ (自動選出)";
+  btn.disabled = true;
+  try {
+    const json = await apiPostJson("/api/custom_problem/draw_stock", {
+      difficulty: diff,
+      topic: "外部良問アレンジ (自動選出)",
+      diff_tol: 200,
+    });
+    document.querySelector('.tab-btn[data-tab="curriculum"]')?.click();
+    if (json.stock_summary && typeof renderCpStockSummary === "function") renderCpStockSummary(json.stock_summary);
+    if (json.hit && json.problem) {
+      if (Array.isArray(json.custom_problems)) APP.data.custom_problems = json.custom_problems;
+      ACTIVE_CUSTOM_PROBLEM_ID = json.problem.id;
+      renderCustomProblemsList();
+      if (typeof startCpTimerForProblem === "function") startCpTimerForProblem(json.problem.id, true);
+      if (typeof syncCpCoachPanelForActive === "function") syncCpCoachPanelForActive();
+      document.getElementById("cp-viewer")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      showToast(`⚡ ストック庫から Diff ${json.problem.difficulty || diff} の問題を0秒で出題しました！タイマー開始`);
+    } else {
+      document.getElementById("cp-agy-panel")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      showToast(`📦 Diff ${diff}±200 のストックが不足しています。「☁️ Drive回収」で新しい問題を取り込んでください`);
+    }
+  } catch (err) {
+    showToast(`⚠ ストック出題エラー: ${err.message}`);
+  } finally {
+    btn.disabled = false;
+  }
 });
 
 async function setDailyMode(mode, regenerate = false, focusOverride = null) {
@@ -2970,6 +3245,9 @@ async function rateDailySr(slotId, rating) {
     if (json.weekly && APP.data?.state) APP.data.state.weekly = json.weekly;
     renderDailyMission();
     if (typeof renderOverview === "function") renderOverview();
+    if (typeof renderClosingModal === "function" && document.getElementById("closing-modal")?.classList.contains("open")) {
+      renderClosingModal();
+    }
     const targetSlot = (json.daily_plan?.today?.items || []).find(x => x.slot_id === slotId);
     if (targetSlot && targetSlot.kind !== "reac") {
       const msgMap = {
@@ -2996,6 +3274,9 @@ async function toggleDailyDone(slotId, done) {
     if (json.weekly && APP.data?.state) APP.data.state.weekly = json.weekly;
     renderDailyMission();
     if (typeof renderOverview === "function") renderOverview();
+    if (typeof renderClosingModal === "function" && document.getElementById("closing-modal")?.classList.contains("open")) {
+      renderClosingModal();
+    }
     showToast(done ? "ミッションを完了にしました！（今週の学習時間も自動更新）" : "未完了に戻しました");
   } catch (err) {
     showToast("更新エラー: " + err.message);
@@ -3021,9 +3302,8 @@ function switchTab3Sub(sub) {
   pWl?.classList.remove("active");
   pPat?.classList.remove("active");
   if (norm === "review") {
-    const showRac = APP.rqStatusFilter === "recent_ac";
-    pRev?.classList.toggle("active", !showRac);
-    pRac?.classList.toggle("active", showRac);
+    pRev?.classList.add("active");
+    renderReviewQueue();
   } else if (norm === "contest") {
     pCon?.classList.add("active");
     renderContestRetrospectives();
@@ -3084,6 +3364,7 @@ async function runContestAutoReviewAll(force = false) {
       targetCur.review.problem_reviews = res.problem_reviews;
     }
     renderContestRetrospectives();
+    if (typeof renderReviewQueue === "function") renderReviewQueue();
     const errEntries = Object.entries(res.errors || {});
     const prBoxAfter = document.getElementById("cr-problem-reviews-box");
     const prGridAfter = document.getElementById("cr-problem-reviews-grid");
@@ -4264,6 +4545,13 @@ async function generateVconSet() {
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "編成に失敗しました");
       generated = json;
+      if ((json.problems || []).some(p => p && p.drawn_from_stock)) {
+        if (typeof refreshCpStockStatus === "function") refreshCpStockStatus();
+        fetch(apiUrl("/api/data"), { cache: "no-store", headers: { "X-AtCoder-Coach-Client": "web" } })
+          .then(r => r.json())
+          .then(d => { if (d && Array.isArray(d.custom_problems)) { APP.data.custom_problems = d.custom_problems; if (typeof renderCustomProblemsList === "function") renderCustomProblemsList(); } })
+          .catch(() => {});
+      }
     } catch (err) {
       showToast("編成エラー: " + err.message);
       return;
@@ -4893,28 +5181,381 @@ function renderVconArena() {
 const VCA_CODE_DRAFTS = {};
 const VCA_JUDGE_RESULTS = {};
 
-function renderVconMathText(raw) {
-  let s = String(raw || "")
+function repairEscapedLatex(s) {
+  return String(s || "")
     .replace(/\x0c(rac|loor|orall)\b/g, "\\f$1")
-    .replace(/\x08(mod|inom|ig|igl|igr|egin|f)\b/g, "\\b$1");
-  const tokens = [];
-  function renderTex(tex, disp) {
-    const src = String(tex || "").trim();
-    if (!src) return "";
-    if (window.katex && typeof window.katex.renderToString === "function") {
-      try { return window.katex.renderToString(src, { displayMode: disp, throwOnError: false }); } catch (_) {}
+    .replace(/\x08(mod|inom|ig|igl|igr|egin|f|ar|oldsymbol)\b/g, "\\b$1")
+    .replace(/\t(imes|ext|frac|heta|au|ilde|riangle|exttt)\b/g, "\\t$1");
+}
+
+function readBalancedGroup(str, startIdx) {
+  if (str[startIdx] !== "{") return null;
+  let depth = 0;
+  for (let i = startIdx; i < str.length; i++) {
+    if (str[i] === "{") depth++;
+    else if (str[i] === "}") {
+      depth--;
+      if (depth === 0) return { content: str.slice(startIdx + 1, i), end: i + 1 };
     }
-    return `<code>${escapeHtml(src)}</code>`;
   }
-  s = s.replace(/\$\$([\s\S]+?)\$\$/g, (_, m) => {
-    const i = tokens.length; tokens.push(renderTex(m, true)); return `@@VCA_M_${i}@@`;
-  });
-  s = s.replace(/\$([^\$\n]+?)\$/g, (_, m) => {
-    const i = tokens.length; tokens.push(renderTex(m, false)); return `@@VCA_M_${i}@@`;
-  });
-  let out = escapeHtml(s);
-  out = out.replace(/@@VCA_M_(\d+)@@/g, (_, idx) => tokens[Number(idx)] || "");
+  return null;
+}
+
+function replaceLatexTwoArg(str, cmdRegex, formatter) {
+  let out = "";
+  let i = 0;
+  while (i < str.length) {
+    cmdRegex.lastIndex = i;
+    const m = cmdRegex.exec(str);
+    if (!m) { out += str.slice(i); break; }
+    out += str.slice(i, m.index);
+    let pos = m.index + m[0].length;
+    while (pos < str.length && str[pos] === " ") pos++;
+    const g1 = readBalancedGroup(str, pos);
+    if (!g1) { out += m[0]; i = pos; continue; }
+    let pos2 = g1.end;
+    while (pos2 < str.length && str[pos2] === " ") pos2++;
+    const g2 = readBalancedGroup(str, pos2);
+    if (!g2) { out += str.slice(m.index, g1.end); i = g1.end; continue; }
+    out += formatter(g1.content, g2.content);
+    i = g2.end;
+  }
   return out;
+}
+
+function replaceLatexOneArg(str, cmdRegex, formatter) {
+  let out = "";
+  let i = 0;
+  while (i < str.length) {
+    cmdRegex.lastIndex = i;
+    const m = cmdRegex.exec(str);
+    if (!m) { out += str.slice(i); break; }
+    out += str.slice(i, m.index);
+    let pos = m.index + m[0].length;
+    while (pos < str.length && str[pos] === " ") pos++;
+    const g1 = readBalancedGroup(str, pos);
+    if (!g1) { out += m[0]; i = pos; continue; }
+    out += formatter(g1.content);
+    i = g1.end;
+  }
+  return out;
+}
+
+function renderTexInline(tex, displayMode = false) {
+  const src = repairEscapedLatex(tex).trim();
+  if (!src) return "";
+  if (window.katex && typeof window.katex.renderToString === "function") {
+    try {
+      return window.katex.renderToString(src, { displayMode, throwOnError: false });
+    } catch (_) {}
+  }
+  let fb = escapeHtml(src);
+  // Strip aligned/cases environment wrappers cleanly
+  fb = fb
+    .replace(/\\begin\{(?:aligned|align\*?|gather\*?|equation\*?)\}/g, "")
+    .replace(/\\end\{(?:aligned|align\*?|gather\*?|equation\*?)\}/g, "")
+    .replace(/\\begin\{cases\}/g, "{ ")
+    .replace(/\\end\{cases\}/g, " }");
+  // Multi-arg commands
+  fb = replaceLatexTwoArg(fb, /\\(?:d|t)?frac\s*/g, (a, b) => `<span class="atc-frac"><span class="num">${a}</span><span class="den">${b}</span></span>`);
+  fb = replaceLatexTwoArg(fb, /\\(?:d|t)?binom\s*/g, (a, b) => `C(${a}, ${b})`);
+  // One-arg commands
+  fb = replaceLatexOneArg(fb, /\\sqrt\s*/g, (a) => `√(${a})`);
+  fb = replaceLatexOneArg(fb, /\\pmod\s*/g, (a) => ` <span style="font-style:normal;">(mod</span> ${a}<span style="font-style:normal;">)</span>`);
+  fb = replaceLatexOneArg(fb, /\\(?:text|mathrm|operatorname|mathsf)\s*/g, (a) => `<span style="font-style:normal;">${a}</span>`);
+  fb = replaceLatexOneArg(fb, /\\(?:mathbf|boldsymbol)\s*/g, (a) => `<span style="font-style:normal;font-weight:700;">${a}</span>`);
+  fb = replaceLatexOneArg(fb, /\\texttt\s*/g, (a) => `<code class="atc-inline-code">${a}</code>`);
+  fb = replaceLatexOneArg(fb, /\\mathcal\s*/g, (a) => `<span style="font-family:Georgia,'Times New Roman',serif;font-style:italic;">${a}</span>`);
+  fb = replaceLatexOneArg(fb, /\\mathbb\s*/g, (a) => {
+    const bbMap = { Z: "ℤ", N: "ℕ", R: "ℝ", Q: "ℚ", C: "ℂ", F: "𝔽" };
+    return `<span style="font-style:normal;font-weight:700;">${bbMap[a.trim()] || a}</span>`;
+  });
+  fb = replaceLatexOneArg(fb, /\\math(?:bin|rel|op|ord)\s*/g, (a) => ` <span style="font-style:normal;">${a}</span> `);
+  fb = replaceLatexOneArg(fb, /\\(?:overline|bar)\s*/g, (a) => `<span style="text-decoration:overline;">${a}</span>`);
+  fb = replaceLatexOneArg(fb, /\\underline\s*/g, (a) => `<span style="text-decoration:underline;">${a}</span>`);
+  fb = replaceLatexOneArg(fb, /\\hat\s*/g, (a) => `${a}&#770;`);
+  fb = replaceLatexOneArg(fb, /\\tilde\s*/g, (a) => `${a}&#771;`);
+  fb = replaceLatexOneArg(fb, /\\vec\s*/g, (a) => `${a}&#8407;`);
+  // Upright standard math functions
+  fb = fb.replace(/\\(log|ln|exp|max|min|gcd|lcm|sin|cos|tan|det|deg|inf|sup|lim|arg|Pr)\b/g, '<span style="font-style:normal;">$1</span>');
+  // Greek letters
+  const greekMap = {
+    alpha: "α", beta: "β", gamma: "γ", delta: "δ", epsilon: "ε", varepsilon: "ε",
+    zeta: "ζ", eta: "η", theta: "θ", vartheta: "ϑ", iota: "ι", kappa: "κ",
+    lambda: "λ", mu: "μ", nu: "ν", xi: "ξ", pi: "π", rho: "ρ", varrho: "ϱ",
+    sigma: "σ", tau: "τ", upsilon: "υ", phi: "φ", varphi: "φ", chi: "χ",
+    psi: "ψ", omega: "ω", Gamma: "Γ", Delta: "Δ", Theta: "Θ", Lambda: "Λ",
+    Xi: "Ξ", Pi: "Π", Sigma: "Σ", Phi: "Φ", Psi: "Ψ", Omega: "Ω",
+  };
+  fb = fb.replace(/\\(alpha|beta|gamma|delta|varepsilon|epsilon|zeta|eta|vartheta|theta|iota|kappa|lambda|mu|nu|xi|pi|varrho|rho|sigma|tau|upsilon|varphi|phi|chi|psi|omega|Gamma|Delta|Theta|Lambda|Xi|Pi|Sigma|Phi|Psi|Omega)\b/g, (_, g) => greekMap[g] || g);
+  // Symbols & operators
+  fb = fb
+    .replace(/\\le\b|\\leq\b/g, " ≤ ")
+    .replace(/\\ge\b|\\geq\b/g, " ≥ ")
+    .replace(/\\neq\b|\\ne\b/g, " ≠ ")
+    .replace(/\\ll\b/g, " ≪ ")
+    .replace(/\\gg\b/g, " ≫ ")
+    .replace(/\\preceq\b/g, " ≼ ")
+    .replace(/\\succeq\b/g, " ≽ ")
+    .replace(/\\prec\b/g, " ≺ ")
+    .replace(/\\succ\b/g, " ≻ ")
+    .replace(/\\dots\b|\\ldots\b|\\cdots\b/g, "…")
+    .replace(/\\vdots\b/g, "⋮")
+    .replace(/\\times\b/g, " × ")
+    .replace(/\\cdot\b/g, " · ")
+    .replace(/\\div\b/g, " ÷ ")
+    .replace(/\\circ\b/g, " ∘ ")
+    .replace(/\\star\b/g, " ⋆ ")
+    .replace(/\\bigoplus(?![a-zA-Z])/g, "⨁")
+    .replace(/\\bigvee(?![a-zA-Z])/g, "⋁")
+    .replace(/\\bigwedge(?![a-zA-Z])/g, "⋀")
+    .replace(/\\bigcup(?![a-zA-Z])/g, "⋃")
+    .replace(/\\bigcap(?![a-zA-Z])/g, "⋂")
+    .replace(/\\oplus\b/g, " ⊕ ")
+    .replace(/\\land\b|\\wedge\b/g, " ∧ ")
+    .replace(/\\lor\b|\\vee\b/g, " ∨ ")
+    .replace(/\\lnot\b|\\neg\b/g, "¬")
+    .replace(/\\pm\b/g, " ± ")
+    .replace(/\\mp\b/g, " ∓ ")
+    .replace(/\\equiv\b/g, " ≡ ")
+    .replace(/\\approx\b/g, " ≈ ")
+    .replace(/\\simeq\b/g, " ≃ ")
+    .replace(/\\cong\b/g, " ≅ ")
+    .replace(/\\sim\b/g, " ∼ ")
+    .replace(/\\propto\b/g, " ∝ ")
+    .replace(/\\in\b/g, " ∈ ")
+    .replace(/\\notin\b/g, " ∉ ")
+    .replace(/\\ni\b/g, " ∋ ")
+    .replace(/\\subseteq\b/g, " ⊆ ")
+    .replace(/\\subset\b/g, " ⊂ ")
+    .replace(/\\supseteq\b/g, " ⊇ ")
+    .replace(/\\supset\b/g, " ⊃ ")
+    .replace(/\\cup\b/g, " ∪ ")
+    .replace(/\\cap\b/g, " ∩ ")
+    .replace(/\\setminus\b/g, " ∖ ")
+    .replace(/\\emptyset\b|\\varnothing\b/g, "∅")
+    .replace(/\\forall\b/g, "∀")
+    .replace(/\\exists\b/g, "∃")
+    .replace(/\\nexists\b/g, "∄")
+    .replace(/\\iff\b|\\Leftrightarrow\b/g, " ⇔ ")
+    .replace(/\\implies\b|\\Rightarrow\b/g, " ⇒ ")
+    .replace(/\\impliedby\b|\\Leftarrow\b/g, " ⇐ ")
+    .replace(/\\leftrightarrow\b/g, " ↔ ")
+    .replace(/\\leftarrow\b|\\gets\b/g, " ← ")
+    .replace(/\\mapsto\b/g, " ↦ ")
+    .replace(/\\to\b|\\rightarrow\b/g, " → ")
+    .replace(/\\mid\b|\\vert\b/g, " | ")
+    .replace(/\\\|/g, "‖")
+    .replace(/\\bmod\b/g, ' <span style="font-style:normal;">mod</span> ')
+    .replace(/\\sum(?![a-zA-Z])/g, "∑")
+    .replace(/\\prod(?![a-zA-Z])/g, "∏")
+    .replace(/\\infty\b/g, "∞")
+    .replace(/\\lfloor\b/g, "⌊").replace(/\\rfloor\b/g, "⌋")
+    .replace(/\\lceil\b/g, "⌈").replace(/\\rceil\b/g, "⌉")
+    .replace(/\\langle\b/g, "⟨").replace(/\\rangle\b/g, "⟩")
+    .replace(/\\(?:left|right|bigl|bigr|Bigl|Bigr|biggl|biggr|big|Big|bigg|Bigg)(?![a-zA-Z])/g, "")
+    .replace(/\\\{/g, "{").replace(/\\\}/g, "}")
+    .replace(/\\&amp;/g, "&amp;")
+    .replace(/\\%/g, "%").replace(/\\#/g, "#").replace(/\\_/g, "_")
+    .replace(/\\!/g, "")
+    .replace(/\\\\/g, "<br>")
+    .replace(/\\[;,:\s]|\\quad\b|\\qquad\b/g, " ");
+  // Resolve nested ^{...} and _{...} from innermost outward (up to 3 levels)
+  for (let pass = 0; pass < 3; pass++) {
+    fb = replaceLatexOneArg(fb, /\^/g, (a) => `<sup>${a}</sup>`);
+    fb = replaceLatexOneArg(fb, /_/g, (a) => `<sub>${a}</sub>`);
+  }
+  fb = fb
+    .replace(/\^([0-9a-zA-Z])/g, "<sup>$1</sup>")
+    .replace(/_([0-9a-zA-Z])/g, "<sub>$1</sub>");
+  const sty = displayMode
+    ? 'display:block;text-align:center;margin:8px 0;font-family:"Times New Roman",Georgia,"Cambria Math",serif;font-style:italic;font-size:1.08em;color:#f8fafc;'
+    : 'font-family:"Times New Roman",Georgia,"Cambria Math",serif;font-style:italic;font-size:1.04em;color:#f8fafc;padding:0 1px;';
+  return `<span class="atc-math-var" style="${sty}">${fb}</span>`;
+}
+
+function extractBareLatexTokens(text, tokens) {
+  let out = "";
+  let i = 0;
+  const twoArgCmd = /^\\(?:d|t)?(?:frac|binom)\b/;
+  const oneArgCmd = /^\\(?:sqrt|pmod|overline|underline|bar|hat|tilde|vec|mathrm|mathbf|boldsymbol|mathcal|mathbb|mathsf|texttt|text|operatorname|mathbin|mathrel|mathop|mathord)\b/;
+  const symCmd = /^\\(?:sum|prod|bigoplus|bigvee|bigwedge|bigcup|bigcap|le|leq|ge|geq|neq|ne|ll|gg|times|cdot|oplus|land|lor|lnot|vdots|dots|ldots|cdots|bmod|lfloor|rfloor|lceil|rceil|infty|iff|implies|Rightarrow|Leftarrow|Leftrightarrow|to|rightarrow|leftarrow|mapsto|forall|exists|emptyset|subseteq|subset|cup|cap|in|notin|log|max|min|gcd|lcm)(?![a-zA-Z])(?:_\{[^}]+\}|_[0-9a-zA-Z])?(?:\^\{[^}]+\}|\^[0-9a-zA-Z])?/;
+  while (i < text.length) {
+    if (text[i] === "\\") {
+      const slice = text.slice(i);
+      const m2 = slice.match(twoArgCmd);
+      if (m2) {
+        let pos = i + m2[0].length;
+        while (pos < text.length && text[pos] === " ") pos++;
+        const g1 = readBalancedGroup(text, pos);
+        if (g1) {
+          let pos2 = g1.end;
+          while (pos2 < text.length && text[pos2] === " ") pos2++;
+          const g2 = readBalancedGroup(text, pos2);
+          if (g2) {
+            const rawCmd = text.slice(i, g2.end);
+            const idx = tokens.length;
+            tokens.push(renderTexInline(rawCmd, false));
+            out += `@@MATH_TOK_${idx}@@`;
+            i = g2.end;
+            continue;
+          }
+        }
+      }
+      const m1 = slice.match(oneArgCmd);
+      if (m1) {
+        let pos = i + m1[0].length;
+        while (pos < text.length && text[pos] === " ") pos++;
+        const g1 = readBalancedGroup(text, pos);
+        if (g1) {
+          const rawCmd = text.slice(i, g1.end);
+          const idx = tokens.length;
+          tokens.push(renderTexInline(rawCmd, false));
+          out += `@@MATH_TOK_${idx}@@`;
+          i = g1.end;
+          continue;
+        }
+      }
+      const ms = slice.match(symCmd);
+      if (ms) {
+        const idx = tokens.length;
+        tokens.push(renderTexInline(ms[0], false));
+        out += `@@MATH_TOK_${idx}@@`;
+        i += ms[0].length;
+        continue;
+      }
+    }
+    const prevCh = i > 0 ? text[i - 1] : "";
+    if (!/[a-zA-Z0-9_]/.test(prevCh)) {
+      const slice = text.slice(i);
+      const mBare = slice.match(/^(?:[A-Za-z](?:_\{[^}\n]+\}|_[0-9a-zA-Z])(?:\^\{[^}\n]+\}|\^[0-9a-zA-Z])?|[A-Za-z0-9]+\^\{[^}\n]+\}|[0-9]+\^[0-9a-zA-Z])(?![a-zA-Z0-9_])/);
+      if (mBare) {
+        const idx = tokens.length;
+        tokens.push(renderTexInline(mBare[0], false));
+        out += `@@MATH_TOK_${idx}@@`;
+        i += mBare[0].length;
+        continue;
+      }
+      const mCmp = slice.match(/^(<=|>=|!=)(?=[\s0-9A-Za-z\\$])/);
+      if (mCmp) {
+        const cmpMap = { "<=": "\\le", ">=": "\\ge", "!=": "\\neq" };
+        const idx = tokens.length;
+        tokens.push(renderTexInline(cmpMap[mCmp[1]], false));
+        out += `@@MATH_TOK_${idx}@@`;
+        i += mCmp[1].length;
+        continue;
+      }
+    }
+    out += text[i];
+    i++;
+  }
+  return out;
+}
+
+function renderAtCoderInputFormat(raw) {
+  const str = repairEscapedLatex(raw || "");
+  if (!str) return "";
+  const lines = str.replace(/\r\n/g, "\n").split("\n");
+  return lines.map((line) => {
+    if (!line.trim()) return "";
+    if (line.includes("$") || line.includes("\\(")) {
+      return renderAtCoderText(line, false);
+    }
+    const parts = line.split(/(\s+)/);
+    return parts.map((part) => {
+      if (!part) return "";
+      if (/^\s+$/.test(part)) return part;
+      if (part === "..." || part === "…") return renderTexInline("\\vdots", false);
+      if (/^\\[a-zA-Z]+/.test(part) || /^[A-Za-z0-9]+(?:_\{[^}]+\}|_[0-9A-Za-z]+)?(?:\^\{[^}]+\}|\^[0-9A-Za-z]+)?(?:[+-][0-9A-Za-z]+)?$/.test(part)) {
+        return renderTexInline(part, false);
+      }
+      return renderAtCoderText(part, false);
+    }).join("");
+  }).join("\n");
+}
+
+function renderAtCoderText(raw, isBareMath = false, opts = {}) {
+  const str = repairEscapedLatex(raw);
+  if (!str) return "";
+  if (isBareMath && !str.includes("\n") && !str.includes("$") && !str.includes("\\(") && /\\(le|ge|dots|times|neq|frac|binom|sqrt|sum)|[_^]|<=|>=/.test(str)) {
+    const norm = str.replace(/<=/g, " \\le ").replace(/>=/g, " \\ge ").replace(/!=/g, " \\neq ");
+    return renderTexInline(norm, false);
+  }
+  const tokens = [];
+  let out = str;
+  // Preserve fenced code blocks & inline code before LaTeX extraction
+  if (opts && opts.markdown) {
+    out = out.replace(/```[a-zA-Z0-9_+-]*\r?\n([\s\S]*?)```/g, (_, code) => {
+      const idx = tokens.length;
+      tokens.push(`<pre class="atc-pre" style="margin:8px 0;">${escapeHtml(code.replace(/\n$/, ""))}</pre>`);
+      return `@@MATH_TOK_${idx}@@`;
+    });
+    out = out.replace(/`([^`\n]+)`/g, (_, code) => {
+      const idx = tokens.length;
+      tokens.push(`<code class="atc-inline-code">${escapeHtml(code)}</code>`);
+      return `@@MATH_TOK_${idx}@@`;
+    });
+  }
+  out = out.replace(/\$\$([\s\S]+?)\$\$/g, (_, m) => {
+    const idx = tokens.length;
+    tokens.push(renderTexInline(m, true));
+    return `@@MATH_TOK_${idx}@@`;
+  });
+  out = out.replace(/\\\[([\s\S]+?)\\\]/g, (_, m) => {
+    const idx = tokens.length;
+    tokens.push(renderTexInline(m, true));
+    return `@@MATH_TOK_${idx}@@`;
+  });
+  out = out.replace(/\\\(([^\n]+?)\\\)/g, (_, m) => {
+    const idx = tokens.length;
+    tokens.push(renderTexInline(m, false));
+    return `@@MATH_TOK_${idx}@@`;
+  });
+  out = out.replace(/\$([^\n$]+?)\$/g, (_, m) => {
+    const idx = tokens.length;
+    tokens.push(renderTexInline(m, false));
+    return `@@MATH_TOK_${idx}@@`;
+  });
+  out = extractBareLatexTokens(out, tokens);
+  out = escapeHtml(out).replace(/\*\*([^*\n]+)\*\*/g, "<strong>$1</strong>");
+  if (opts && opts.markdown) {
+    const lines = out.split(/\r?\n/);
+    const htmlLines = [];
+    let inUl = false;
+    const closeUl = () => { if (inUl) { htmlLines.push("</ul>"); inUl = false; } };
+    for (const line of lines) {
+      const hm = line.match(/^#{1,4}\s+(.+)$/);
+      if (hm) {
+        closeUl();
+        htmlLines.push(`<div class="atc-ed-h">${hm[1]}</div>`);
+        continue;
+      }
+      const lm = line.match(/^\s*[-*・]\s+(.+)$/);
+      if (lm) {
+        if (!inUl) { htmlLines.push('<ul class="atc-ed-ul">'); inUl = true; }
+        htmlLines.push(`<li>${lm[1]}</li>`);
+        continue;
+      }
+      closeUl();
+      if (/^@@MATH_TOK_\d+@@$/.test(line.trim())) {
+        htmlLines.push(line.trim());
+      } else if (line.trim() === "") {
+        htmlLines.push('<div style="height:6px;"></div>');
+      } else {
+        htmlLines.push(`${line}<br>`);
+      }
+    }
+    closeUl();
+    out = htmlLines.join("");
+  } else {
+    out = out.replace(/\n/g, "<br>");
+  }
+  out = out.replace(/@@MATH_TOK_(\d+)@@/g, (_, idx) => tokens[Number(idx)] || "");
+  return out;
+}
+
+function renderVconMathText(raw) {
+  return renderAtCoderText(raw, false, { markdown: true });
 }
 
 function openVconContestPage(tab = "list") {
@@ -5179,8 +5820,8 @@ int main() {
   const spoilerHtml = showSpoiler ? `
     <details class="vca-card" style="border-color:rgba(168,85,247,0.35);">
       <summary style="cursor:pointer;font-weight:700;color:#d8b4fe;">💡 解説・着想元・想定解を見る（AC/終了後に解禁）</summary>
-      <div style="margin-top:12px;font-size:13.5px;line-height:1.75;white-space:pre-wrap;">
-        ${cpObj.inspiration_note ? `<div style="margin-bottom:10px;color:#fcd34d;"><strong>着想元アレンジ:</strong> ${escapeHtml(cpObj.inspiration_note)}</div>` : ""}
+      <div class="atc-editorial-body" style="white-space:normal;">
+        ${cpObj.inspiration_note ? `<div style="margin-bottom:10px;color:#fcd34d;"><strong>着想元アレンジ:</strong> ${renderVconMathText(cpObj.inspiration_note)}</div>` : ""}
         ${cpObj.editorial ? `<div style="margin-bottom:10px;">${renderVconMathText(cpObj.editorial)}</div>` : ""}
         ${cpObj.reference_cpp ? `<pre style="background:#0b1120;padding:12px;border-radius:8px;overflow-x:auto;font-size:12px;">${escapeHtml(cpObj.reference_cpp)}</pre>` : ""}
       </div>
@@ -5724,6 +6365,7 @@ function renderCustomProblemsList() {
         const json = await apiPostJson("/api/custom_problem/delete", { problem_id: pid });
         APP.data.custom_problems = json.custom_problems || [];
         if (ACTIVE_CUSTOM_PROBLEM_ID === pid) ACTIVE_CUSTOM_PROBLEM_ID = null;
+        if (typeof CP_IMPORT_OVERWRITE_ID !== "undefined" && CP_IMPORT_OVERWRITE_ID === pid) CP_IMPORT_OVERWRITE_ID = "";
         renderCustomProblemsList();
         showToast("自作問題を削除しました");
       } catch (err) {
@@ -5735,188 +6377,6 @@ function renderCustomProblemsList() {
   if (typeof syncCpTimerUi === "function") syncCpTimerUi();
   const cur = items.find(x => x.id === ACTIVE_CUSTOM_PROBLEM_ID);
   if (!cur) return;
-  function repairEscapedLatex(s) {
-    return String(s || "")
-      .replace(/\x0c(rac|loor|orall)\b/g, "\\f$1")
-      .replace(/\x08(mod|inom|ig|igl|igr|egin|f)\b/g, "\\b$1")
-      .replace(/\t(imes|ext|frac)\b/g, "\\t$1");
-  }
-
-  function readBalancedGroup(str, startIdx) {
-    if (str[startIdx] !== "{") return null;
-    let depth = 0;
-    for (let i = startIdx; i < str.length; i++) {
-      if (str[i] === "{") depth++;
-      else if (str[i] === "}") {
-        depth--;
-        if (depth === 0) return { content: str.slice(startIdx + 1, i), end: i + 1 };
-      }
-    }
-    return null;
-  }
-
-  function replaceLatexTwoArg(str, cmdRegex, formatter) {
-    let out = "";
-    let i = 0;
-    while (i < str.length) {
-      cmdRegex.lastIndex = i;
-      const m = cmdRegex.exec(str);
-      if (!m) { out += str.slice(i); break; }
-      out += str.slice(i, m.index);
-      const g1 = readBalancedGroup(str, m.index + m[0].length);
-      if (!g1) { out += m[0]; i = m.index + m[0].length; continue; }
-      const g2 = readBalancedGroup(str, g1.end);
-      if (!g2) { out += m[0]; i = m.index + m[0].length; continue; }
-      out += formatter(g1.content, g2.content);
-      i = g2.end;
-    }
-    return out;
-  }
-
-  function replaceLatexOneArg(str, cmdRegex, formatter) {
-    let out = "";
-    let i = 0;
-    while (i < str.length) {
-      cmdRegex.lastIndex = i;
-      const m = cmdRegex.exec(str);
-      if (!m) { out += str.slice(i); break; }
-      out += str.slice(i, m.index);
-      const g1 = readBalancedGroup(str, m.index + m[0].length);
-      if (!g1) { out += m[0]; i = m.index + m[0].length; continue; }
-      out += formatter(g1.content);
-      i = g1.end;
-    }
-    return out;
-  }
-
-  function renderTexInline(tex, displayMode = false) {
-    const src = repairEscapedLatex(tex).trim();
-    if (!src) return "";
-    if (window.katex && typeof window.katex.renderToString === "function") {
-      try {
-        return window.katex.renderToString(src, { displayMode, throwOnError: false });
-      } catch (_) {}
-    }
-    let fb = escapeHtml(src);
-    fb = replaceLatexTwoArg(fb, /\\(?:d|t)?frac\s*/g, (a, b) => `<span class="atc-frac"><span class="num">${a}</span><span class="den">${b}</span></span>`);
-    fb = replaceLatexTwoArg(fb, /\\(?:d|t)?binom\s*/g, (a, b) => `C(${a}, ${b})`);
-    fb = replaceLatexOneArg(fb, /\\sqrt\s*/g, (a) => `√(${a})`);
-    fb = replaceLatexOneArg(fb, /\\pmod\s*/g, (a) => ` (mod ${a})`);
-    fb = replaceLatexOneArg(fb, /\\text\s*/g, (a) => a);
-    fb = fb
-      .replace(/\\le\b|\\leq\b/g, "≤")
-      .replace(/\\ge\b|\\geq\b/g, "≥")
-      .replace(/\\neq\b|\\ne\b/g, "≠")
-      .replace(/\\dots\b|\\ldots\b|\\cdots\b/g, "…")
-      .replace(/\\times\b/g, "×")
-      .replace(/\\cdot\b/g, "·")
-      .replace(/\\bmod\b/g, " mod ")
-      .replace(/\\sum(?![a-zA-Z])/g, "∑")
-      .replace(/\\prod(?![a-zA-Z])/g, "∏")
-      .replace(/\\infty\b/g, "∞")
-      .replace(/\\to\b|\\rightarrow\b/g, "→")
-      .replace(/\\lfloor\b/g, "⌊").replace(/\\rfloor\b/g, "⌋")
-      .replace(/\\lceil\b/g, "⌈").replace(/\\rceil\b/g, "⌉")
-      .replace(/\\left|\\right/g, "")
-      .replace(/\\ /g, " ")
-      .replace(/\^\{([^}]+)\}/g, "<sup>$1</sup>")
-      .replace(/\^([0-9a-zA-Z])/g, "<sup>$1</sup>")
-      .replace(/_\{([^}]+)\}/g, "<sub>$1</sub>")
-      .replace(/_([0-9a-zA-Z])/g, "<sub>$1</sub>");
-    return `<span class="atc-math-var">${fb}</span>`;
-  }
-
-  function extractBareLatexTokens(text, tokens) {
-    // Auto-detect bare LaTeX commands written without $...$ (e.g. \frac{N(N+1)}{2}, \binom{N}{2}, \sqrt{N}, \sum_{i=1}^{N})
-    let out = "";
-    let i = 0;
-    const twoArgCmd = /^\\(?:d|t)?(?:frac|binom)\b/;
-    const oneArgCmd = /^\\(?:sqrt|pmod|overline|underline|hat|tilde|vec|mathrm|mathbf|text)\b/;
-    const symCmd = /^\\(?:sum|prod|le|leq|ge|geq|neq|ne|times|cdot|dots|ldots|cdots|bmod|lfloor|rfloor|lceil|rceil|infty|to|rightarrow)(?![a-zA-Z])(?:_\{[^}]+\}|_[0-9a-zA-Z])?(?:\^\{[^}]+\}|\^[0-9a-zA-Z])?/;
-    while (i < text.length) {
-      if (text[i] === "\\") {
-        const slice = text.slice(i);
-        const m2 = slice.match(twoArgCmd);
-        if (m2) {
-          let pos = i + m2[0].length;
-          while (pos < text.length && text[pos] === " ") pos++;
-          const g1 = readBalancedGroup(text, pos);
-          if (g1) {
-            let pos2 = g1.end;
-            while (pos2 < text.length && text[pos2] === " ") pos2++;
-            const g2 = readBalancedGroup(text, pos2);
-            if (g2) {
-              const rawCmd = text.slice(i, g2.end);
-              const idx = tokens.length;
-              tokens.push(renderTexInline(rawCmd, false));
-              out += `@@MATH_TOK_${idx}@@`;
-              i = g2.end;
-              continue;
-            }
-          }
-        }
-        const m1 = slice.match(oneArgCmd);
-        if (m1) {
-          let pos = i + m1[0].length;
-          while (pos < text.length && text[pos] === " ") pos++;
-          const g1 = readBalancedGroup(text, pos);
-          if (g1) {
-            const rawCmd = text.slice(i, g1.end);
-            const idx = tokens.length;
-            tokens.push(renderTexInline(rawCmd, false));
-            out += `@@MATH_TOK_${idx}@@`;
-            i = g1.end;
-            continue;
-          }
-        }
-        const ms = slice.match(symCmd);
-        if (ms) {
-          const idx = tokens.length;
-          tokens.push(renderTexInline(ms[0], false));
-          out += `@@MATH_TOK_${idx}@@`;
-          i += ms[0].length;
-          continue;
-        }
-      }
-      out += text[i];
-      i++;
-    }
-    return out;
-  }
-
-  function renderAtCoderText(raw, isBareMath = false) {
-    const str = repairEscapedLatex(raw);
-    if (!str) return "";
-    if (isBareMath && !str.includes("$") && !str.includes("\\(") && /\\(le|ge|dots|times|neq|frac|binom|sqrt|sum)|[_^]/.test(str)) {
-      return renderTexInline(str, false);
-    }
-    const tokens = [];
-    let out = str.replace(/\$\$([\s\S]+?)\$\$/g, (_, m) => {
-      const idx = tokens.length;
-      tokens.push(renderTexInline(m, true));
-      return `@@MATH_TOK_${idx}@@`;
-    });
-    out = out.replace(/\\\[([\s\S]+?)\\\]/g, (_, m) => {
-      const idx = tokens.length;
-      tokens.push(renderTexInline(m, true));
-      return `@@MATH_TOK_${idx}@@`;
-    });
-    out = out.replace(/\\\(([^\n]+?)\\\)/g, (_, m) => {
-      const idx = tokens.length;
-      tokens.push(renderTexInline(m, false));
-      return `@@MATH_TOK_${idx}@@`;
-    });
-    out = out.replace(/\$([^\n$]+?)\$/g, (_, m) => {
-      const idx = tokens.length;
-      tokens.push(renderTexInline(m, false));
-      return `@@MATH_TOK_${idx}@@`;
-    });
-    out = extractBareLatexTokens(out, tokens);
-    out = escapeHtml(out).replace(/\n/g, "<br>");
-    out = out.replace(/@@MATH_TOK_(\d+)@@/g, (_, idx) => tokens[Number(idx)] || "");
-    return out;
-  }
-
   const constraintLines = String(cur.constraints || "")
     .split(/\r?\n/)
     .map(l => l.replace(/^[-*・]\s*/, "").trim())
@@ -5947,10 +6407,13 @@ function renderCustomProblemsList() {
   viewerEl.innerHTML = `
     <div class="atc-stmt">
       <div class="atc-title-bar">
-        <div class="atc-title">${escapeHtml(cur.title || cur.id)}</div>
+        <div class="atc-title" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span>${escapeHtml(cur.title || cur.id)}</span>
+          ${cur.judge_type === "special" ? `<span class="pill" style="background:rgba(139,92,246,0.22);color:#ddd6fe;font-size:11.5px;">🔍 スペシャルジャッジ</span>` : (cur.judge_type === "interactive" ? `<span class="pill" style="background:rgba(245,158,11,0.22);color:#fde68a;font-size:11.5px;">🔄 インタラクティブ</span>` : (cur.float_tolerance ? `<span class="pill" style="background:rgba(56,189,248,0.18);color:#bae6fd;font-size:11.5px;">📐 誤差許容 (${escapeHtml(String(cur.float_tolerance))})</span>` : ""))}
+        </div>
         <div class="atc-meta" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-          <span>実行時間制限: ${((cur.time_limit_ms || 2000) / 1000).toFixed(1)} sec / テスト計 ${totalCases}件 (Sample ${(cur.samples || []).length} + Hidden ${(cur.hidden_tests || []).length})${cur.verified_by_ref ? " · ✓ 想定解検算済" : ""}${cur.model ? ` · Model: ${escapeHtml(cur.model)}` : ""}</span>
-          ${APP.serverMode ? `<button type="button" class="btn btn-sm btn-ghost" id="btn-cp-regen-tests" title="問題文はそのままで、Proモデルを使って強めサンプル＋15〜20件の検算済みテストケースを作り直します">🔄 テストケース再生成</button>` : ""}
+          <span>実行時間制限: ${((cur.time_limit_ms || 2000) / 1000).toFixed(1)} sec / メモリ制限: ${cur.memory_limit_mb || 1024} MB / テスト計 ${totalCases}件 (Sample ${(cur.samples || []).length} + Hidden ${(cur.hidden_tests || []).length})${cur.verified_by_ref ? " · ✓ 想定解検算済" : ""}${cur.model ? ` · Model: ${escapeHtml(cur.model)}` : ""}</span>
+          ${APP.serverMode ? `<div style="display:flex;gap:6px;flex-wrap:wrap;"><button type="button" class="btn btn-sm btn-ghost" id="btn-cp-copy-gemini" style="border-color:rgba(167,139,250,0.55);color:#ddd6fe;" title="問題・サンプル・解説・テストケース(Base64難読化)をネタバレなしで一括コピーします">📋 Gemini相談コピー（解説・テスト内蔵）</button><button type="button" class="btn btn-sm btn-ghost" id="btn-cp-regen-tests" title="問題文はそのままで、強めサンプル＋15〜20件の検算済みテストケースを作り直します">🔄 テストケース再生成</button></div>` : ""}
         </div>
       </div>
       <div class="atc-sec">
@@ -5963,7 +6426,7 @@ function renderCustomProblemsList() {
       </div>
       <div class="atc-sec">
         <div class="atc-h3"><span>入力</span></div>
-        <pre class="atc-pre">${renderAtCoderText(cur.input_format || "", true)}</pre>
+        <pre class="atc-pre">${renderAtCoderInputFormat(cur.input_format || "")}</pre>
       </div>
       <div class="atc-sec">
         <div class="atc-h3"><span>出力</span></div>
@@ -6001,15 +6464,87 @@ function renderCustomProblemsList() {
             </div>`;
         })()}
       </div>
-      <details style="margin-top:14px;padding-top:10px;border-top:1px solid rgba(148,163,184,0.2);font-size:12.5px;color:#94a3b8;">
-        <summary style="cursor:pointer;color:#fde047;font-weight:700;">💡 罠の意図・着想元・解説・想定解C++を見る（AC後または降参時）</summary>
-        ${(cur.inspiration_note || cur.source_title) ? `<div style="margin-top:8px;color:#c4b5fd;"><strong>着想元・アレンジメモ:</strong> ${escapeHtml(cur.source_title ? `[${cur.source_site || "外部"}] ${cur.source_title} — ` : "")}${escapeHtml(cur.inspiration_note || "")}</div>` : ""}
-        <div style="margin-top:8px;color:#e2e8f0;"><strong>罠の意図:</strong> ${renderAtCoderText(cur.trap_intent || "-")}</div>
-        <div style="margin-top:8px;color:#cbd5e1;"><strong>解説:</strong><br>${renderAtCoderText(cur.editorial || "-")}</div>
-        ${cur.reference_cpp ? `<pre class="atc-pre" style="margin-top:10px;color:#86efac;font-size:11.5px;">${escapeHtml(cur.reference_cpp)}</pre>` : ""}
-      </details>
+      ${cur.editorial_unlocked === false ? `
+      <div class="atc-editorial-details" style="padding:12px;border-radius:10px;border:1px solid rgba(250,204,21,0.32);background:rgba(15,23,42,0.68);">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+          <div>
+            <div style="font-size:13.5px;font-weight:700;color:#fde047;">🔒 解説・想定解・罠の意図はサーバー側に封印中（ネタバレ完全遮断）</div>
+            <div class="card-sub" style="margin-top:3px;font-size:11.5px;">ACすると自動で解禁されます。途中でも「💡 ヒント (Lv1〜3)」はサーバー内の解説を参照してネタバレなしで相談できます。</div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <button type="button" class="btn btn-sm btn-ghost server-only" id="btn-cp-send-dojo-dp" title="この問題がDPだと判断した場合、道場(dojo.html)のDP枠にも追加します">🥋 道場(DP)へ追加</button>
+            <button type="button" class="btn btn-sm btn-ghost server-only" id="btn-cp-send-dojo-math" title="この問題が数学だと判断した場合、道場(dojo.html)の数学枠にも追加します">🧮 道場(数学)へ追加</button>
+            <button type="button" class="btn btn-sm btn-warn server-only" id="btn-cp-unlock-editorial">🔓 ギブアップして解説を解禁</button>
+          </div>
+        </div>
+      </div>` : `
+      <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;margin-bottom:6px;">
+        <button type="button" class="btn btn-sm btn-ghost server-only" id="btn-cp-send-dojo-dp">🥋 道場(DP)へ追加</button>
+        <button type="button" class="btn btn-sm btn-ghost server-only" id="btn-cp-send-dojo-math">🧮 道場(数学)へ追加</button>
+      </div>
+      <details class="atc-editorial-details">
+        <summary>💡 罠の意図・着想元・解説・想定解C++を見る（AC後または降参時）</summary>
+        <div class="atc-editorial-body">
+          ${(cur.inspiration_note || cur.source_title) ? `
+            <div class="atc-sec" style="margin-top:8px;">
+              <div class="atc-h3" style="border-left-color:#a78bfa;"><span>着想元・アレンジメモ</span></div>
+              <div style="color:#ddd6fe;">${cur.source_title ? `<strong>[${escapeHtml(cur.source_site || "外部")}] ${escapeHtml(cur.source_title)}</strong> — ` : ""}${renderAtCoderText(cur.inspiration_note || "", false, { markdown: true })}</div>
+            </div>` : ""}
+          <div class="atc-sec">
+            <div class="atc-h3" style="border-left-color:#f59e0b;"><span>罠の意図</span></div>
+            <div>${renderAtCoderText(cur.trap_intent || "-", false, { markdown: true })}</div>
+          </div>
+          <div class="atc-sec">
+            <div class="atc-h3" style="border-left-color:#38bdf8;"><span>解説</span></div>
+            <div>${renderAtCoderText(cur.editorial || "-", false, { markdown: true })}</div>
+          </div>
+          ${cur.reference_cpp ? `
+            <div class="atc-sec">
+              <div class="atc-h3" style="border-left-color:#4ade80;">
+                <span>想定解 (C++)</span>
+                <button type="button" class="atc-copy-btn" id="btn-cp-copy-ref-cpp">📋 Copy</button>
+              </div>
+              <pre class="atc-pre" style="color:#86efac;font-size:12px;">${escapeHtml(cur.reference_cpp)}</pre>
+            </div>` : ""}
+        </div>
+      </details>`}
     </div>
   `;
+
+  const bindSendToDojo = (btnId, action, label) => {
+    document.getElementById(btnId)?.addEventListener("click", async () => {
+      try {
+        const json = await apiPostJson("/api/custom_problem/dojo_override", { problem_id: cur.id, action });
+        if (json.custom_problems) {
+          APP.data.custom_problems = json.custom_problems;
+          renderCustomProblemsList();
+        }
+        showToast(`✅ この問題を道場（${label}）へ追加しました！`);
+      } catch (err) {
+        showToast(`⚠ 道場追加エラー: ${err.message}`);
+      }
+    });
+  };
+  bindSendToDojo("btn-cp-send-dojo-dp", "dp", "DP");
+  bindSendToDojo("btn-cp-send-dojo-math", "math", "数学");
+
+  document.getElementById("btn-cp-unlock-editorial")?.addEventListener("click", async () => {
+    if (!confirm("本当に解説・想定解・罠の意図を解禁しますか？（ネタバレが表示されます）")) return;
+    try {
+      const json = await apiPostJson("/api/custom_problem/unlock_editorial", { problem_id: cur.id });
+      if (json.custom_problems) {
+        APP.data.custom_problems = json.custom_problems;
+        renderCustomProblemsList();
+      }
+      showToast("🔓 解説・想定解を解禁しました");
+    } catch (err) {
+      showToast(`⚠ 解禁エラー: ${err.message}`);
+    }
+  });
+
+  document.getElementById("btn-cp-copy-ref-cpp")?.addEventListener("click", () => {
+    if (cur.reference_cpp) copyText(cur.reference_cpp, "想定解C++をコピーしました");
+  });
 
   viewerEl.querySelectorAll(".cp-rate-delta").forEach(btn => {
     btn.addEventListener("click", () => {
@@ -6100,7 +6635,13 @@ async function triggerCustomProblemGenerate(opts = {}) {
   const stEl = document.getElementById("cp-gen-status");
   const viewerEl = document.getElementById("cp-viewer");
   const topic = opts.topic || document.getElementById("cp-topic")?.value || "Bug DNA: 境界・添字・二分探索";
-  const diff = Number(opts.difficulty || document.getElementById("cp-diff-custom")?.value || document.getElementById("cp-diff")?.value || 1750);
+  const rawDiffVal = opts.difficulty != null ? String(opts.difficulty) : (document.getElementById("cp-diff-custom")?.value || document.getElementById("cp-diff")?.value || "RANDOM");
+  const isRandDiff = !rawDiffVal || String(rawDiffVal).toUpperCase() === "RANDOM";
+  const diff = isRandDiff ? (1550 + Math.floor(Math.random() * 501)) : Number(rawDiffVal);
+  if (!opts.skipConfirm) {
+    const dDisp = isRandDiff ? `ランダム (今回は Diff ${diff} 相当)` : `Diff ${diff}`;
+    if (!window.confirm(`「トピック: ${topic} / 目標Diff: ${dDisp}」で新しいオリジナル問題をAI生成しますか？\n（生成・検算には数十秒かかります）`)) return;
+  }
   const sourceItemId = opts.sourceItemId || "";
 
   if (CP_GEN_TIMER) { clearInterval(CP_GEN_TIMER); CP_GEN_TIMER = null; }
@@ -6108,7 +6649,7 @@ async function triggerCustomProblemGenerate(opts = {}) {
   const phaseForSec = (s) => {
     if (s < 10) return sourceItemId ? "Step 1/3: 外部良問エッセンスから問題文・強めサンプル・想定解C++を設計中..." : "Step 1/3: Geminiで問題文・強めサンプル・想定解C++を設計中...";
     if (s < 22) return "Step 2/3: 小規模・コーナー・中規模・最大制約の計15〜20ケースを生成中...";
-    return "Step 3/3: ローカルC++ (ACL対応) で想定解を全ケース検算中...";
+    return "Step 2/3: AI作問APIの応答＆C++検算を待機中（長引く場合は下の「⏹ キャンセル」で中断できます）";
   };
   const renderProgress = () => {
     const sec = Math.max(0, Math.floor((Date.now() - startedAt) / 1000));
@@ -6131,7 +6672,10 @@ async function triggerCustomProblemGenerate(opts = {}) {
           <div style="width:100%;height:6px;background:rgba(148,163,184,0.18);border-radius:999px;overflow:hidden;">
             <div style="width:${pct}%;height:100%;background:linear-gradient(90deg,#0284c7,#38bdf8,#10b981);transition:width .5s ease;"></div>
           </div>
-          <div style="font-size:11.5px;color:#94a3b8;">目標Diff: ${escapeHtml(String(diff))} · 通常 15〜40秒ほどかかります（タブは開いたままでOK）</div>
+          <div style="display:flex;align-items:center;justify-content:space-between;width:100%;gap:8px;flex-wrap:wrap;">
+            <span style="font-size:11.5px;color:#94a3b8;">目標Diff: ${escapeHtml(String(diff))} · API応答待ち（最大75秒でタイムアウト）</span>
+            <button type="button" class="btn btn-sm" id="btn-cp-api-cancel" style="border-color:rgba(248,113,113,0.6);background:rgba(239,68,68,0.18);color:#fecaca;font-weight:700;">⏹ キャンセル</button>
+          </div>
         </div>
         <style>@keyframes cpSpin{to{transform:rotate(360deg);}}</style>
       `;
@@ -6144,7 +6688,16 @@ async function triggerCustomProblemGenerate(opts = {}) {
   try {
     const payload = { topic, difficulty: diff };
     if (sourceItemId) payload.source_item_id = sourceItemId;
-    const json = await apiPostJson("/api/custom_problem/generate", payload);
+    const abortCtrl = new AbortController();
+    window._CP_API_ABORT = abortCtrl;
+    const resRaw = await fetch(apiUrl("/api/custom_problem/generate"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-AtCoder-Coach-Client": "web" },
+      body: JSON.stringify(payload),
+      signal: abortCtrl.signal,
+    });
+    const json = await resRaw.json().catch(() => ({}));
+    if (!resRaw.ok || !json.ok) throw new Error(json.error || `HTTP ${resRaw.status}`);
     if (CP_GEN_TIMER) { clearInterval(CP_GEN_TIMER); CP_GEN_TIMER = null; }
     const totalSec = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
     APP.data.custom_problems = json.custom_problems || [];
@@ -6193,8 +6746,668 @@ async function triggerCustomProblemGenerate(opts = {}) {
 
 document.getElementById("cp-diff")?.addEventListener("change", (e) => {
   const customEl = document.getElementById("cp-diff-custom");
-  if (customEl && e.target?.value) customEl.value = e.target.value;
+  if (!customEl) return;
+  const v = String(e.target?.value || "");
+  customEl.value = v === "RANDOM" ? "" : v;
 });
+let CP_IMPORT_META = {};
+let CP_IMPORT_OVERWRITE_ID = "";
+
+let CP_WAIT_TIMER_HANDLE = null;
+let CP_WAIT_END_MS = 0;
+const CP_WAIT_DEFAULT_SEC = 60;
+
+function playCpWaitChime() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    [523.25, 659.25].forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.06, ctx.currentTime + idx * 0.14);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + idx * 0.14 + 0.25);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(ctx.currentTime + idx * 0.14);
+      osc.stop(ctx.currentTime + idx * 0.14 + 0.26);
+    });
+  } catch (_) {}
+}
+
+function stopCpWaitTimer(hideBox = true) {
+  if (CP_WAIT_TIMER_HANDLE) {
+    clearInterval(CP_WAIT_TIMER_HANDLE);
+    CP_WAIT_TIMER_HANDLE = null;
+  }
+  CP_WAIT_END_MS = 0;
+  if (hideBox) {
+    const box = document.getElementById("cp-wait-timer-box");
+    if (box) box.style.display = "none";
+  }
+}
+
+function startCpWaitTimer(totalSec = CP_WAIT_DEFAULT_SEC) {
+  stopCpWaitTimer(false);
+  const box = document.getElementById("cp-wait-timer-box");
+  const txt = document.getElementById("cp-wait-timer-text");
+  const bar = document.getElementById("cp-wait-timer-bar");
+  if (!box || !txt) return;
+  box.style.display = "block";
+  box.style.borderColor = "rgba(56,189,248,0.35)";
+  box.style.background = "rgba(2,6,23,0.55)";
+  CP_WAIT_END_MS = Date.now() + totalSec * 1000;
+
+  const renderTick = () => {
+    const rem = Math.max(0, Math.ceil((CP_WAIT_END_MS - Date.now()) / 1000));
+    const pct = Math.min(100, Math.round(((totalSec - rem) / totalSec) * 100));
+    if (bar) bar.style.width = `${pct}%`;
+    if (rem > 0) {
+      txt.style.color = "#7dd3fc";
+      txt.textContent = `⏳ Web版Gemini生成待ち: 残り ${rem}秒（このまま待っていればOK）`;
+    } else {
+      clearInterval(CP_WAIT_TIMER_HANDLE);
+      CP_WAIT_TIMER_HANDLE = null;
+      box.style.borderColor = "rgba(34,197,94,0.65)";
+      box.style.background = "rgba(20,83,45,0.32)";
+      txt.style.color = "#86efac";
+      txt.textContent = "🔔 そろそろ生成完了している頃です！Web版Geminiからコピーして「🙈 直接取込」してください";
+      playCpWaitChime();
+      showToast("🔔 60秒経過！Web版GeminiからJSONを取りに行ってOKです", 6000);
+    }
+  };
+  renderTick();
+  CP_WAIT_TIMER_HANDLE = setInterval(renderTick, 500);
+}
+
+document.getElementById("btn-cp-wait-restart")?.addEventListener("click", () => startCpWaitTimer(CP_WAIT_DEFAULT_SEC));
+document.getElementById("btn-cp-wait-stop")?.addEventListener("click", () => stopCpWaitTimer(true));
+
+function openCpImportPanel(overwritePid = "", overwriteTitle = "") {
+  CP_IMPORT_OVERWRITE_ID = overwritePid || "";
+  const panel = document.getElementById("cp-import-panel");
+  const badge = document.getElementById("cp-import-mode-badge");
+  const rstBtn = document.getElementById("btn-cp-import-reset-mode");
+  const subBtn = document.getElementById("btn-cp-import-submit");
+  const stEl = document.getElementById("cp-import-status");
+  if (panel) panel.style.display = "block";
+  if (stEl) stEl.textContent = "";
+  if (CP_IMPORT_OVERWRITE_ID) {
+    if (badge) {
+      badge.textContent = `既存問題のテスト上書き: ${overwriteTitle || CP_IMPORT_OVERWRITE_ID}`;
+      badge.style.background = "rgba(250,204,21,0.22)";
+      badge.style.color = "#fde047";
+    }
+    if (rstBtn) rstBtn.style.display = "inline-flex";
+    if (subBtn) subBtn.textContent = "📥 テストケースを上書き＆ローカルC++検算";
+  } else {
+    if (badge) {
+      badge.textContent = "新規問題として取込";
+      badge.style.background = "rgba(56,189,248,0.18)";
+      badge.style.color = "#7dd3fc";
+    }
+    if (rstBtn) rstBtn.style.display = "none";
+    if (subBtn) subBtn.textContent = "📥 取り込んでローカルC++検算＆15〜20ケース生成";
+  }
+}
+
+document.getElementById("btn-cp-toggle-import")?.addEventListener("click", () => {
+  const panel = document.getElementById("cp-import-panel");
+  if (!panel) return;
+  if (panel.style.display === "none" || !panel.style.display) {
+    openCpImportPanel("", "");
+  } else {
+    panel.style.display = "none";
+  }
+});
+
+document.getElementById("btn-cp-import-close")?.addEventListener("click", () => {
+  const panel = document.getElementById("cp-import-panel");
+  if (panel) panel.style.display = "none";
+});
+
+document.getElementById("btn-cp-import-reset-mode")?.addEventListener("click", () => {
+  openCpImportPanel("", "");
+});
+
+document.getElementById("btn-cp-import-paste")?.addEventListener("click", async () => {
+  try {
+    const txt = await navigator.clipboard.readText();
+    const ta = document.getElementById("cp-import-json");
+    if (ta && txt) {
+      ta.value = txt;
+      showToast("📋 クリップボードからJSONを貼り付けました");
+    }
+  } catch (_) {
+    showToast("⚠ クリップボード読取に失敗しました（Ctrl+Vで貼付してください）");
+  }
+});
+
+// --- Antigravity CLI (agy) Background Auto-Generation (v2.32.0) ---
+let CP_AGY_POLL_HANDLE = null;
+let CP_AGY_TRACKED_JOB_ID = "";
+
+function formatAgyUsageSummary(st) {
+  if (!st || !st.available) return st?.error || "agy 未検出（PowerShell で Antigravity CLI を導入してください）";
+  const u = st.usage || {};
+  const parts = [];
+  if (u.gemini_weekly_pct != null || u.gemini_5h_pct != null) {
+    parts.push(`Gemini: 週次${u.gemini_weekly_pct ?? "?"}% / 5h ${u.gemini_5h_pct ?? "?"}%`);
+  }
+  if (u.claude_weekly_pct != null || u.claude_5h_pct != null) {
+    parts.push(`Claude: 週次${u.claude_weekly_pct ?? "?"}% / 5h ${u.claude_5h_pct ?? "?"}%`);
+  }
+  if (st.recommended_model) parts.push(`Auto推奨: ${st.recommended_model}`);
+  return parts.join(" · ") || "利用可能";
+}
+
+async function refreshAgyStatus(forceRefresh = false) {
+  if (!APP.serverMode) return;
+  const badge = document.getElementById("cp-agy-status-badge");
+  const detail = document.getElementById("cp-agy-status-detail");
+  const btn = document.getElementById("btn-cp-agy-enqueue");
+  try {
+    const res = await fetch(apiUrl(`/api/custom_problem/agy_status${forceRefresh ? "?refresh=1" : ""}`), { cache: "no-store",
+      headers: { "X-AtCoder-Coach-Client": "web" },
+    });
+    const st = await res.json();
+    if (st && st.available) {
+      if (badge) {
+        badge.textContent = `✓ agy ${st.version || ""}`.trim();
+        badge.style.background = "rgba(34,197,94,0.2)";
+        badge.style.color = "#86efac";
+      }
+      if (detail) detail.textContent = formatAgyUsageSummary(st);
+      if (btn) btn.disabled = false;
+      // Dynamically append any newly discovered agy model slugs to selector
+      const sel = document.getElementById("cp-agy-model");
+      if (sel && Array.isArray(st.models) && st.models.length) {
+        const existing = new Set(Array.from(sel.options).map(o => o.value));
+        st.models.forEach(m => {
+          if (m.slug && !existing.has(m.slug) && /^(gemini-4|claude-)/.test(m.slug)) {
+            const opt = document.createElement("option");
+            opt.value = m.slug;
+            opt.textContent = m.label || m.slug;
+            sel.appendChild(opt);
+            existing.add(m.slug);
+          }
+        });
+      }
+    } else {
+      if (badge) {
+        badge.textContent = "未検出";
+        badge.style.background = "rgba(248,113,113,0.2)";
+        badge.style.color = "#fca5a5";
+      }
+      if (detail) detail.textContent = formatAgyUsageSummary(st);
+      if (btn) btn.disabled = true;
+    }
+  } catch (_) {
+    if (badge) badge.textContent = "取得失敗";
+  }
+}
+
+function renderAgyJobStatus(jobs) {
+  const box = document.getElementById("cp-agy-job-box");
+  const txt = document.getElementById("cp-agy-job-text");
+  const meta = document.getElementById("cp-agy-job-meta");
+  const bar = document.getElementById("cp-agy-job-bar");
+  if (!box || !txt) return;
+  const list = Array.isArray(jobs) ? jobs : [];
+  const active = list.find(j => ["queued", "drafting", "validating", "repairing"].includes(j.stage));
+  const tracked = CP_AGY_TRACKED_JOB_ID ? list.find(j => j.job_id === CP_AGY_TRACKED_JOB_ID) : null;
+  const showJob = active || tracked;
+  if (!showJob) {
+    box.style.display = "none";
+    return;
+  }
+  box.style.display = "block";
+  const stageMap = {
+    queued: { label: "⏳ キュー待機中（順番待ち）", pct: 15, col: "#cbd5e1" },
+    drafting: { label: "✍️ agy が裏で作問中（ネタバレ遮断・そのまま精進OK）", pct: 50, col: "#e9d5ff" },
+    validating: { label: "🧪 WSL で generator_py ＆ 想定解C++(ACL) 検算中...", pct: 82, col: "#7dd3fc" },
+    repairing: { label: "🔧 検証エラーを自動修復中...", pct: 70, col: "#fde047" },
+    ready: { label: "✅ 作問＆検算完了！ネタバレなしで解けます", pct: 100, col: "#86efac" },
+    cancelled: { label: "⏹ 生成を停止しました（プロセス終了済）", pct: 100, col: "#cbd5e1" },
+    failed: { label: `⚠ ${showJob.error_public || "生成に失敗しました"}`, pct: 100, col: "#fca5a5" },
+  };
+  const info = stageMap[showJob.stage] || stageMap.queued;
+  txt.textContent = info.label;
+  txt.style.color = info.col;
+  if (meta) {
+    meta.textContent = `Diff ${showJob.target_diff} · ${showJob.model_used || showJob.model_requested} · ${showJob.elapsed_sec || 0}秒`;
+  }
+  const isRunning = ["queued", "drafting", "validating", "repairing"].includes(showJob.stage);
+  const cancelBtn = document.getElementById("btn-cp-agy-cancel");
+  if (cancelBtn) {
+    cancelBtn.style.display = isRunning ? "inline-flex" : "none";
+    cancelBtn.dataset.jobId = showJob.job_id || "";
+    cancelBtn.disabled = false;
+  }
+  const dismissBtn = document.getElementById("btn-cp-agy-dismiss");
+  if (dismissBtn) {
+    dismissBtn.style.display = isRunning ? "none" : "inline-flex";
+  }
+  if (bar) {
+    bar.style.width = `${info.pct}%`;
+    bar.style.background = showJob.stage === "failed"
+      ? "#ef4444"
+      : (showJob.stage === "cancelled" ? "#64748b" : (showJob.stage === "ready" ? "#22c55e" : "linear-gradient(90deg,#7c3aed,#38bdf8,#22c55e)"));
+  }
+}
+
+async function cancelActiveAgyJob(jobId = "") {
+  if (!APP.serverMode) return;
+  const cancelBtn = document.getElementById("btn-cp-agy-cancel");
+  if (cancelBtn) cancelBtn.disabled = true;
+  try {
+    const json = await apiPostJson("/api/custom_problem/cancel_job", { job_id: jobId || "" });
+    CP_AGY_TRACKED_JOB_ID = "";
+    if (CP_AGY_POLL_HANDLE) { clearInterval(CP_AGY_POLL_HANDLE); CP_AGY_POLL_HANDLE = null; }
+    if (json && Array.isArray(json.jobs)) renderAgyJobStatus(json.jobs);
+    showToast("⏹ agy の自動生成を停止しました");
+  } catch (err) {
+    if (cancelBtn) cancelBtn.disabled = false;
+    showToast(`⚠ 停止エラー: ${err.message}`);
+  }
+}
+
+async function pollCpJobs() {
+  if (!APP.serverMode) return;
+  try {
+    const res = await fetch(apiUrl("/api/custom_problem/jobs"), { cache: "no-store",
+      headers: { "X-AtCoder-Coach-Client": "web" },
+    });
+    const json = await res.json();
+    if (!json || !json.ok) return;
+    const jobs = json.jobs || [];
+    renderAgyJobStatus(jobs);
+    if (CP_AGY_TRACKED_JOB_ID) {
+      const tj = jobs.find(j => j.job_id === CP_AGY_TRACKED_JOB_ID);
+      if (tj && tj.stage === "ready" && tj.problem_id) {
+        const readyPid = tj.problem_id;
+        const isStockJob = !!tj.save_to_stock;
+        CP_AGY_TRACKED_JOB_ID = "";
+        if (CP_AGY_POLL_HANDLE) { clearInterval(CP_AGY_POLL_HANDLE); CP_AGY_POLL_HANDLE = null; }
+        if (typeof playCpReadyChime === "function") playCpReadyChime();
+        if (isStockJob) {
+          refreshCpStockStatus();
+          showToast("🎉 ストック庫に1問補充しました（ネタバレ遮断保存）");
+          return;
+        }
+        try {
+          const dRes = await fetch(apiUrl("/api/data"), { cache: "no-store", headers: { "X-AtCoder-Coach-Client": "web" } });
+          const dJson = await dRes.json();
+          if (dJson && Array.isArray(dJson.custom_problems)) {
+            APP.data.custom_problems = dJson.custom_problems;
+            if (dJson.custom_stock_summary) renderCpStockSummary(dJson.custom_stock_summary);
+            ACTIVE_CUSTOM_PROBLEM_ID = readyPid;
+            renderCustomProblemsList();
+            if (typeof startCpTimerForProblem === "function") startCpTimerForProblem(readyPid, true);
+            if (typeof syncCpCoachPanelForActive === "function") syncCpCoachPanelForActive();
+          }
+        } catch (_) {}
+        showToast("🎉 agy 自動生成＆C++検算が完了しました！解答タイマーを開始します");
+        return;
+      }
+      if (tj && (tj.stage === "failed" || tj.stage === "cancelled")) {
+        CP_AGY_TRACKED_JOB_ID = "";
+        if (CP_AGY_POLL_HANDLE) { clearInterval(CP_AGY_POLL_HANDLE); CP_AGY_POLL_HANDLE = null; }
+        showToast(tj.stage === "cancelled" ? "⏹ agy 自動生成を停止しました" : `⚠ ${tj.error_public || "agy 自動生成に失敗しました"}`);
+        return;
+      }
+    }
+    if (!json.has_active && CP_AGY_POLL_HANDLE) {
+      clearInterval(CP_AGY_POLL_HANDLE);
+      CP_AGY_POLL_HANDLE = null;
+    }
+  } catch (_) {}
+}
+
+function startCpJobPolling() {
+  if (CP_AGY_POLL_HANDLE) clearInterval(CP_AGY_POLL_HANDLE);
+  CP_AGY_POLL_HANDLE = setInterval(pollCpJobs, 3000);
+}
+
+document.getElementById("btn-cp-agy-cancel")?.addEventListener("click", (e) => cancelActiveAgyJob(e.currentTarget?.dataset?.jobId || ""));
+document.addEventListener("click", e => { if (e.target?.id === "btn-cp-api-cancel" && window._CP_API_ABORT) { window._CP_API_ABORT.abort(); window._CP_API_ABORT = null; showToast("⏹ 生成をキャンセルしました"); } });
+document.getElementById("btn-cp-agy-dismiss")?.addEventListener("click", () => { CP_AGY_TRACKED_JOB_ID = ""; const b = document.getElementById("cp-agy-job-box"); if (b) b.style.display = "none"; });
+document.getElementById("btn-cp-agy-refresh")?.addEventListener("click", () => {
+  refreshAgyStatus(true);
+  showToast("agy の利用枠・モデル一覧を更新中...");
+});
+
+document.getElementById("btn-cp-agy-enqueue")?.addEventListener("click", async () => {
+  const diff = Number(document.getElementById("cp-diff-custom")?.value || 1700);
+  const topic = document.getElementById("cp-topic")?.value || "";
+  const model = document.getElementById("cp-agy-model")?.value || "auto";
+  const btn = document.getElementById("btn-cp-agy-enqueue");
+  if (btn) btn.disabled = true;
+  try {
+    const json = await apiPostJson("/api/custom_problem/enqueue", {
+      difficulty: diff,
+      topic,
+      model,
+      source_item_id: (typeof CP_IMPORT_META !== "undefined" && CP_IMPORT_META?.source_item_id) ? CP_IMPORT_META.source_item_id : "",
+    });
+    if (json.job && json.job.job_id) {
+      CP_AGY_TRACKED_JOB_ID = json.job.job_id;
+    }
+    renderAgyJobStatus(json.jobs || []);
+    startCpJobPolling();
+    showToast("🚀 agy バックグラウンド作問を開始しました（完了まで他の問題を進めてOK）");
+  } catch (err) {
+    showToast(`⚠ agy 開始エラー: ${err.message}`);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+});
+
+function renderCpStockSummary(summary) {
+  const el = document.getElementById("cp-stock-summary");
+  if (!el) return;
+  const s = summary || APP.data?.custom_stock_summary || { total: 0, by_band: {}, by_category: {} };
+  const total = Number(s.total || 0);
+  if (APP.data) APP.data.custom_stock_summary = s;
+  if (total === 0) {
+    el.textContent = "0問（空き時間に「ストック補充」しておくと0秒出題できます）";
+    return;
+  }
+  const bands = s.by_band || {};
+  const bandParts = Object.entries(bands).filter(([, c]) => Number(c) > 0).map(([k, c]) => `${k}:${c}`);
+  const labels = s.category_labels || { dp: "DP", graph: "木・グラフ", ds: "データ構造", math: "数学", adhoc: "考察", bug_dna: "BugDNA", external: "外部" };
+  const catParts = Object.entries(s.by_category || {}).filter(([, c]) => Number(c) > 0).map(([k, c]) => `${labels[k] || k}:${c}`);
+  el.textContent = `${total}問` + (bandParts.length ? ` [${bandParts.join(" / ")}]` : "") + (catParts.length ? ` · ${catParts.join(" · ")}` : "");
+}
+
+async function refreshCpStockStatus() {
+  if (!APP.serverMode) return;
+  try {
+    const res = await fetch(apiUrl("/api/custom_problem/stock_status"), { cache: "no-store", headers: { "X-AtCoder-Coach-Client": "web" } });
+    const json = await res.json();
+    if (json && json.ok && json.stock_summary) renderCpStockSummary(json.stock_summary);
+  } catch (_) {}
+}
+
+document.getElementById("btn-cp-stock-draw")?.addEventListener("click", async () => {
+  const rawDiff = String(document.getElementById("cp-diff-custom")?.value || document.getElementById("cp-diff")?.value || "RANDOM").trim().toUpperCase();
+  const isRand = !rawDiff || rawDiff === "RANDOM";
+  const diff = isRand ? null : Number(rawDiff);
+  const topic = document.getElementById("cp-topic")?.value || "";
+  const diffLabel = isRand ? "ランダム" : `Diff ${diff}±150`;
+  if (!window.confirm(`「${topic || "指定なし"} / ${diffLabel}」のストックから1問出題しますか？`)) return;
+  const btn = document.getElementById("btn-cp-stock-draw");
+  if (btn) btn.disabled = true;
+  try {
+    const payload = isRand ? { random_diff: true, topic, diff_tol: 9999 } : { difficulty: diff, topic, diff_tol: 150 };
+    const json = await apiPostJson("/api/custom_problem/draw_stock", payload);
+    if (json.stock_summary) renderCpStockSummary(json.stock_summary);
+    if (!json.hit || !json.problem) {
+      showToast(`📦 条件（${diffLabel}）に合うストックがありません。「☁️ Drive回収」で新しい問題を取り込んでください`);
+      return;
+    }
+    if (Array.isArray(json.custom_problems)) APP.data.custom_problems = json.custom_problems;
+    ACTIVE_CUSTOM_PROBLEM_ID = json.problem.id;
+    renderCustomProblemsList();
+    if (typeof startCpTimerForProblem === "function") startCpTimerForProblem(json.problem.id, true);
+    if (typeof syncCpCoachPanelForActive === "function") syncCpCoachPanelForActive();
+    document.getElementById("cp-viewer")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    showToast(`⚡ ストック庫から Diff ${json.problem.difficulty || diff} の問題を0秒で出題しました！`);
+  } catch (err) {
+    showToast(`⚠ ストック出題エラー: ${err.message}`);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+});
+
+document.getElementById("btn-cp-stock-refill-api")?.addEventListener("click", async () => {
+  const rawDiff = String(document.getElementById("cp-diff-custom")?.value || document.getElementById("cp-diff")?.value || "RANDOM").trim().toUpperCase();
+  const isRand = !rawDiff || rawDiff === "RANDOM";
+  const diff = isRand ? (1550 + Math.floor(Math.random() * 501)) : Number(rawDiff);
+  const topic = document.getElementById("cp-topic")?.value || "";
+  if (!window.confirm(`API経由で「${topic || "指定なし"} / ${isRand ? "ランダム (Diff " + diff + ")" : "Diff " + diff}」のストックを1問生成して補充しますか？`)) return;
+  const btn = document.getElementById("btn-cp-stock-refill-api");
+  const stEl = document.getElementById("cp-gen-status");
+  if (btn) { btn.disabled = true; btn.textContent = "⏳ API補充中..."; }
+  if (stEl) stEl.textContent = `APIキー経由で Diff ${diff} のストックを1問生成中...`;
+  try {
+    const json = await apiPostJson("/api/custom_problem/generate", {
+      difficulty: diff,
+      topic,
+      save_to_stock: true,
+    });
+    if (json.stock_summary) renderCpStockSummary(json.stock_summary);
+    if (stEl) stEl.textContent = "🎉 API経由でストック庫に1問補充しました（ネタバレ遮断保存）";
+    showToast("🎉 API経由でストック庫に1問補充しました（ネタバレ遮断保存）");
+  } catch (err) {
+    if (stEl) stEl.textContent = `⚠ API補充エラー: ${err.message}`;
+    showToast(`⚠ API補充エラー: ${err.message}`);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = "🧪 APIで補充 (+1問)"; }
+  }
+});
+
+let _cpInboxSyncPollTimer = null;
+function _renderCpInboxSyncProgress(s) {
+  const btn = document.getElementById("btn-cp-stock-sync-drive");
+  const stEl = document.getElementById("cp-gen-status");
+  if (!s) return;
+  if (s.running) {
+    const done = s.done_problems || 0;
+    const tot = s.total_problems || 0;
+    const pct = tot > 0 ? Math.round((done / tot) * 100) : 0;
+    const fInfo = s.files_found ? `ファイル ${Math.min((s.done_files || 0) + 1, s.files_found)}/${s.files_found}` : "スキャン中";
+    if (btn) { btn.disabled = true; btn.textContent = `⏳ 回収中 (${done}/${tot || "?"}問)`; }
+    if (stEl) stEl.textContent = `🔄 Drive回収＆C++検算中: ${done} / ${tot || "?"} 問 (${pct}%) — ${fInfo}（取込済 ${s.imported_count || 0}問）`;
+    return;
+  }
+  if (_cpInboxSyncPollTimer) { clearInterval(_cpInboxSyncPollTimer); _cpInboxSyncPollTimer = null; }
+  if (btn) { btn.disabled = false; btn.textContent = "☁️ Drive回収"; }
+  if (s.phase === "error" || s.error) {
+    const emsg = `⚠ Drive回収エラー: ${s.error || "不明なエラー"}`;
+    if (stEl) stEl.textContent = emsg;
+    showToast(emsg);
+    return;
+  }
+  if (s.stock_summary) renderCpStockSummary(s.stock_summary);
+  if (s.phase === "done") {
+    const msg = (s.files_found || 0) === 0
+      ? "Drive (atcoder-coach-inbox) に未取込ファイルはありませんでした"
+      : `🎉 Driveから 自作${s.imported_count || 0}問 / タグ${s.tags_imported_count || 0}件 / Diff${s.diffs_imported_count || 0}件 を回収しました！`;
+    if (stEl) stEl.textContent = msg;
+    showToast(msg);
+  }
+}
+
+function _startCpInboxSyncPolling() {
+  if (_cpInboxSyncPollTimer) clearInterval(_cpInboxSyncPollTimer);
+  _cpInboxSyncPollTimer = setInterval(async () => {
+    try {
+      const r = await fetch(apiUrl("/api/custom_problem/sync_inbox/status"), { cache: "no-store" });
+      if (r.ok) {
+        const j = await r.json();
+        if (j && j.status) _renderCpInboxSyncProgress(j.status);
+      }
+    } catch (_) {}
+  }, 1200);
+}
+
+document.getElementById("btn-cp-stock-sync-drive")?.addEventListener("click", async () => {
+  const btn = document.getElementById("btn-cp-stock-sync-drive");
+  const stEl = document.getElementById("cp-gen-status");
+  if (btn) { btn.disabled = true; btn.textContent = "⏳ 回収開始中..."; }
+  if (stEl) stEl.textContent = "Google Drive (atcoder-coach-inbox) をスキャン中...";
+  try {
+    const json = await apiPostJson("/api/custom_problem/sync_inbox", { reestimate_diff: true, async: true });
+    if (json.status) _renderCpInboxSyncProgress(json.status);
+    _startCpInboxSyncPolling();
+  } catch (err) {
+    if (stEl) stEl.textContent = `⚠ Drive回収エラー: ${err.message}`;
+    showToast(`⚠ Drive回収エラー: ${err.message}`);
+    if (btn) { btn.disabled = false; btn.textContent = "☁️ Drive回収"; }
+  }
+});
+
+document.getElementById("btn-cp-stock-refill")?.addEventListener("click", async () => {
+  const diff = Number(document.getElementById("cp-diff-custom")?.value || 1700);
+  const topic = document.getElementById("cp-topic")?.value || "";
+  const model = document.getElementById("cp-agy-model")?.value || "auto";
+  const btn = document.getElementById("btn-cp-stock-refill");
+  if (btn) btn.disabled = true;
+  try {
+    const json = await apiPostJson("/api/custom_problem/enqueue", {
+      difficulty: diff,
+      topic,
+      model,
+      save_to_stock: true,
+    });
+    if (json.job && json.job.job_id) CP_AGY_TRACKED_JOB_ID = json.job.job_id;
+    renderAgyJobStatus(json.jobs || []);
+    startCpJobPolling();
+    showToast(`📦 Diff ${diff} のストック補充を開始しました（完了するとネタバレ遮断で保存されます）`);
+  } catch (err) {
+    showToast(`⚠ ストック補充エラー: ${err.message}`);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+});
+
+// Trigger initial agy status check once serverMode is active
+setTimeout(() => {
+  if (APP.data?.custom_stock_summary) renderCpStockSummary(APP.data.custom_stock_summary);
+  if (APP.serverMode) {
+    refreshAgyStatus(false);
+    refreshCpStockStatus();
+    pollCpJobs();
+    fetch(apiUrl("/api/custom_problem/sync_inbox/status"), { cache: "no-store" })
+      .then(r => r.ok ? r.json() : null)
+      .then(j => { if (j && j.status && j.status.running) { _renderCpInboxSyncProgress(j.status); _startCpInboxSyncPolling(); } })
+      .catch(() => {});
+  }
+}, 900);
+
+document.getElementById("btn-cp-copy-prompt")?.addEventListener("click", async () => {
+  const topic = document.getElementById("cp-topic")?.value || "Bug DNA: 境界・添字・二分探索";
+  const diff = Number(document.getElementById("cp-diff-custom")?.value || document.getElementById("cp-diff")?.value || 1750);
+  try {
+    const blindMode = document.getElementById("cp-blind-mode") ? document.getElementById("cp-blind-mode").checked : true;
+    const json = await apiPostJson("/api/custom_problem/build_prompt", { mode: "new", topic, difficulty: diff, blind_mode: blindMode });
+    CP_IMPORT_META = json.meta || {};
+    await navigator.clipboard.writeText(json.prompt || "");
+    openCpImportPanel("", "");
+    startCpWaitTimer(60);
+    const stEl = document.getElementById("cp-import-status");
+    if (stEl) {
+      stEl.style.color = "#7dd3fc";
+      stEl.textContent = "📋 作問プロンプトをコピーしました！Web版Gemini Proに貼り付け、返ってきたJSONを上に貼って取り込んでください。";
+    }
+    showToast("📋 作問プロンプトをコピーしました！Web版Gemini Proに貼り付けてください");
+  } catch (err) {
+    showToast(`⚠ プロンプトコピーエラー: ${err.message}`);
+  }
+});
+
+document.addEventListener("click", async (e) => {
+  const btn = e.target.closest("#btn-cp-copy-regen-prompt");
+  if (!btn || !ACTIVE_CUSTOM_PROBLEM_ID) return;
+  try {
+    const json = await apiPostJson("/api/custom_problem/build_prompt", { mode: "regen_tests", problem_id: ACTIVE_CUSTOM_PROBLEM_ID });
+    await navigator.clipboard.writeText(json.prompt || "");
+    openCpImportPanel(ACTIVE_CUSTOM_PROBLEM_ID, json.meta?.title || ACTIVE_CUSTOM_PROBLEM_ID);
+    startCpWaitTimer(60);
+    const ta = document.getElementById("cp-import-json");
+    if (ta) ta.value = "";
+    const stEl = document.getElementById("cp-import-status");
+    if (stEl) {
+      stEl.style.color = "#fde047";
+      stEl.textContent = "📋 テスト再生成プロンプトをコピーしました！Web版Gemini Proの返答JSONを上に貼って「上書き＆検算」を押してください。";
+    }
+    document.getElementById("cp-import-panel")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    showToast("📋 テスト再生成プロンプトをコピーしました！Web版Gemini Proに貼り付けてください");
+  } catch (err) {
+    showToast(`⚠ プロンプトコピーエラー: ${err.message}`);
+  }
+});
+
+async function runCpJsonImport(rawJson, triggerBtn) {
+  if (typeof stopCpWaitTimer === "function") stopCpWaitTimer(true);
+  const ta = document.getElementById("cp-import-json");
+  const stEl = document.getElementById("cp-import-status");
+  if (!String(rawJson || "").trim()) {
+    showToast("Web版Geminiから返ってきたJSONをコピーまたは貼り付けてください");
+    return;
+  }
+  if (triggerBtn) triggerBtn.disabled = true;
+  if (stEl) {
+    stEl.style.color = "#7dd3fc";
+    stEl.textContent = "⏳ JSONを解析し、ローカルC++ (ACL対応) で全ケース生成＆検算中...";
+  }
+  try {
+    const json = await apiPostJson("/api/custom_problem/import_json", {
+      raw_json: rawJson,
+      overwrite_problem_id: CP_IMPORT_OVERWRITE_ID || "",
+      meta: CP_IMPORT_META || {},
+    });
+    if (json.custom_problems) {
+      APP.data.custom_problems = json.custom_problems;
+    }
+    const prob = json.problem || {};
+    if (prob.id) {
+      ACTIVE_CUSTOM_PROBLEM_ID = prob.id;
+      if (!CP_IMPORT_OVERWRITE_ID && typeof startCpTimerForProblem === "function") {
+        startCpTimerForProblem(prob.id, true);
+      }
+    }
+    renderCustomProblemsList();
+    if (ta) ta.value = "";
+    const totalCnt = (prob.samples || []).length + (prob.hidden_tests || []).length;
+    if (json.verify_warning) {
+      if (stEl) {
+        stEl.style.color = "#fde047";
+        stEl.textContent = `⚠ 取込完了（計 ${totalCnt}件）ですが検算警告あり: ${json.verify_warning}`;
+      }
+      showToast(`⚠ 取込完了（検算警告あり: ${json.verify_warning}）`, 7000);
+    } else {
+      if (stEl) {
+        stEl.style.color = "#4ade80";
+        stEl.textContent = `✓ 取込＆ローカルC++全ケース検算OK！（計 ${totalCnt}件 · ネタバレゼロ）`;
+      }
+      showToast(`🎉 取込＆全 ${totalCnt}ケース検算OK！（API消費ゼロ）`);
+    }
+    CP_IMPORT_OVERWRITE_ID = "";
+  } catch (err) {
+    if (stEl) {
+      stEl.style.color = "#fca5a5";
+      stEl.textContent = `⚠ ${err.message}`;
+    }
+    showToast(`⚠ JSON取込エラー: ${err.message}`);
+  } finally {
+    if (triggerBtn) triggerBtn.disabled = false;
+  }
+}
+
+document.getElementById("btn-cp-import-blind")?.addEventListener("click", async () => {
+  const btn = document.getElementById("btn-cp-import-blind");
+  try {
+    const txt = await navigator.clipboard.readText();
+    if (!txt || !txt.trim()) {
+      showToast("クリップボードが空です。Web版Geminiのコードブロック右上のコピーを押してください");
+      return;
+    }
+    await runCpJsonImport(txt, btn);
+  } catch (_) {
+    showToast("⚠ クリップボード読取に失敗しました。下の「手動でJSONを貼り付ける場合」を開いて貼付してください");
+  }
+});
+
+document.getElementById("btn-cp-import-submit")?.addEventListener("click", async () => {
+  const btn = document.getElementById("btn-cp-import-submit");
+  const ta = document.getElementById("cp-import-json");
+  await runCpJsonImport(ta?.value || "", btn);
+});
+
 document.getElementById("btn-cp-generate")?.addEventListener("click", () => {
   triggerCustomProblemGenerate();
 });
@@ -6441,6 +7654,9 @@ document.getElementById("btn-cp-judge")?.addEventListener("click", async () => {
     if (v === "AC") {
       finalSolveSec = pauseCpTimerForProblem(ACTIVE_CUSTOM_PROBLEM_ID);
     }
+    if (typeof updateActiveCpVconVerdict === "function") {
+      updateActiveCpVconVerdict(ACTIVE_CUSTOM_PROBLEM_ID, v);
+    }
     if (json.custom_problems) {
       APP.data.custom_problems = json.custom_problems;
       renderCustomProblemsList();
@@ -6582,7 +7798,7 @@ async function runCustomProblemAiFeedback(mode) {
       user_note: comment || `自作問題「${cur.title}」(${cur.topic})についての相談`,
       code_snippet: code,
     });
-    if (box) box.textContent = json.feedback || "(応答が空でした)";
+    if (box) box.innerHTML = renderAtCoderText(json.feedback || "(応答が空でした)", false, { markdown: true });
     if (metaEl) {
       const mParts = [];
       if (json.model) mParts.push(`Model: ${json.model}`);
@@ -6597,7 +7813,8 @@ async function runCustomProblemAiFeedback(mode) {
   }
 }
 
-async function saveCustomProblemLog(outcome) {
+async function saveCustomProblemLog(outcome, opts = {}) {
+  const discard = !!opts.discard;
   const cur = (APP.data?.custom_problems || []).find(x => x.id === ACTIVE_CUSTOM_PROBLEM_ID);
   if (!cur) {
     showToast("先に自作問題を選択してください");
@@ -6607,7 +7824,7 @@ async function saveCustomProblemLog(outcome) {
   const isLater = outcome === "later";
   const comment = (isLater ? document.getElementById("cp-later-comment")?.value : document.getElementById("cp-ac-comment")?.value) || "";
   const tags = getSelectedCpTags(isLater ? "later" : "ac");
-  const elapsedSec = isLater ? pauseCpTimerForProblem(cur.id) : getCpElapsedSec(cur.id);
+  const elapsedSec = (isLater || discard) ? pauseCpTimerForProblem(cur.id) : getCpElapsedSec(cur.id);
   try {
     const json = await apiPostJson("/api/custom_problem/log", {
       problem_id: cur.id,
@@ -6616,9 +7833,13 @@ async function saveCustomProblemLog(outcome) {
       comment,
       code,
       solve_sec: elapsedSec > 0 ? elapsedSec : null,
+      discard,
     });
     if (json.custom_problems) {
       APP.data.custom_problems = json.custom_problems;
+      if (discard) {
+        ACTIVE_CUSTOM_PROBLEM_ID = (APP.data.custom_problems || [])[0]?.id || "";
+      }
       renderCustomProblemsList();
     }
     if (json.state) {
@@ -6627,10 +7848,10 @@ async function saveCustomProblemLog(outcome) {
     }
     const labelMap = {
       later: "⏳ また今度 (+7日再挑戦) として保存しました（タイマー停止・弱点ログ記録済）",
-      ac: "✓ 解けた (+90日) として振り返りを保存しました",
-      ac_hard: "⚡ 解けたけど詰まった (+21日復習) として保存しました",
+      ac: "✓ 余裕で解けたとして保存しました",
+      ac_hard: "⚡ 詰まった (+21日復習に残す) として保存しました",
     };
-    showToast(labelMap[outcome] || "✓ 保存しました");
+    showToast(discard ? "✓ 余裕で解けたとして記録し、問題本体を破棄しました" : (labelMap[outcome] || "✓ 保存しました"));
   } catch (err) {
     showToast(`⚠ 保存エラー: ${err.message}`);
   }
@@ -6645,14 +7866,36 @@ document.getElementById("btn-cp-ai-review")?.addEventListener("click", () => {
 });
 document.getElementById("btn-cp-ac-review-tab")?.addEventListener("click", () => runCustomProblemAiFeedback("review"));
 document.getElementById("btn-cp-giveup-ai")?.addEventListener("click", () => runCustomProblemAiFeedback("giveup"));
-document.getElementById("btn-cp-save-ac")?.addEventListener("click", () => saveCustomProblemLog("ac"));
+document.getElementById("btn-cp-save-ac")?.addEventListener("click", () => saveCustomProblemLog("ac", { discard: true }));
 document.getElementById("btn-cp-save-ac-hard")?.addEventListener("click", () => saveCustomProblemLog("ac_hard"));
 document.getElementById("btn-cp-save-later")?.addEventListener("click", () => saveCustomProblemLog("later"));
 
 document.addEventListener("click", async (e) => {
+  const copyGeminiBtn = e.target.closest("#btn-cp-copy-gemini");
+  if (copyGeminiBtn && ACTIVE_CUSTOM_PROBLEM_ID) {
+    const origTxt = copyGeminiBtn.textContent;
+    copyGeminiBtn.disabled = true;
+    copyGeminiBtn.textContent = "⏳ 生成中...";
+    try {
+      const user_code = (document.getElementById("cp-code-input")?.value || "").trim();
+      const json = await apiPostJson("/api/custom_problem/gemini_prompt", {
+        problem_id: ACTIVE_CUSTOM_PROBLEM_ID,
+        user_code,
+      });
+      await navigator.clipboard.writeText(json.prompt || "");
+      showToast(`✅ 問題・サンプル・解説・テスト(${json.test_case_count || 0}件)をネタバレ防止Base64付きでコピーしました！`);
+    } catch (err) {
+      showToast(`⚠ コピー失敗: ${err.message}`);
+    } finally {
+      copyGeminiBtn.disabled = false;
+      copyGeminiBtn.textContent = origTxt;
+    }
+    return;
+  }
+
   const btn = e.target.closest("#btn-cp-regen-tests");
   if (!btn || !ACTIVE_CUSTOM_PROBLEM_ID) return;
-  if (!window.confirm("問題文はそのままで、Gemini Pro を使ってサンプル(3〜4件)と隠しテスト(計15〜20件)を検算付きで作り直しますか？")) return;
+  if (!window.confirm("問題文はそのままで、Gemini Pro を使ってサンプル(3〜4件)と隠しテスト(計30件以上・コーナー/最大制約/余計なlog落とし含む)を検算付きで作り直しますか？")) return;
   btn.disabled = true;
   const origTxt = btn.textContent;
   const startedAt = Date.now();
@@ -7175,7 +8418,7 @@ async function resolvePendingReq(id, status) {
         const nextBtns = lv === "lv1"
           ? `<div style="display:flex;gap:8px;margin-top:10px;"><button class="btn btn-sm btn-primary" type="button" id="btn-modal-step-lv2">▶ もう少し具体的に（Lv2）</button><button class="btn btn-sm btn-ghost" type="button" id="btn-modal-step-lv3">Lv3 原因・解法</button></div>`
           : (lv === "lv2" ? `<div style="display:flex;gap:8px;margin-top:10px;"><button class="btn btn-sm btn-primary" type="button" id="btn-modal-step-lv3">▶ 原因・解法を見る（Lv3）</button></div>` : "");
-        outEl.innerHTML = `<div class="wl-card"><div class="meta-inline" style="margin-bottom:6px;">🤖 ${lv.toUpperCase()} ヒント${fileNote}</div><div style="white-space:pre-wrap;font-size:13px;line-height:1.6;">${escapeHtml(json.feedback)}</div>${nextBtns}</div>`;
+        outEl.innerHTML = `<div class="wl-card"><div class="meta-inline" style="margin-bottom:6px;">🤖 ${lv.toUpperCase()} ヒント${fileNote}</div><div class="atc-stmt" style="white-space:normal;font-size:13px;line-height:1.75;">${renderAtCoderText(json.feedback, false, { markdown: true })}</div>${nextBtns}</div>`;
         document.getElementById("btn-modal-step-lv2")?.addEventListener("click", () => requestModalHint("lv2"));
         document.getElementById("btn-modal-step-lv3")?.addEventListener("click", () => requestModalHint("lv3"));
       } else {
@@ -7537,46 +8780,284 @@ async function syncExtensionLogsToServer(silent = false) {
 })();
 
 /* ============================================================
-   ACT 3: CLOSING RITUAL (🌙 今日の締め)
+   ACT 3: CLOSING RITUAL (🌙 今日の締め · v2.32.2)
    ============================================================ */
+const LOCAL_STORAGE_CLOSING_KEY = "atcoder_coach_closing_done_v1";
+
 function getTodayJstIso() {
   const now = new Date();
   const jst = new Date(now.getTime() + (9 * 60 + now.getTimezoneOffset()) * 60000);
   return `${jst.getFullYear()}-${String(jst.getMonth() + 1).padStart(2, "0")}-${String(jst.getDate()).padStart(2, "0")}`;
 }
 
-function renderClosingModal() {
-  renderPatternFlashReview();
-  const listEl = document.getElementById("closing-review-list");
-  if (!listEl) return;
-  const todayIso = getTodayJstIso();
-  const pending = (APP.data?.review_queue || []).filter(x => x && x.status === "pending");
-  const todayFirst = [
-    ...pending.filter(x => String(x.submitted_at || x.detected_at || "").startsWith(todayIso)),
-    ...pending.filter(x => !String(x.submitted_at || x.detected_at || "").startsWith(todayIso)),
-  ].slice(0, 2);
+function getNowJstHm() {
+  const now = new Date();
+  const jst = new Date(now.getTime() + (9 * 60 + now.getTimezoneOffset()) * 60000);
+  return `${String(jst.getHours()).padStart(2, "0")}:${String(jst.getMinutes()).padStart(2, "0")}`;
+}
 
-  if (!todayFirst.length) {
-    listEl.innerHTML = `<div class="meta-inline" style="padding:8px 4px;">今日の要レビューはありません。そのまま締められます。</div>`;
-    return;
+function getTodayClosingRecord() {
+  const todayIso = getTodayJstIso();
+  const srvRec = APP.data?.state?.closing_log?.[todayIso];
+  if (srvRec && srvRec.done) return srvRec;
+  try {
+    const raw = localStorage.getItem(LOCAL_STORAGE_CLOSING_KEY);
+    if (raw) {
+      const obj = JSON.parse(raw);
+      if (obj && obj.date === todayIso && obj.done) return obj;
+    }
+  } catch (_) {}
+  return null;
+}
+
+function syncMainClosingBadges() {
+  const rec = getTodayClosingRecord();
+  const done = Boolean(rec && rec.done);
+  const hm = rec?.completed_at ? ` (${rec.completed_at})` : "";
+
+  const mainBadge = document.getElementById("main-closing-done-badge");
+  if (mainBadge) {
+    mainBadge.style.display = done ? "inline-flex" : "none";
+    mainBadge.textContent = `✅ 本日の締め完了${hm}`;
   }
 
-  listEl.innerHTML = todayFirst.map(item => `
-    <div class="wl-card" style="padding:11px 14px;">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-        <div class="wl-title" style="margin:0;">
-          ${rqCategoryBadge(item.category)}
-          <a class="mono" href="${safeHref(item.problem_url)}" target="_blank" rel="noopener">${escapeHtml(item.problem_id)}</a>
-          <span>${escapeHtml(item.title || "")}</span>
-          ${diffBadgeHtml(item.difficulty)}
-        </div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <button class="btn btn-sm btn-primary server-only" type="button" data-action="open-review-by-id" data-id="${escapeHtml(item.id)}">🔍 AIレビュー</button>
-          <button class="btn btn-sm btn-ghost server-only" type="button" data-action="skip-review-item" data-id="${escapeHtml(item.id)}">✕ 今日はスキップ</button>
-        </div>
-      </div>
-    </div>
-  `).join("");
+  const hdrBtn = document.getElementById("btn-open-closing");
+  if (hdrBtn) {
+    if (done) {
+      hdrBtn.innerHTML = `<span>✅ 今日の締め済${escapeHtml(hm)}</span>`;
+      hdrBtn.style.borderColor = "rgba(16,185,129,0.65)";
+      hdrBtn.style.background = "rgba(16,185,129,0.16)";
+      hdrBtn.style.color = "#6ee7b7";
+    } else {
+      hdrBtn.innerHTML = `<span>🌙 今日の締め</span>`;
+      hdrBtn.style.borderColor = "rgba(168,85,247,0.45)";
+      hdrBtn.style.background = "";
+      hdrBtn.style.color = "#d8b4fe";
+    }
+  }
+
+  const dmBtn = document.getElementById("btn-open-closing-mission");
+  if (dmBtn) {
+    if (done) {
+      dmBtn.textContent = `✅ 締め完了${hm}`;
+      dmBtn.style.borderColor = "rgba(16,185,129,0.65)";
+      dmBtn.style.background = "rgba(16,185,129,0.16)";
+      dmBtn.style.color = "#6ee7b7";
+    } else {
+      dmBtn.textContent = "🌙 今日の締め";
+      dmBtn.style.borderColor = "rgba(168,85,247,0.45)";
+      dmBtn.style.background = "";
+      dmBtn.style.color = "#d8b4fe";
+    }
+  }
+}
+
+function collectTodayProgressMetrics() {
+  const todayIso = getTodayJstIso();
+  const todayAcs = (APP.data?.recent_ac_problems || []).filter(x => String(x.ac_at || "").startsWith(todayIso)).length;
+  const dmItems = APP.data?.daily_plan?.today?.items || [];
+  const dmTotal = dmItems.length;
+  const dmDone = dmItems.filter(x => x && x.done).length;
+  const allCps = APP.data?.custom_problems || [];
+  const todayCpAc = allCps.filter(x => x && x.status === "AC" && String(x.solved_at || "").startsWith(todayIso));
+  const todayCpLogged = allCps.filter(x => x && String(x.last_logged_at || x.created_at || "").startsWith(todayIso));
+  const todayLogs = (APP.data?.state?.weakness_logs || []).filter(x => String(x.created_at || x.date || "").startsWith(todayIso)).length;
+  return { todayIso, todayAcs, dmDone, dmTotal, todayCpAc, todayCpLogged, todayLogs };
+}
+
+function buildClosingSummaryText(m) {
+  const parts = [];
+  if (m.todayAcs > 0) parts.push(`AtCoder AC: ${m.todayAcs}問`);
+  if (m.todayCpAc.length > 0) parts.push(`自作問題AC: ${m.todayCpAc.length}問`);
+  if (m.dmTotal > 0) parts.push(`ミッション: ${m.dmDone}/${m.dmTotal}枠`);
+  if (m.todayLogs > 0) parts.push(`振り返りログ: ${m.todayLogs}件`);
+  return parts.length
+    ? `${parts.join(" ／ ")}。しっかり積み上げられました。また明日、気持ちよく始めましょう！`
+    : `今日も机に向かっただけで十分です。また明日、気持ちよく始めましょう！`;
+}
+
+async function quickResolveClosingReviewItem(queueId, problemId, outcome) {
+  const labelMap = {
+    ac: { text: "✓ 完璧 (+90日)", days: 90, comment: "今日の締め: 自力で解けた（完璧）" },
+    ac_hard: { text: "⚡ 詰まった (+21日)", days: 21, comment: "今日の締め: 解けたが詰まった（21日後再確認）" },
+    later: { text: "⏳ また今度 (+7日)", days: 7, comment: "今日の締め: 7日後に再挑戦" },
+  };
+  const cfg = labelMap[outcome] || labelMap.ac;
+  try {
+    const json = await apiPostJson("/api/review/complete", {
+      queue_id: queueId,
+      problem_id: problemId,
+      user_comments: [cfg.comment],
+      feedback: { review_outcome: outcome, retry_days: cfg.days },
+      also_add_weakness_log: outcome !== "ac",
+    });
+    if (json.review_queue) APP.data.review_queue = json.review_queue;
+    if (json.state) APP.data.state = json.state;
+    if (typeof renderReviewQueue === "function") renderReviewQueue();
+    if (typeof renderWeaknessLogs === "function") renderWeaknessLogs();
+    renderClosingModal();
+    showToast(`${problemId}: ${cfg.text} で記録しました`);
+  } catch (err) {
+    showToast(`⚠ 記録エラー: ${err.message}`);
+  }
+}
+
+function renderClosingModal() {
+  renderPatternFlashReview();
+  const m = collectTodayProgressMetrics();
+  const dateEl = document.getElementById("closing-today-date-label");
+  if (dateEl) dateEl.textContent = `${m.todayIso} (JST)`;
+
+  const statsEl = document.getElementById("closing-today-stats");
+  if (statsEl) {
+    statsEl.innerHTML = `
+      <span class="pill pill-cyan">AtCoder AC: <strong>${m.todayAcs}問</strong></span>
+      <span class="pill" style="color:#c4b5fd;border-color:rgba(167,139,250,0.45);">自作問題AC: <strong>${m.todayCpAc.length}問</strong></span>
+      <span class="pill" style="color:#6ee7b7;border-color:rgba(16,185,129,0.45);">ミッション: <strong>${m.dmDone} / ${m.dmTotal}枠</strong></span>
+      <span class="pill" style="color:#fcd34d;border-color:rgba(250,204,21,0.4);">振り返り記録: <strong>${m.todayLogs}件</strong></span>
+    `;
+  }
+
+  const cpListEl = document.getElementById("closing-today-custom-list");
+  if (cpListEl) {
+    const uniq = [];
+    const seen = new Set();
+    [...m.todayCpAc, ...m.todayCpLogged].forEach(c => {
+      if (c && c.id && !seen.has(c.id)) { seen.add(c.id); uniq.push(c); }
+    });
+    if (uniq.length) {
+      cpListEl.innerHTML = uniq.slice(0, 3).map(c => {
+        const stCol = c.status === "AC" ? "#86efac" : "#fde047";
+        const secTxt = c.solve_sec ? ` · ${Math.floor(c.solve_sec / 60)}分${c.solve_sec % 60}秒` : "";
+        return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 10px;border-radius:7px;background:rgba(15,23,42,0.55);border:1px solid rgba(148,163,184,0.2);font-size:12px;">
+          <span><strong style="color:${stCol};">[${escapeHtml(c.status || "未AC")}]</strong> ${escapeHtml(c.title || c.id)} <span class="mono" style="color:#94a3b8;">(Diff ${c.difficulty ?? "?"}${secTxt})</span></span>
+          <button type="button" class="btn btn-sm btn-ghost closing-jump-cp" data-cp-id="${escapeHtml(c.id)}">開く ↗</button>
+        </div>`;
+      }).join("");
+      cpListEl.querySelectorAll(".closing-jump-cp").forEach(btn => {
+        btn.addEventListener("click", () => {
+          closeClosingModal();
+          document.querySelector('.tab-btn[data-tab="curriculum"]')?.click();
+          if (typeof ACTIVE_CUSTOM_PROBLEM_ID !== "undefined") {
+            ACTIVE_CUSTOM_PROBLEM_ID = btn.dataset.cpId;
+            if (typeof renderCustomProblemsList === "function") renderCustomProblemsList();
+          }
+        });
+      });
+    } else {
+      cpListEl.innerHTML = "";
+    }
+  }
+
+  const listEl = document.getElementById("closing-review-list");
+  if (listEl) {
+    const dmItems = APP.data?.daily_plan?.today?.items || [];
+    const missionPids = new Set(dmItems.map(it => String(it?.problem_id || "").toLowerCase()).filter(Boolean));
+    const blocks = [];
+
+    if (dmItems.length) {
+      const missionHtml = dmItems.map(it => {
+        const isAntiOverfit = it.kind === "anti_overfit";
+        const isReac = it.kind === "reac";
+        const curRating = it.sr_rating || (it.done && !isReac ? "easy" : null);
+        const statusBadge = it.done
+          ? `<span class="pill" style="font-size:10.5px;padding:1px 7px;color:#6ee7b7;border-color:rgba(16,185,129,0.5);background:rgba(16,185,129,0.14);">✅ 記録済</span>`
+          : `<span class="pill" style="font-size:10.5px;padding:1px 7px;color:#94a3b8;border-color:rgba(148,163,184,0.3);">未振り返り</span>`;
+        const mkBtn = (rating, lbl, activeStyle, baseStyle) => {
+          const isAct = Boolean(it.done) && curRating === rating;
+          return isAct
+            ? `<button class="btn btn-sm server-only sr-btn-active" type="button" data-action="toggle-daily-done" data-slot="${escapeHtml(it.slot_id)}" data-done="0" title="クリックで未完了に戻す" style="${activeStyle}">${lbl}</button>`
+            : `<button class="btn btn-sm server-only" type="button" data-action="rate-daily-sr" data-slot="${escapeHtml(it.slot_id)}" data-rating="${rating}" style="${baseStyle}">${lbl}</button>`;
+        };
+        const titleHtml = isAntiOverfit
+          ? `<strong>${escapeHtml(it.title || "自作初見演習")}</strong>`
+          : `<a class="mono" href="${safeHref(it.url)}" target="_blank" rel="noopener">${escapeHtml(it.problem_id)}</a> <span>${escapeHtml(it.title || "")}</span>`;
+        const extraAction = isAntiOverfit
+          ? `<button class="btn btn-sm btn-ghost closing-jump-curriculum" type="button" title="自作問題タブを開く">自作タブ ↗</button>`
+          : `<button class="btn btn-sm btn-ghost server-only" type="button" data-action="open-quick-review" data-pid="${escapeHtml(it.problem_id)}" data-title="${escapeHtml(it.title || "")}" data-url="${safeHref(it.url)}" data-slot="${escapeHtml(it.slot_id)}" title="10秒クイック振り返りメモ">🔍 10秒メモ</button>`;
+        return `
+          <div class="wl-card" style="padding:10px 12px;border-color:${it.done ? "rgba(16,185,129,0.42)" : "rgba(56,189,248,0.24)"};background:${it.done ? "rgba(16,185,129,0.06)" : "rgba(15,23,42,0.52)"};">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                ${statusBadge}
+                <span class="pill" style="font-size:10.5px;padding:1px 7px;color:#bae6fd;border-color:rgba(56,189,248,0.38);">${escapeHtml(it.role || it.kind || "Mission")}</span>
+                ${diffBadgeHtml(it.difficulty)}
+              </div>
+              <div style="display:flex;gap:4px;">${extraAction}</div>
+            </div>
+            <div class="wl-title" style="margin:0 0 8px 0;font-size:13px;">${titleHtml}</div>
+            <div style="display:flex;gap:5px;flex-wrap:wrap;">
+              ${mkBtn("easy", "✓ 解けた (+90d)", "border-color:rgba(34,197,94,0.85);background:rgba(34,197,94,0.22);color:#bbf7d0;font-weight:700;", "border-color:rgba(34,197,94,0.45);color:#86efac;")}
+              ${mkBtn("slightly_stuck", "⚡ 詰まった (+21d)", "border-color:rgba(250,204,21,0.85);background:rgba(250,204,21,0.22);color:#fef08a;font-weight:700;", "border-color:rgba(250,204,21,0.45);color:#fde047;")}
+              ${mkBtn("unsolved", "🏳 解けず (+7d)", "border-color:rgba(248,113,113,0.85);background:rgba(248,113,113,0.22);color:#fecaca;font-weight:700;", "border-color:rgba(248,113,113,0.4);color:#fca5a5;")}
+            </div>
+          </div>
+        `;
+      }).join("");
+      blocks.push(missionHtml);
+    } else {
+      blocks.push(`<div class="meta-inline" style="padding:8px 4px;">Today's Mission がまだ生成されていません（メイン画面で「更新」するとここに自動連動します）。</div>`);
+    }
+
+    // Secondary: today's pending review_queue items outside Today's Mission (max 2)
+    const todayExtraPending = (APP.data?.review_queue || [])
+      .filter(x => x && x.status === "pending" && String(x.submitted_at || x.detected_at || "").startsWith(m.todayIso))
+      .filter(x => !missionPids.has(String(x.problem_id || "").toLowerCase()))
+      .slice(0, 2);
+
+    if (todayExtraPending.length) {
+      const extraHtml = `
+        <div style="margin-top:4px;padding-top:8px;border-top:1px dashed rgba(148,163,184,0.25);">
+          <div class="meta-inline" style="margin-bottom:6px;color:#cbd5e1;">＋ Mission外の今日の提出・要確認（${todayExtraPending.length}件）</div>
+          <div style="display:grid;gap:6px;">
+            ${todayExtraPending.map(item => `
+              <div class="wl-card" style="padding:8px 10px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <div class="wl-title" style="margin:0;font-size:12.5px;">
+                    ${rqCategoryBadge(item.category)}
+                    <a class="mono" href="${safeHref(item.problem_url)}" target="_blank" rel="noopener">${escapeHtml(item.problem_id)}</a>
+                    <span>${escapeHtml(item.title || "")}</span>
+                    ${diffBadgeHtml(item.difficulty)}
+                  </div>
+                  <div style="display:flex;gap:4px;flex-wrap:wrap;">
+                    <button class="btn btn-sm server-only closing-sr-btn" type="button" data-qid="${escapeHtml(item.id)}" data-pid="${escapeHtml(item.problem_id)}" data-outcome="ac" style="border-color:rgba(34,197,94,0.45);color:#86efac;">✓ 完璧 (+90d)</button>
+                    <button class="btn btn-sm server-only closing-sr-btn" type="button" data-qid="${escapeHtml(item.id)}" data-pid="${escapeHtml(item.problem_id)}" data-outcome="ac_hard" style="border-color:rgba(250,204,21,0.45);color:#fde047;">⚡ 詰まった (+21d)</button>
+                    <button class="btn btn-sm server-only closing-sr-btn" type="button" data-qid="${escapeHtml(item.id)}" data-pid="${escapeHtml(item.problem_id)}" data-outcome="later" style="border-color:rgba(248,113,113,0.4);color:#fca5a5;">⏳ また今度 (+7d)</button>
+                    <button class="btn btn-sm btn-primary server-only" type="button" data-action="open-review-by-id" data-id="${escapeHtml(item.id)}">🔍 AI講評</button>
+                  </div>
+                </div>
+              </div>
+            `).join("")}
+          </div>
+        </div>`;
+      blocks.push(extraHtml);
+    }
+
+    listEl.innerHTML = blocks.join("");
+    listEl.querySelectorAll(".closing-sr-btn").forEach(btn => {
+      btn.addEventListener("click", () => quickResolveClosingReviewItem(btn.dataset.qid, btn.dataset.pid, btn.dataset.outcome));
+    });
+    listEl.querySelectorAll(".closing-jump-curriculum").forEach(btn => {
+      btn.addEventListener("click", () => {
+        closeClosingModal();
+        document.querySelector('.tab-btn[data-tab="curriculum"]')?.click();
+      });
+    });
+  }
+
+  const existing = getTodayClosingRecord();
+  const noteInput = document.getElementById("closing-tomorrow-note");
+  if (noteInput && existing && existing.note && !noteInput.value) {
+    noteInput.value = existing.note;
+  }
+  const unmarkBtn = document.getElementById("btn-closing-unmark");
+  if (unmarkBtn) unmarkBtn.style.display = existing && existing.done ? "inline-flex" : "none";
+}
+
+function closeClosingModal() {
+  const modal = document.getElementById("closing-modal");
+  modal?.classList.remove("open");
+  document.body.style.overflow = "";
 }
 
 function openClosingModal() {
@@ -7584,38 +9065,87 @@ function openClosingModal() {
   const activeView = document.getElementById("closing-active-view");
   const doneView = document.getElementById("closing-done-view");
   if (!modal) return;
-  if (activeView) activeView.style.display = "grid";
+  if (activeView) {
+    activeView.style.display = "grid";
+    activeView.scrollTop = 0;
+  }
   if (doneView) doneView.style.display = "none";
   renderClosingModal();
   modal.classList.add("open");
+  document.body.style.overflow = "hidden";
 }
 
-function showClosingDoneView() {
+async function completeTodayClosing() {
   const activeView = document.getElementById("closing-active-view");
   const doneView = document.getElementById("closing-done-view");
   const sumEl = document.getElementById("closing-done-summary");
-  const todayIso = getTodayJstIso();
-  const todayAcs = (APP.data?.recent_ac_problems || []).filter(x => String(x.ac_at || "").startsWith(todayIso)).length;
-  const dmItems = APP.data?.daily_plan?.today?.items || [];
-  const dmDone = dmItems.filter(x => x && x.done).length;
-  const parts = [];
-  if (todayAcs > 0) parts.push(`今日のAC: ${todayAcs}問`);
-  if (dmDone > 0) parts.push(`ミッション完了: ${dmDone}枠`);
-  if (sumEl) {
-    sumEl.textContent = parts.length
-      ? `${parts.join(" ／ ")}。しっかり積み上げられました。また明日、気持ちよく始めましょう。`
-      : `今日も机に向かっただけで十分です。また明日、気持ちよく始めましょう。`;
+  const noteEl = document.getElementById("closing-done-note");
+  const noteVal = (document.getElementById("closing-tomorrow-note")?.value || "").trim();
+
+  const m = collectTodayProgressMetrics();
+  const summaryText = buildClosingSummaryText(m);
+  const completedAt = getNowJstHm();
+  const rec = {
+    date: m.todayIso,
+    done: true,
+    completed_at: completedAt,
+    note: noteVal,
+    summary: summaryText,
+  };
+
+  try { localStorage.setItem(LOCAL_STORAGE_CLOSING_KEY, JSON.stringify(rec)); } catch (_) {}
+  if (APP.data && APP.data.state) {
+    APP.data.state.closing_log = APP.data.state.closing_log || {};
+    APP.data.state.closing_log[m.todayIso] = rec;
+  }
+  syncMainClosingBadges();
+
+  if (APP.serverMode) {
+    try {
+      const json = await apiPostJson("/api/closing/complete", rec);
+      if (json && json.state && APP.data) APP.data.state = json.state;
+      syncMainClosingBadges();
+    } catch (_) {}
+  }
+
+  if (sumEl) sumEl.textContent = summaryText;
+  if (noteEl) {
+    if (noteVal) {
+      noteEl.textContent = `📝 明日の自分へ: ${noteVal}`;
+      noteEl.style.display = "block";
+    } else {
+      noteEl.style.display = "none";
+    }
   }
   if (activeView) activeView.style.display = "none";
   if (doneView) doneView.style.display = "block";
+  showToast("✅ 本日の締めを完了しました！メイン画面に完了マークを表示しました");
+}
+
+async function unmarkTodayClosing() {
+  const todayIso = getTodayJstIso();
+  try { localStorage.removeItem(LOCAL_STORAGE_CLOSING_KEY); } catch (_) {}
+  if (APP.data?.state?.closing_log) {
+    delete APP.data.state.closing_log[todayIso];
+  }
+  if (APP.serverMode) {
+    try {
+      const json = await apiPostJson("/api/closing/complete", { date: todayIso, done: false });
+      if (json && json.state && APP.data) APP.data.state = json.state;
+    } catch (_) {}
+  }
+  syncMainClosingBadges();
+  renderClosingModal();
+  showToast("↺ 本日の締め完了マークを取り消しました");
 }
 
 (function bindClosingEvents() {
   const modal = document.getElementById("closing-modal");
   document.getElementById("btn-open-closing")?.addEventListener("click", openClosingModal);
   document.getElementById("btn-open-closing-mission")?.addEventListener("click", openClosingModal);
-  document.getElementById("btn-close-closing")?.addEventListener("click", () => modal?.classList.remove("open"));
-  document.getElementById("btn-closing-done-close")?.addEventListener("click", () => modal?.classList.remove("open"));
+  document.getElementById("main-closing-done-badge")?.addEventListener("click", openClosingModal);
+  document.getElementById("btn-close-closing")?.addEventListener("click", closeClosingModal);
+  document.getElementById("btn-closing-done-close")?.addEventListener("click", closeClosingModal);
   document.getElementById("btn-closing-reopen")?.addEventListener("click", () => {
     const activeView = document.getElementById("closing-active-view");
     const doneView = document.getElementById("closing-done-view");
@@ -7623,6 +9153,159 @@ function showClosingDoneView() {
     if (doneView) doneView.style.display = "none";
     renderClosingModal();
   });
-  document.getElementById("btn-finish-today")?.addEventListener("click", showClosingDoneView);
-  modal?.addEventListener("click", e => { if (e.target.id === "closing-modal") modal.classList.remove("open"); });
+  document.getElementById("btn-finish-today")?.addEventListener("click", completeTodayClosing);
+  document.getElementById("btn-closing-unmark")?.addEventListener("click", unmarkTodayClosing);
+  modal?.addEventListener("click", e => { if (e.target.id === "closing-modal") closeClosingModal(); });
+  setTimeout(syncMainClosingBadges, 300);
+  setTimeout(syncMainClosingBadges, 1400);
 })();
+
+// ===== Stock Virtual Contest (v2.37.0) =====
+const CP_VCON_LS_KEY = "ac_coach_active_cp_vcon_v1";
+let CP_VCON_STATE = null;
+let CP_VCON_TICK = null;
+
+function _loadCpVconState() {
+  try {
+    const raw = localStorage.getItem(CP_VCON_LS_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch (_) { return null; }
+}
+function _saveCpVconState(st) {
+  CP_VCON_STATE = st;
+  try {
+    if (st) localStorage.setItem(CP_VCON_LS_KEY, JSON.stringify(st));
+    else localStorage.removeItem(CP_VCON_LS_KEY);
+  } catch (_) {}
+}
+function renderActiveCpVconBar() {
+  const bar = document.getElementById("cp-vcon-active-bar");
+  const titleEl = document.getElementById("cp-vcon-title");
+  const timerEl = document.getElementById("cp-vcon-timer");
+  const scoreEl = document.getElementById("cp-vcon-score");
+  const tabsEl = document.getElementById("cp-vcon-tabs");
+  if (!bar) return;
+  if (!CP_VCON_STATE || !Array.isArray(CP_VCON_STATE.slots) || !CP_VCON_STATE.slots.length) {
+    bar.style.display = "none";
+    if (CP_VCON_TICK) { clearInterval(CP_VCON_TICK); CP_VCON_TICK = null; }
+    return;
+  }
+  bar.style.display = "block";
+  if (titleEl) titleEl.textContent = `🏁 ${CP_VCON_STATE.preset_label || "ストック仮想コン"}`;
+  const acCnt = CP_VCON_STATE.slots.filter(s => s.status === "AC").length;
+  const waSum = CP_VCON_STATE.slots.reduce((a, s) => a + (Number(s.wa_count) || 0), 0);
+  if (scoreEl) scoreEl.textContent = `AC ${acCnt}/${CP_VCON_STATE.slots.length}` + (waSum > 0 ? ` (WA ${waSum})` : "");
+  const totalSec = (Number(CP_VCON_STATE.duration_min) || 90) * 60;
+  const elapsed = Math.max(0, Math.floor((Date.now() - (CP_VCON_STATE.started_ms || Date.now())) / 1000));
+  const rem = Math.max(0, totalSec - elapsed);
+  const mm = String(Math.floor(rem / 60)).padStart(2, "0");
+  const ss = String(rem % 60).padStart(2, "0");
+  if (timerEl) {
+    timerEl.textContent = rem > 0 ? `${mm}:${ss}` : "TIME UP";
+    timerEl.style.color = rem <= 300 ? "#fca5a5" : "#fff";
+  }
+  if (tabsEl) {
+    tabsEl.innerHTML = CP_VCON_STATE.slots.map((s) => {
+      const isCur = s.problem_id === ACTIVE_CUSTOM_PROBLEM_ID;
+      const isAc = s.status === "AC";
+      const bg = isAc
+        ? "rgba(22,163,74,0.35)"
+        : (isCur ? "rgba(56,189,248,0.28)" : "rgba(15,23,42,0.7)");
+      const bdr = isCur ? "rgba(125,211,252,0.85)" : (isAc ? "rgba(74,222,128,0.65)" : "rgba(148,163,184,0.35)");
+      const badge = isAc ? " ✓AC" : (s.wa_count > 0 ? ` ✗${s.wa_count}` : "");
+      return `<button type="button" class="btn btn-sm cp-vcon-tab-btn" data-pid="${escapeHtml(s.problem_id)}" style="background:${bg};border-color:${bdr};font-weight:${isCur ? 800 : 600};">${escapeHtml(s.label)} (Diff ${s.difficulty || "?"})${badge}</button>`;
+    }).join("");
+    tabsEl.querySelectorAll(".cp-vcon-tab-btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        ACTIVE_CUSTOM_PROBLEM_ID = b.dataset.pid || "";
+        if (typeof renderCustomProblemsList === "function") renderCustomProblemsList();
+        renderActiveCpVconBar();
+      });
+    });
+  }
+  if (!CP_VCON_TICK) {
+    CP_VCON_TICK = setInterval(() => {
+      if (!CP_VCON_STATE) { clearInterval(CP_VCON_TICK); CP_VCON_TICK = null; return; }
+      const totalS = (Number(CP_VCON_STATE.duration_min) || 90) * 60;
+      const elp = Math.max(0, Math.floor((Date.now() - (CP_VCON_STATE.started_ms || Date.now())) / 1000));
+      const r = Math.max(0, totalS - elp);
+      const tEl = document.getElementById("cp-vcon-timer");
+      if (tEl) {
+        tEl.textContent = r > 0 ? `${String(Math.floor(r / 60)).padStart(2, "0")}:${String(r % 60).padStart(2, "0")}` : "TIME UP";
+        tEl.style.color = r <= 300 ? "#fca5a5" : "#fff";
+      }
+    }, 1000);
+  }
+}
+function updateActiveCpVconVerdict(pid, verdict) {
+  if (!CP_VCON_STATE || !Array.isArray(CP_VCON_STATE.slots)) return;
+  const slot = CP_VCON_STATE.slots.find(s => s.problem_id === pid);
+  if (!slot) return;
+  if (verdict === "AC") {
+    slot.status = "AC";
+    if (!slot.solve_sec) {
+      slot.solve_sec = Math.max(1, Math.floor((Date.now() - (CP_VCON_STATE.started_ms || Date.now())) / 1000));
+    }
+  } else if (verdict && verdict !== "CE") {
+    if (slot.status !== "AC") slot.wa_count = (Number(slot.wa_count) || 0) + 1;
+  }
+  _saveCpVconState(CP_VCON_STATE);
+  renderActiveCpVconBar();
+}
+document.getElementById("btn-cp-vcon-start")?.addEventListener("click", async () => {
+  const btn = document.getElementById("btn-cp-vcon-start");
+  const preset = document.getElementById("cp-vcon-preset")?.value || "abc_late";
+  const orig = btn.textContent;
+  btn.disabled = true; btn.textContent = "⏳ 出題中...";
+  try {
+    const json = await apiPostJson("/api/custom_problem/start_vcon", { preset });
+    if (Array.isArray(json.custom_problems)) APP.data.custom_problems = json.custom_problems;
+    if (json.stock_summary && typeof updateCpStockBar === "function") updateCpStockBar(json.stock_summary);
+    const vcon = json.vcon || {};
+    vcon.started_ms = Date.now();
+    _saveCpVconState(vcon);
+    if (vcon.slots && vcon.slots.length) {
+      ACTIVE_CUSTOM_PROBLEM_ID = vcon.slots[0].problem_id;
+    }
+    if (typeof renderCustomProblemsList === "function") renderCustomProblemsList();
+    renderActiveCpVconBar();
+    showToast(`🏁 ${vcon.preset_label || "仮想コン"}（${(vcon.slots || []).length}問）を開始しました！`);
+  } catch (err) {
+    showToast(`⚠ バチャ開始エラー: ${err.message}`);
+  } finally {
+    btn.disabled = false; btn.textContent = orig;
+  }
+});
+document.getElementById("btn-cp-vcon-finish")?.addEventListener("click", async () => {
+  if (!CP_VCON_STATE) return;
+  const elapsed_sec = Math.max(0, Math.floor((Date.now() - (CP_VCON_STATE.started_ms || Date.now())) / 1000));
+  try {
+    const json = await apiPostJson("/api/custom_problem/finish_vcon", {
+      vcon_id: CP_VCON_STATE.id,
+      preset: CP_VCON_STATE.preset,
+      preset_label: CP_VCON_STATE.preset_label,
+      duration_min: CP_VCON_STATE.duration_min,
+      started_at: CP_VCON_STATE.started_at,
+      slots: CP_VCON_STATE.slots,
+      elapsed_sec,
+    });
+    const ac = (json.vcon && json.vcon.ac_count) || 0;
+    const tot = (json.vcon && json.vcon.total_count) || CP_VCON_STATE.slots.length;
+    _saveCpVconState(null);
+    renderActiveCpVconBar();
+    showToast(`🏁 仮想コン記録完了（${ac}/${tot} AC）${json.profile_synced ? " · 学習プロファイルをDriveへ同期しました" : ""}`);
+  } catch (err) {
+    showToast(`⚠ 記録エラー: ${err.message}`);
+  }
+});
+CP_VCON_STATE = _loadCpVconState();
+if (CP_VCON_STATE) setTimeout(renderActiveCpVconBar, 300);
+
+
+// Global tactile feedback for all buttons so clicks always show immediate visual confirmation
+document.addEventListener("click", (ev) => {
+  const b = ev.target && ev.target.closest ? ev.target.closest("button.btn, button.chip, button.atc-copy-btn") : null;
+  if (!b || b.disabled) return;
+  b.classList.add("btn-flash-ok");
+  setTimeout(() => b.classList.remove("btn-flash-ok"), 320);
+}, true);

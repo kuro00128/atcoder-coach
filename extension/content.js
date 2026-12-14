@@ -1,6 +1,33 @@
 (function () {
   if (document.getElementById("ac-coach-ext-host")) return;
 
+  async function fetchWithTimeout(url, opts, timeoutMs = 12000) {
+    const ctrl = new AbortController();
+    const tid = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      return await fetch(url, Object.assign({}, opts || {}, { signal: ctrl.signal }));
+    } finally {
+      clearTimeout(tid);
+    }
+  }
+
+  function pruneTimerMap(map) {
+    if (!map || typeof map !== "object") return {};
+    const now = Date.now();
+    const maxAgeMs = 30 * 24 * 60 * 60 * 1000;
+    const entries = Object.entries(map).filter(([_, v]) => {
+      if (!v || typeof v !== "object") return false;
+      if (v.running) return true;
+      const ts = Number(v.updatedAt || v.startEpochMs || 0);
+      return !ts || (now - ts) <= maxAgeMs;
+    });
+    if (entries.length > 250) {
+      entries.sort((a, b) => Number((b[1] && (b[1].updatedAt || b[1].startEpochMs)) || 0) - Number((a[1] && (a[1].updatedAt || a[1].startEpochMs)) || 0));
+      entries.length = 250;
+    }
+    return Object.fromEntries(entries);
+  }
+
   const editorialMatch = location.pathname.match(/^\/contests\/([^/]+)\/tasks\/([^/]+)\/editorial(?:\/|$)/);
   const taskMatch = editorialMatch ? null : location.pathname.match(/^\/contests\/([^/]+)\/tasks\/([^/]+)\/?$/);
   const subMatch = location.pathname.match(/^\/contests\/([^/]+)\/submissions(?:\/(\d+))?/);
@@ -218,7 +245,7 @@
     setInterval(refreshSubActiveTimer, 1000);
     async function fetchAllContestTasks() {
       try {
-        const res = await fetch(location.origin + "/contests/" + cid + "/tasks", { credentials: "same-origin" });
+        const res = await fetchWithTimeout(location.origin + "/contests/" + cid + "/tasks", { credentials: "same-origin" });
         if (!res.ok) return [];
         const html = await res.text();
         const doc = new DOMParser().parseFromString(html, "text/html");
@@ -624,7 +651,8 @@
   async function saveTimerState() {
     try {
       const res = await chrome.storage.local.get([TIMER_KEY]);
-      const map = (res && res[TIMER_KEY]) || {};
+      const map = pruneTimerMap((res && res[TIMER_KEY]) || {});
+      timerState.updatedAt = Date.now();
       map[problemId] = timerState;
       await chrome.storage.local.set({ [TIMER_KEY]: map });
     } catch (_) {}
@@ -1260,7 +1288,7 @@
     acGateMsg.textContent = "⏳ AtCoder上のAC提出を確認中...";
     try {
       const checkUrl = location.origin + "/contests/" + cidForCheck + "/submissions/me?f.Task=" + encodeURIComponent(problemId) + "&f.Status=AC";
-      const r = await fetch(checkUrl, { credentials: "same-origin" });
+      const r = await fetchWithTimeout(checkUrl, { credentials: "same-origin" });
       if (!r.ok || (r.url && r.url.includes("/login"))) {
         updateAcGateUi(false, "🔒 AtCoder にログインしてください（ログイン後に「↻ AC再確認」）");
         return false;
@@ -1278,7 +1306,7 @@
         try {
           const subHref = acSubLink.getAttribute("href") || "";
           const subUrl = subHref.startsWith("http") ? subHref : (location.origin + subHref);
-          const sr = await fetch(subUrl, { credentials: "same-origin" });
+          const sr = await fetchWithTimeout(subUrl, { credentials: "same-origin" });
           if (sr.ok) {
             const sDoc = new DOMParser().parseFromString(await sr.text(), "text/html");
             const sCodeEl = sDoc.getElementById("submission-code");

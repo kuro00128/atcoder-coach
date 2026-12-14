@@ -25,8 +25,55 @@ async function updateBadgeCount() {
   }
 }
 
-chrome.runtime.onInstalled.addListener(() => { updateBadgeCount(); });
-chrome.runtime.onStartup.addListener(() => { updateBadgeCount(); });
+function setupExtensionHooks() {
+  try {
+    if (chrome.alarms) {
+      chrome.alarms.create("ac_coach_auto_flush", { periodInMinutes: 5 });
+    }
+    if (chrome.contextMenus) {
+      chrome.contextMenus.removeAll(() => {
+        chrome.contextMenus.create({
+          id: "ac_coach_open_dojo",
+          title: "🥋 自作問題道場 (Dojo) を開く",
+          contexts: ["action"],
+        });
+      });
+    }
+  } catch (_) {}
+}
+
+async function openOrFocusDojo() {
+  const base = (await detectLocalServerBase()) || "http://127.0.0.1:8000";
+  const url = base + "/dojo.html";
+  const tabs = await chrome.tabs.query({ url: base + "/dojo.html*" });
+  if (tabs && tabs.length > 0) {
+    const tab = tabs[0];
+    await chrome.tabs.update(tab.id, { active: true });
+    if (tab.windowId !== undefined) {
+      await chrome.windows.update(tab.windowId, { focused: true });
+    }
+  } else {
+    await chrome.tabs.create({ url });
+  }
+}
+
+chrome.runtime.onInstalled.addListener(() => { updateBadgeCount(); setupExtensionHooks(); });
+chrome.runtime.onStartup.addListener(() => { updateBadgeCount(); setupExtensionHooks(); });
+if (chrome.alarms && chrome.alarms.onAlarm) {
+  chrome.alarms.onAlarm.addListener(async alarm => {
+    if (alarm && alarm.name === "ac_coach_auto_flush") {
+      const base = await detectLocalServerBase();
+      if (base) await flushUnsyncedLogs(base);
+    }
+  });
+}
+if (chrome.contextMenus && chrome.contextMenus.onClicked) {
+  chrome.contextMenus.onClicked.addListener(info => {
+    if (info && info.menuItemId === "ac_coach_open_dojo") {
+      openOrFocusDojo();
+    }
+  });
+}
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && changes.ac_coach_ext_logs) {
     updateBadgeCount();
@@ -59,16 +106,24 @@ async function detectLocalServerBase() {
   return b8001 || "";
 }
 
-async function postToLocalServer(base, path, payload) {
-  const res = await fetch(base + path, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-Coach-Request": "1",
-    },
-    body: JSON.stringify(payload),
-  });
-  return res;
+async function postToLocalServer(base, path, payload, timeoutMs) {
+  const limit = Number(timeoutMs) || (path.indexOf("/api/ai/") >= 0 ? 90000 : 25000);
+  const ctrl = new AbortController();
+  const tid = setTimeout(() => ctrl.abort(), limit);
+  try {
+    const res = await fetch(base + path, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Coach-Request": "1",
+      },
+      body: JSON.stringify(payload),
+      signal: ctrl.signal,
+    });
+    return res;
+  } finally {
+    clearTimeout(tid);
+  }
 }
 
 async function sendEntryToServer(base, entry) {
@@ -130,26 +185,35 @@ async function sendEntryToServer(base, entry) {
   return rWl.ok;
 }
 
+let _flushInFlight = null;
 async function flushUnsyncedLogs(base) {
   if (!base) return 0;
-  const res = await chrome.storage.local.get(["ac_coach_ext_logs"]);
-  const logs = Array.isArray(res.ac_coach_ext_logs) ? res.ac_coach_ext_logs : [];
-  let flushed = 0;
-  for (const item of logs) {
-    if (!item || item.syncedToServer) continue;
-    try {
-      const ok = await sendEntryToServer(base, item);
-      if (ok) {
-        item.syncedToServer = true;
-        flushed++;
-      }
-    } catch (_) {}
+  if (_flushInFlight) return _flushInFlight;
+  _flushInFlight = (async () => {
+    const res = await chrome.storage.local.get(["ac_coach_ext_logs"]);
+    const logs = Array.isArray(res.ac_coach_ext_logs) ? res.ac_coach_ext_logs : [];
+    let flushed = 0;
+    for (const item of logs) {
+      if (!item || item.syncedToServer) continue;
+      try {
+        const ok = await sendEntryToServer(base, item);
+        if (ok) {
+          item.syncedToServer = true;
+          flushed++;
+        }
+      } catch (_) {}
+    }
+    if (flushed > 0) {
+      await chrome.storage.local.set({ ac_coach_ext_logs: logs });
+      await updateBadgeCount();
+    }
+    return flushed;
+  })();
+  try {
+    return await _flushInFlight;
+  } finally {
+    _flushInFlight = null;
   }
-  if (flushed > 0) {
-    await chrome.storage.local.set({ ac_coach_ext_logs: logs });
-    await updateBadgeCount();
-  }
-  return flushed;
 }
 
 async function appendAndSyncExtLog(entry) {

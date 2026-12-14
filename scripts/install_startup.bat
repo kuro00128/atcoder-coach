@@ -1,19 +1,5 @@
 @echo off
-chcp 65001 >nul
 set "REPO_DIR=%~dp0.."
 for %%I in ("%REPO_DIR%") do set "REPO_DIR=%%~fI"
-set "STARTUP_VBS=%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\AtCoderCoachServer.vbs"
-
-(
-echo Set shell = CreateObject^("WScript.Shell"^)
-echo shell.CurrentDirectory = "%REPO_DIR%"
-echo shell.Run "py scripts\server.py --port 8000", 0, False
-) > "%STARTUP_VBS%"
-
-echo [OK] Windows スタートアップへ登録しました:
-echo      %STARTUP_VBS%
-echo.
-echo 今すぐバックグラウンドでサーバーを起動します...
-wscript //nologo "%STARTUP_VBS%"
-echo [OK] 完了しました（次回PC起動時からは自動で常駐します）。
+powershell -NoProfile -ExecutionPolicy Bypass -Command "$repo = $env:REPO_DIR; $vbs = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Startup\AtCoderCoachServer.vbs'; $body = @'\r\nSet shell = CreateObject(\"WScript.Shell\")\r\nshell.CurrentDirectory = \"__REPO__\"\r\nshell.Run \"py scripts\server.py --port 8000\", 0, False\r\n'@.Replace('__REPO__', $repo); Set-Content -Path $vbs -Value $body -Encoding Unicode; Write-Host ('[OK] Startup registered: ' + $vbs) -ForegroundColor Green; Start-Process wscript.exe -ArgumentList ('//nologo', $vbs)"
 pause
