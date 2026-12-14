@@ -1165,6 +1165,14 @@
         </details>
       </div>
 
+      <div id="mobile-triage-bar" style="display:none;margin-bottom:10px;padding:8px 12px;border-radius:10px;border:1px solid rgba(52,211,153,0.4);background:rgba(6,78,59,0.22);align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+        <span id="mobile-triage-count" style="font-size:12px;color:#a7f3d0;font-weight:700;">📱 オフライン仕分けバッファ: 0件</span>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" class="btn btn-sm btn-primary" id="btn-export-cptags">📤 .cptags保存（Driveへ）</button>
+          <button type="button" class="btn btn-sm btn-ghost" id="btn-clear-cptags">クリア</button>
+        </div>
+      </div>
+
       <div class="table-wrap">
         <table>
           <thead>
@@ -1174,7 +1182,7 @@
               <th>タイトル</th>
               <th>Diff</th>
               <th>状態</th>
-              <th>アクション</th>
+              <th>ジャンル・Diff仕分け</th>
             </tr>
           </thead>
           <tbody id="unsolved-tbody"></tbody>
@@ -1863,39 +1871,43 @@
           <option value="2950">赤 2950相当</option>
         </select>
         <input class="input mono" id="cp-diff-custom" type="number" min="50" max="3600" step="1" value="1750" style="width:92px;" title="目標Diffを直接指定（50〜3600、1の位まで自由指定）" />
-        <button type="button" class="btn btn-sm btn-ghost server-only" id="btn-cp-generate" title="予備：Gemini APIキー経由で直接生成">🧪 API生成(予備)</button>
         <button type="button" class="btn btn-sm btn-ghost server-only" id="btn-ext-catalog-sync" title="Codeforces公式API・Library Checker公式リポジトリから外部良問シードを更新します">🌐 外部シード更新</button>
         <span id="cp-gen-status" class="card-sub"></span>
       </div>
-      <div id="cp-agy-panel" class="server-only" style="margin-bottom:12px;padding:11px 12px;border-radius:10px;border:1px solid rgba(168,85,247,0.38);background:linear-gradient(135deg,rgba(88,28,135,0.18),rgba(15,23,42,0.72));">
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:7px;">
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <strong style="font-size:13px;color:#d8b4fe;">🤖 Antigravity CLI (agy) 自動生成（ネタバレ完全遮断・追加課金ゼロ）</strong>
-            <span id="cp-agy-status-badge" class="badge" style="background:rgba(148,163,184,0.18);color:#cbd5e1;">確認中...</span>
-          </div>
-          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-            <select class="select" id="cp-agy-model" style="max-width:260px;font-size:11.5px;">
-              <option value="auto">Auto（Gemini 4 Neon 優先 · 0%時のみClaude）</option>
-              <option value="gemini-4-neon-high">Gemini 4 Neon (High)</option>
-              <option value="gemini-4-neon-xhigh">Gemini 4 Neon (XHigh)</option>
-              <option value="gemini-4-neon-medium">Gemini 4 Neon (Medium)</option>
-              <option value="claude-sonnet-5-5-medium">Claude Sonnet 5.5 (Medium · 省枠)</option>
-              <option value="claude-sonnet-5-5-high">Claude Sonnet 5.5 (High)</option>
-            </select>
-            <button type="button" class="btn btn-sm btn-primary" id="btn-cp-agy-enqueue" style="background:linear-gradient(135deg,#7c3aed,#2563eb);border-color:rgba(167,139,250,0.6);">⚡ agyで自動生成</button>
-            <button type="button" class="btn btn-sm btn-ghost" id="btn-cp-agy-refresh" title="agy の利用枠・モデル一覧を再取得">🔄 枠確認</button>
-          </div>
-        </div>
-        <div id="cp-agy-status-detail" class="card-sub mono" style="font-size:11px;color:#cbd5e1;"></div>
-        <div id="cp-stock-bar" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;padding:7px 10px;border-radius:8px;border:1px solid rgba(56,189,248,0.28);background:rgba(15,23,42,0.52);">
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:11.5px;">
-            <strong style="color:#7dd3fc;">📦 ストック庫</strong>
+      <div id="cp-agy-panel" class="server-only" style="margin-bottom:12px;padding:10px 12px;border-radius:10px;border:1px solid rgba(56,189,248,0.35);background:linear-gradient(135deg,rgba(14,116,144,0.16),rgba(15,23,42,0.72));">
+        <div id="cp-stock-bar" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;">
+            <strong style="color:#7dd3fc;">📦 自作問題ストック庫（Gemini定期自動生成 · ネタバレ完全遮断）</strong>
             <span id="cp-stock-summary" class="mono" style="color:#e2e8f0;">0問</span>
           </div>
           <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
             <button type="button" class="btn btn-sm btn-primary" id="btn-cp-stock-draw" style="background:linear-gradient(135deg,#0284c7,#0ea5e9);border-color:rgba(125,211,252,0.5);" title="現在の目標Diff(±150)とトピック/カリキュラムに合う問題をストック庫から0秒で出題します">⚡ ストックから0秒出題</button>
-            <button type="button" class="btn btn-sm btn-ghost" id="btn-cp-stock-refill" title="現在の目標Diffとトピックで1問生成し、問題文を見ずにストック庫へ自動保存します">📦 ストック補充 (+1問)</button>
+            <button type="button" class="btn btn-sm btn-ghost" id="btn-cp-stock-sync-drive" title="Google Drive (atcoder-coach-inbox) の .cpstock / .cptags ファイルを一括回収し、最新の学習プロファイルもDriveへ同期します">☁️ Drive回収</button>
           </div>
+        </div>
+        <div id="cp-vcon-launch-bar" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;padding-top:8px;border-top:1px dashed rgba(148,163,184,0.25);">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11.5px;">
+            <strong style="color:#fde68a;">🏁 ストック仮想コン</strong>
+            <select id="cp-vcon-preset" class="select" style="width:auto;font-size:11.5px;padding:4px 8px;">
+              <option value="abc_late">ABC後半4問 (90分 · 緑〜黄)</option>
+              <option value="arc_4">ARC風4問 (120分 · 水〜黄)</option>
+              <option value="cf_5">CF Div.2風5問 (120分 · 緑〜黄)</option>
+              <option value="dojo_3">DP・数学道場3問 (60分)</option>
+            </select>
+            <button type="button" class="btn btn-sm btn-primary" id="btn-cp-vcon-start" style="background:linear-gradient(135deg,#d97706,#ea580c);border-color:rgba(251,191,36,0.55);">🏁 バチャ開始</button>
+          </div>
+          <span style="font-size:11px;color:#94a3b8;">ストック庫から難易度順にセット出題・ペナ/時間配分を本番演習</span>
+        </div>
+        <div id="cp-vcon-active-bar" style="display:none;margin-top:8px;padding:9px 11px;border-radius:8px;border:1px solid rgba(251,191,36,0.45);background:rgba(120,53,15,0.22);">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:7px;">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+              <strong id="cp-vcon-title" style="font-size:12.5px;color:#fde68a;">🏁 仮想コン開催中</strong>
+              <span id="cp-vcon-timer" class="mono" style="font-size:15px;font-weight:900;color:#fff;padding:2px 8px;border-radius:6px;background:rgba(15,23,42,0.75);">90:00</span>
+              <span id="cp-vcon-score" class="mono" style="font-size:12px;color:#86efac;font-weight:700;">AC 0/4</span>
+            </div>
+            <button type="button" class="btn btn-sm btn-warn" id="btn-cp-vcon-finish">🏁 終了して記録</button>
+          </div>
+          <div id="cp-vcon-tabs" style="display:flex;gap:6px;flex-wrap:wrap;"></div>
         </div>
         <div id="cp-agy-job-box" style="display:none;margin-top:8px;padding:8px 10px;border-radius:8px;border:1px solid rgba(167,139,250,0.35);background:rgba(2,6,23,0.6);">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -1916,7 +1928,7 @@
           <div class="card-sub" style="margin-bottom:6px;font-weight:700;">生成済みの自作問題</div>
           <div id="cp-list" style="display:flex;flex-direction:column;gap:6px;max-height:220px;overflow-y:auto;margin-bottom:12px;"></div>
           <div id="cp-viewer" class="pre-box" style="min-height:180px;">
-            <div class="empty-state">「⚡ agyで自動生成」を押すと、ネタバレ完全遮断・C++(ACL)検算済みのオリジナル問題がここに表示されます。</div>
+            <div class="empty-state">「☁️ Drive回収」→「⚡ ストックから0秒出題」を押すと、ネタバレ完全遮断・C++(ACL)検算済みのオリジナル問題がここに表示されます。</div>
           </div>
         </div>
 
@@ -2744,6 +2756,7 @@ async function init() {
           APP.serverMode = true;
           if (hRes && hRes.ok) {
             const hJson = await hRes.json().catch(() => ({}));
+            APP.serverVersion = String(hJson.api_version || "");
             if (!hJson.api_version) {
               setTimeout(() => showToast("⚠ ローカルサーバー(server.py)が旧版です。再起動してください"), 600);
             }
@@ -2881,14 +2894,23 @@ function renderHeader() {
   document.getElementById("hdr-user").textContent =
     `${prof.user} · ${prof.current_rating} (Max ${prof.highest_rating})`;
   const modeEl = document.getElementById("hdr-mode");
+  const uiVer = (typeof chrome !== "undefined" && chrome.runtime && typeof chrome.runtime.getManifest === "function")
+    ? String(chrome.runtime.getManifest().version || "2.38.2")
+    : "2.38.2";
+  const srvVer = String(APP.serverVersion || "");
   if (APP.serverMode) {
-    modeEl.textContent = "● Local";
-    modeEl.title = "ローカルサーバー接続中 (自動保存・Sync有効)";
+    if (srvVer && srvVer !== uiVer) {
+      modeEl.textContent = `● Local · ext v${uiVer} / srv v${srvVer}`;
+      modeEl.title = `拡張機能(v${uiVer})とローカルサーバー(v${srvVer})のバージョンが異なっています`;
+    } else {
+      modeEl.textContent = `● Local · v${srvVer || uiVer}`;
+      modeEl.title = `ローカルサーバー接続中 (v${srvVer || uiVer} / 自動保存・Sync有効)`;
+    }
     modeEl.className = "pill pill-live";
   } else {
-    modeEl.textContent = "● Read-only（クリックで再接続）";
+    modeEl.textContent = `● Read-only · v${uiVer}（クリックで再接続）`;
     modeEl.style.cursor = "pointer";
-    modeEl.title = "ローカルサーバー(python scripts/server.py)に未接続です。サーバー起動後にクリックで再接続します";
+    modeEl.title = `ローカルサーバー(python scripts/server.py)に未接続です (UI v${uiVer})。サーバー起動後にクリックで再接続します`;
     modeEl.onclick = () => location.reload();
     modeEl.className = "pill pill-offline";
   }
@@ -3353,35 +3375,60 @@ function getEffectiveDiff(p) {
   return p.d;
 }
 
+function formatStandingsMetaTitle(si) {
+  if (!si || typeof si !== "object") return "";
+  const parts = [];
+  if (typeof si.wa === "number") parts.push(`WA率 ${Math.round(si.wa * 100)}%`);
+  if (typeof si.gu === "number") parts.push(`撤退率 ${Math.round(si.gu * 100)}%`);
+  if (typeof si.dt === "number" && si.dt > 0) parts.push(`中央所要 ${Math.max(1, Math.round(si.dt / 60))}分`);
+  if (typeof si.disc === "number") parts.push(`識別力a=${si.disc.toFixed(4)}`);
+  if (typeof si.tr === "number") parts.push(`罠度 ${Math.round(si.tr * 100)}%`);
+  return parts.join(" / ");
+}
+
 function renderUnsolvedDiffCell(p, showAiBtn = false) {
   const hasOff = p.d !== null && p.d !== undefined;
   const hasMod = p.md !== null && p.md !== undefined;
   const pid = p.id || "";
+  const si = p.si || null;
+  const siTip = formatStandingsMetaTitle(si);
+  const trapBadge = (si && typeof si.tr === "number" && si.tr >= 0.55)
+    ? ` <span style="color:#fb923c;font-weight:700;" title="${escapeHtml(siTip)}">⚠罠</span>`
+    : "";
   // v2.25.1: AI Diff査定ボタンを廃止（連続推定モデル＋体感Diff投票による自動学習へ一本化）
   const aiBtnHtml = "";
   if (APP.diffMode === "modern" && hasMod) {
     let suffix = "";
     if (p.mdk === "fb") suffix = " 体感";
+    else if (p.mdk === "irt") suffix = " IRT";
     else if (p.mdk === "ai") suffix = " AI";
     else if (p.mdk === "pre") suffix = " 推定";
     else if (p.mdk === "est" || !hasOff) suffix = " 推定";
     const main = diffBadgeHtml(p.md, suffix);
     let sub = "";
-    if (!hasOff && p.mdk === "pre") {
+    if (!hasOff && p.mdk === "irt") {
+      sub = `<div class="meta-inline" style="font-size:10.5px;margin-top:2px;color:#38bdf8;" title="本番順位表JSONから算出した2PL-IRT Diff（Upsolve除外）${siTip ? "｜" + escapeHtml(siTip) : ""}">順位表IRT${trapBadge}</div>`;
+    } else if (!hasOff && p.mdk === "pre") {
       sub = `<div class="meta-inline" style="font-size:10.5px;margin-top:2px;color:#fcd34d;" title="公式Diff未公表のため自動推定式を適用中（公表後に自動で精度検証・学習ログへ反映）">公式未公表·自動推定</div>`;
     } else if (!hasOff) {
       sub = `<div class="meta-inline" style="font-size:10.5px;margin-top:2px;">公式未設定${aiBtnHtml}</div>`;
     } else if (Math.abs(p.md - p.d) >= 60) {
-      sub = `<div class="meta-inline" style="font-size:10.5px;margin-top:2px;">公式 ${p.d}</div>`;
+      sub = `<div class="meta-inline" style="font-size:10.5px;margin-top:2px;"${siTip ? ` title="${escapeHtml(siTip)}"` : ""}>公式 ${p.d}${trapBadge}</div>`;
+    } else if (trapBadge) {
+      sub = `<div class="meta-inline" style="font-size:10.5px;margin-top:2px;">${trapBadge}</div>`;
     }
     return main + sub;
   }
-  const main = (!hasOff && hasMod && p.mdk === "pre") ? diffBadgeHtml(p.md, " 推定") : diffBadgeHtml(p.d);
-  const sub = (!hasOff && hasMod && p.mdk === "pre")
-    ? `<div class="meta-inline" style="font-size:10.5px;margin-top:2px;color:#fcd34d;" title="公式Diff未公表のため自動推定式を適用中（公表後に自動で精度検証・学習ログへ反映）">公式未公表·自動推定</div>`
-    : (hasMod && (!hasOff || Math.abs(p.md - p.d) >= 60)
-      ? `<div class="meta-inline" style="font-size:10.5px;margin-top:2px;">現代 ~${p.md}${aiBtnHtml}</div>`
-      : (aiBtnHtml ? `<div class="meta-inline" style="font-size:10.5px;margin-top:2px;">${aiBtnHtml}</div>` : ""));
+  const main = (!hasOff && hasMod && p.mdk === "irt")
+    ? diffBadgeHtml(p.md, " IRT")
+    : ((!hasOff && hasMod && p.mdk === "pre") ? diffBadgeHtml(p.md, " 推定") : diffBadgeHtml(p.d));
+  const sub = (!hasOff && hasMod && p.mdk === "irt")
+    ? `<div class="meta-inline" style="font-size:10.5px;margin-top:2px;color:#38bdf8;" title="本番順位表JSONから算出した2PL-IRT Diff（Upsolve除外）${siTip ? "｜" + escapeHtml(siTip) : ""}">順位表IRT${trapBadge}</div>`
+    : ((!hasOff && hasMod && p.mdk === "pre")
+      ? `<div class="meta-inline" style="font-size:10.5px;margin-top:2px;color:#fcd34d;" title="公式Diff未公表のため自動推定式を適用中（公表後に自動で精度検証・学習ログへ反映）">公式未公表·自動推定</div>`
+      : (hasMod && (!hasOff || Math.abs(p.md - p.d) >= 60)
+        ? `<div class="meta-inline" style="font-size:10.5px;margin-top:2px;"${siTip ? ` title="${escapeHtml(siTip)}"` : ""}>現代 ~${p.md}${trapBadge}${aiBtnHtml}</div>`
+        : (trapBadge ? `<div class="meta-inline" style="font-size:10.5px;margin-top:2px;">${trapBadge}</div>` : (aiBtnHtml ? `<div class="meta-inline" style="font-size:10.5px;margin-top:2px;">${aiBtnHtml}</div>` : ""))));
   return main + sub;
 }
 
@@ -3525,21 +3572,118 @@ function renderUnsolved() {
         <td><a href="${safeHref(p.u)}" target="_blank" rel="noopener">${escapeHtml(p.t)}</a>${tagsHtml}</td>
         <td>${renderUnsolvedDiffCell(p, true)}</td>
         <td>${statusBadgeHtml(p.st)}</td>
-        <td style="white-space:nowrap;">
-          <a class="btn btn-sm" href="${safeHref(p.u)}" target="_blank" rel="noopener">開く ↗</a>
-          <button class="btn btn-sm btn-ghost server-only" type="button" data-action="open-review-modal" data-pid="${escapeHtml(p.id)}" data-url="${safeHref(p.u)}" data-mode="hint" title="解答前ヒントを開く">💡</button>
-          <button class="btn btn-sm btn-ghost server-only" type="button" data-action="open-quick-review" data-pid="${escapeHtml(p.id)}" data-title="${escapeHtml(p.t)}" data-url="${safeHref(p.u)}" title="10秒クイック振り返り">🔍</button>
-          <button class="btn btn-sm btn-ghost server-only" type="button" data-action="quick-add-weekly" data-pid="${escapeHtml(p.id)}" title="今週のチェックリストへ追加">＋今週</button>
-          <button class="btn btn-sm btn-ghost" type="button" data-action="open-similar" data-pid="${escapeHtml(p.id)}">類題</button>
+        <td>
+          <div style="display:flex;gap:4px;flex-wrap:wrap;align-items:center;">
+            <a class="btn btn-sm" href="${safeHref(p.u)}" target="_blank" rel="noopener" style="padding:3px 7px;">開く↗</a>
+            ${["DP", "数学", "木・グラフ", "データ構造", "考察・構築", "幾何"].map(tg => {
+              const on = (tagMap[p.id] || []).includes(tg);
+              const bg = on ? (tg === "DP" ? "background:#0284c7;color:#fff;border-color:#38bdf8;" : tg === "数学" ? "background:#7c3aed;color:#fff;border-color:#a78bfa;" : tg === "幾何" ? "background:#be123c;color:#fff;border-color:#fb7185;" : "background:#059669;color:#fff;border-color:#34d399;") : "";
+              return `<button type="button" class="btn btn-sm btn-ghost" style="padding:2px 7px;font-size:11px;${bg}" data-action="triage-tag" data-pid="${escapeHtml(p.id)}" data-tag="${tg}">${tg}</button>`;
+            }).join("")}
+            <input type="number" class="input mono" style="width:66px;padding:2px 5px;font-size:11px;" placeholder="Diff" data-triage-diff-input="${escapeHtml(p.id)}" value="${(APP.data?.diff_feedbacks?.[p.id]?.felt_diff ?? "")}" min="0" max="4000" />
+            <button type="button" class="btn btn-sm btn-ghost" style="padding:2px 6px;font-size:11px;" data-action="triage-diff" data-pid="${escapeHtml(p.id)}" title="体感/査定Diffを記録">💾</button>
+          </div>
         </td>
       </tr>
     `;
     }).join("");
   }
 
+  updateMobileTriageBar();
   const moreBtn = document.getElementById("btn-load-more");
   moreBtn.style.display = filtered.length > shown.length ? "inline-flex" : "none";
 }
+
+
+const MOBILE_TRIAGE_KEY = "ac_coach_pending_triage_v1";
+function loadMobileTriage() {
+  try {
+    const raw = localStorage.getItem(MOBILE_TRIAGE_KEY);
+    const j = raw ? JSON.parse(raw) : {};
+    return { tags: j.tags || {}, diffs: j.diffs || {} };
+  } catch (_) { return { tags: {}, diffs: {} }; }
+}
+function saveMobileTriage(obj) {
+  try { localStorage.setItem(MOBILE_TRIAGE_KEY, JSON.stringify(obj)); } catch (_) {}
+  updateMobileTriageBar();
+}
+function updateMobileTriageBar() {
+  const bar = document.getElementById("mobile-triage-bar");
+  const cntEl = document.getElementById("mobile-triage-count");
+  if (!bar || !cntEl) return;
+  const buf = loadMobileTriage();
+  const n = Object.keys(buf.tags).length + Object.keys(buf.diffs).length;
+  bar.style.display = (!APP.serverMode || n > 0) ? "flex" : "none";
+  cntEl.textContent = `📱 スマホ/オフライン仕分けバッファ: タグ ${Object.keys(buf.tags).length}問 / Diff ${Object.keys(buf.diffs).length}問`;
+}
+document.getElementById("btn-export-cptags")?.addEventListener("click", () => {
+  const buf = loadMobileTriage();
+  if (!Object.keys(buf.tags).length && !Object.keys(buf.diffs).length) {
+    showToast("保存する仕分けデータがまだありません");
+    return;
+  }
+  const blob = new Blob([JSON.stringify(buf, null, 2)], { type: "application/json" });
+  const a = document.createElement("a");
+  const ts = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 12);
+  a.href = URL.createObjectURL(blob);
+  a.download = `triage_${ts}.cptags`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+  showToast("📤 .cptags を保存しました！Drive の atcoder-coach-inbox に入れると PC で回収できます");
+});
+document.getElementById("btn-clear-cptags")?.addEventListener("click", () => {
+  if (!confirm("オフライン仕分けバッファをクリアしますか？")) return;
+  saveMobileTriage({ tags: {}, diffs: {} });
+  showToast("バッファをクリアしました");
+});
+document.getElementById("unsolved-tbody")?.addEventListener("click", async (ev) => {
+  const btn = ev.target.closest("button[data-action='triage-tag'], button[data-action='triage-diff']");
+  if (!btn) return;
+  const act = btn.dataset.action;
+  const pid = btn.dataset.pid;
+  if (!pid) return;
+  if (act === "triage-tag") {
+    const tag = btn.dataset.tag;
+    if (APP.serverMode) {
+      try {
+        const res = await apiPostJson("/api/problem_tags/toggle", { problem_id: pid, tag });
+        if (res.problem_tags) APP.data.problem_tags = res.problem_tags;
+        renderUnsolved();
+        showToast(`🏷 ${pid}: ${tag} を更新しました`);
+      } catch (e) { showToast("⚠ " + e.message); }
+    } else {
+      const cur = (APP.data.problem_tags[pid] || []).slice();
+      const idx = cur.indexOf(tag);
+      if (idx >= 0) cur.splice(idx, 1); else cur.push(tag);
+      APP.data.problem_tags[pid] = cur;
+      const buf = loadMobileTriage();
+      buf.tags[pid] = cur;
+      saveMobileTriage(buf);
+      renderUnsolved();
+      showToast(`📱 ${pid}: ${tag} をオフライン保存しました`);
+    }
+  } else if (act === "triage-diff") {
+    const inp = document.querySelector(`input[data-triage-diff-input="${CSS.escape(pid)}"]`);
+    const val = inp ? inp.value.trim() : "";
+    if (!val) { showToast("Diffの数値を入力してください"); return; }
+    const dNum = Number(val);
+    if (APP.serverMode) {
+      try {
+        await apiPostJson("/api/diff_feedback", { problem_id: pid, felt_diff: dNum, note: "quick-triage" });
+        APP.data.diff_feedbacks = APP.data.diff_feedbacks || {};
+        APP.data.diff_feedbacks[pid] = { felt_diff: dNum, note: "quick-triage" };
+        showToast(`🎯 ${pid}: Diff ${dNum} を保存しました`);
+      } catch (e) { showToast("⚠ " + e.message); }
+    } else {
+      const buf = loadMobileTriage();
+      buf.diffs[pid] = dNum;
+      saveMobileTriage(buf);
+      APP.data.diff_feedbacks = APP.data.diff_feedbacks || {};
+      APP.data.diff_feedbacks[pid] = { felt_diff: dNum, note: "mobile-cptags" };
+      showToast(`📱 ${pid}: Diff ${dNum} をオフライン保存しました`);
+    }
+  }
+});
 
 /* TAB 3: WEAKNESS LOG */
 function renderWeakness() {
@@ -6871,6 +7015,13 @@ async function generateVconSet() {
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "編成に失敗しました");
       generated = json;
+      if ((json.problems || []).some(p => p && p.drawn_from_stock)) {
+        if (typeof refreshCpStockStatus === "function") refreshCpStockStatus();
+        fetch(apiUrl("/api/data"), { cache: "no-store", headers: { "X-AtCoder-Coach-Client": "web" } })
+          .then(r => r.json())
+          .then(d => { if (d && Array.isArray(d.custom_problems)) { APP.data.custom_problems = d.custom_problems; if (typeof renderCustomProblemsList === "function") renderCustomProblemsList(); } })
+          .catch(() => {});
+      }
     } catch (err) {
       showToast("編成エラー: " + err.message);
       return;
@@ -8685,7 +8836,7 @@ function renderCustomProblemsList() {
         <div class="atc-title">${escapeHtml(cur.title || cur.id)}</div>
         <div class="atc-meta" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
           <span>実行時間制限: ${((cur.time_limit_ms || 2000) / 1000).toFixed(1)} sec / テスト計 ${totalCases}件 (Sample ${(cur.samples || []).length} + Hidden ${(cur.hidden_tests || []).length})${cur.verified_by_ref ? " · ✓ 想定解検算済" : ""}${cur.model ? ` · Model: ${escapeHtml(cur.model)}` : ""}</span>
-          ${APP.serverMode ? `<button type="button" class="btn btn-sm btn-ghost" id="btn-cp-regen-tests" title="問題文はそのままで、強めサンプル＋15〜20件の検算済みテストケースを作り直します">🔄 テストケース再生成</button>` : ""}
+          ${APP.serverMode ? `<div style="display:flex;gap:6px;flex-wrap:wrap;"><button type="button" class="btn btn-sm btn-ghost" id="btn-cp-copy-gemini" style="border-color:rgba(167,139,250,0.55);color:#ddd6fe;" title="問題・サンプル・解説・テストケース(Base64難読化)をネタバレなしで一括コピーします">📋 Gemini相談コピー（解説・テスト内蔵）</button><button type="button" class="btn btn-sm btn-ghost" id="btn-cp-regen-tests" title="問題文はそのままで、強めサンプル＋15〜20件の検算済みテストケースを作り直します">🔄 テストケース再生成</button></div>` : ""}
         </div>
       </div>
       <div class="atc-sec">
@@ -8743,9 +8894,17 @@ function renderCustomProblemsList() {
             <div style="font-size:13.5px;font-weight:700;color:#fde047;">🔒 解説・想定解・罠の意図はサーバー側に封印中（ネタバレ完全遮断）</div>
             <div class="card-sub" style="margin-top:3px;font-size:11.5px;">ACすると自動で解禁されます。途中でも「💡 ヒント (Lv1〜3)」はサーバー内の解説を参照してネタバレなしで相談できます。</div>
           </div>
-          <button type="button" class="btn btn-sm btn-warn server-only" id="btn-cp-unlock-editorial">🔓 ギブアップして解説を解禁</button>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <button type="button" class="btn btn-sm btn-ghost server-only" id="btn-cp-send-dojo-dp" title="この問題がDPだと判断した場合、道場(dojo.html)のDP枠にも追加します">🥋 道場(DP)へ追加</button>
+            <button type="button" class="btn btn-sm btn-ghost server-only" id="btn-cp-send-dojo-math" title="この問題が数学だと判断した場合、道場(dojo.html)の数学枠にも追加します">🧮 道場(数学)へ追加</button>
+            <button type="button" class="btn btn-sm btn-warn server-only" id="btn-cp-unlock-editorial">🔓 ギブアップして解説を解禁</button>
+          </div>
         </div>
       </div>` : `
+      <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;margin-bottom:6px;">
+        <button type="button" class="btn btn-sm btn-ghost server-only" id="btn-cp-send-dojo-dp">🥋 道場(DP)へ追加</button>
+        <button type="button" class="btn btn-sm btn-ghost server-only" id="btn-cp-send-dojo-math">🧮 道場(数学)へ追加</button>
+      </div>
       <details class="atc-editorial-details">
         <summary>💡 罠の意図・着想元・解説・想定解C++を見る（AC後または降参時）</summary>
         <div class="atc-editorial-body">
@@ -8774,6 +8933,23 @@ function renderCustomProblemsList() {
       </details>`}
     </div>
   `;
+
+  const bindSendToDojo = (btnId, action, label) => {
+    document.getElementById(btnId)?.addEventListener("click", async () => {
+      try {
+        const json = await apiPostJson("/api/custom_problem/dojo_override", { problem_id: cur.id, action });
+        if (json.custom_problems) {
+          APP.data.custom_problems = json.custom_problems;
+          renderCustomProblemsList();
+        }
+        showToast(`✅ この問題を道場（${label}）へ追加しました！`);
+      } catch (err) {
+        showToast(`⚠ 道場追加エラー: ${err.message}`);
+      }
+    });
+  };
+  bindSendToDojo("btn-cp-send-dojo-dp", "dp", "DP");
+  bindSendToDojo("btn-cp-send-dojo-math", "math", "数学");
 
   document.getElementById("btn-cp-unlock-editorial")?.addEventListener("click", async () => {
     if (!confirm("本当に解説・想定解・罠の意図を解禁しますか？（ネタバレが表示されます）")) return;
@@ -9396,6 +9572,91 @@ document.getElementById("btn-cp-stock-draw")?.addEventListener("click", async ()
   }
 });
 
+document.getElementById("btn-cp-stock-refill-api")?.addEventListener("click", async () => {
+  const diff = Number(document.getElementById("cp-diff-custom")?.value || 1700);
+  const topic = document.getElementById("cp-topic")?.value || "";
+  const btn = document.getElementById("btn-cp-stock-refill-api");
+  const stEl = document.getElementById("cp-gen-status");
+  if (btn) { btn.disabled = true; btn.textContent = "⏳ API補充中..."; }
+  if (stEl) stEl.textContent = `APIキー経由で Diff ${diff} のストックを1問生成中...`;
+  try {
+    const json = await apiPostJson("/api/custom_problem/generate", {
+      difficulty: diff,
+      topic,
+      save_to_stock: true,
+    });
+    if (json.stock_summary) renderCpStockSummary(json.stock_summary);
+    if (stEl) stEl.textContent = "🎉 API経由でストック庫に1問補充しました（ネタバレ遮断保存）";
+    showToast("🎉 API経由でストック庫に1問補充しました（ネタバレ遮断保存）");
+  } catch (err) {
+    if (stEl) stEl.textContent = `⚠ API補充エラー: ${err.message}`;
+    showToast(`⚠ API補充エラー: ${err.message}`);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = "🧪 APIで補充 (+1問)"; }
+  }
+});
+
+let _cpInboxSyncPollTimer = null;
+function _renderCpInboxSyncProgress(s) {
+  const btn = document.getElementById("btn-cp-stock-sync-drive");
+  const stEl = document.getElementById("cp-gen-status");
+  if (!s) return;
+  if (s.running) {
+    const done = s.done_problems || 0;
+    const tot = s.total_problems || 0;
+    const pct = tot > 0 ? Math.round((done / tot) * 100) : 0;
+    const fInfo = s.files_found ? `ファイル ${Math.min((s.done_files || 0) + 1, s.files_found)}/${s.files_found}` : "スキャン中";
+    if (btn) { btn.disabled = true; btn.textContent = `⏳ 回収中 (${done}/${tot || "?"}問)`; }
+    if (stEl) stEl.textContent = `🔄 Drive回収＆C++検算中: ${done} / ${tot || "?"} 問 (${pct}%) — ${fInfo}（取込済 ${s.imported_count || 0}問）`;
+    return;
+  }
+  if (_cpInboxSyncPollTimer) { clearInterval(_cpInboxSyncPollTimer); _cpInboxSyncPollTimer = null; }
+  if (btn) { btn.disabled = false; btn.textContent = "☁️ Drive回収"; }
+  if (s.phase === "error" || s.error) {
+    const emsg = `⚠ Drive回収エラー: ${s.error || "不明なエラー"}`;
+    if (stEl) stEl.textContent = emsg;
+    showToast(emsg);
+    return;
+  }
+  if (s.stock_summary) renderCpStockSummary(s.stock_summary);
+  if (s.phase === "done") {
+    const msg = (s.files_found || 0) === 0
+      ? "Drive (atcoder-coach-inbox) に未取込ファイルはありませんでした"
+      : `🎉 Driveから 自作${s.imported_count || 0}問 / タグ${s.tags_imported_count || 0}件 / Diff${s.diffs_imported_count || 0}件 を回収しました！`;
+    if (stEl) stEl.textContent = msg;
+    showToast(msg);
+  }
+}
+
+function _startCpInboxSyncPolling() {
+  if (_cpInboxSyncPollTimer) clearInterval(_cpInboxSyncPollTimer);
+  _cpInboxSyncPollTimer = setInterval(async () => {
+    try {
+      const r = await fetch(apiUrl("/api/custom_problem/sync_inbox/status"), { cache: "no-store" });
+      if (r.ok) {
+        const j = await r.json();
+        if (j && j.status) _renderCpInboxSyncProgress(j.status);
+      }
+    } catch (_) {}
+  }, 1200);
+}
+
+document.getElementById("btn-cp-stock-sync-drive")?.addEventListener("click", async () => {
+  const btn = document.getElementById("btn-cp-stock-sync-drive");
+  const stEl = document.getElementById("cp-gen-status");
+  if (btn) { btn.disabled = true; btn.textContent = "⏳ 回収開始中..."; }
+  if (stEl) stEl.textContent = "Google Drive (atcoder-coach-inbox) をスキャン中...";
+  try {
+    const json = await apiPostJson("/api/custom_problem/sync_inbox", { reestimate_diff: false, async: true });
+    if (json.status) _renderCpInboxSyncProgress(json.status);
+    _startCpInboxSyncPolling();
+  } catch (err) {
+    if (stEl) stEl.textContent = `⚠ Drive回収エラー: ${err.message}`;
+    showToast(`⚠ Drive回収エラー: ${err.message}`);
+    if (btn) { btn.disabled = false; btn.textContent = "☁️ Drive回収"; }
+  }
+});
+
 document.getElementById("btn-cp-stock-refill")?.addEventListener("click", async () => {
   const diff = Number(document.getElementById("cp-diff-custom")?.value || 1700);
   const topic = document.getElementById("cp-topic")?.value || "";
@@ -9427,6 +9688,10 @@ setTimeout(() => {
     refreshAgyStatus(false);
     refreshCpStockStatus();
     pollCpJobs();
+    fetch(apiUrl("/api/custom_problem/sync_inbox/status"), { cache: "no-store" })
+      .then(r => r.ok ? r.json() : null)
+      .then(j => { if (j && j.status && j.status.running) { _renderCpInboxSyncProgress(j.status); _startCpInboxSyncPolling(); } })
+      .catch(() => {});
   }
 }, 900);
 
@@ -9796,6 +10061,9 @@ document.getElementById("btn-cp-judge")?.addEventListener("click", async () => {
     if (v === "AC") {
       finalSolveSec = pauseCpTimerForProblem(ACTIVE_CUSTOM_PROBLEM_ID);
     }
+    if (typeof updateActiveCpVconVerdict === "function") {
+      updateActiveCpVconVerdict(ACTIVE_CUSTOM_PROBLEM_ID, v);
+    }
     if (json.custom_problems) {
       APP.data.custom_problems = json.custom_problems;
       renderCustomProblemsList();
@@ -10005,6 +10273,28 @@ document.getElementById("btn-cp-save-ac-hard")?.addEventListener("click", () => 
 document.getElementById("btn-cp-save-later")?.addEventListener("click", () => saveCustomProblemLog("later"));
 
 document.addEventListener("click", async (e) => {
+  const copyGeminiBtn = e.target.closest("#btn-cp-copy-gemini");
+  if (copyGeminiBtn && ACTIVE_CUSTOM_PROBLEM_ID) {
+    const origTxt = copyGeminiBtn.textContent;
+    copyGeminiBtn.disabled = true;
+    copyGeminiBtn.textContent = "⏳ 生成中...";
+    try {
+      const user_code = (document.getElementById("cp-code-input")?.value || "").trim();
+      const json = await apiPostJson("/api/custom_problem/gemini_prompt", {
+        problem_id: ACTIVE_CUSTOM_PROBLEM_ID,
+        user_code,
+      });
+      await navigator.clipboard.writeText(json.prompt || "");
+      showToast(`✅ 問題・サンプル・解説・テスト(${json.test_case_count || 0}件)をネタバレ防止Base64付きでコピーしました！`);
+    } catch (err) {
+      showToast(`⚠ コピー失敗: ${err.message}`);
+    } finally {
+      copyGeminiBtn.disabled = false;
+      copyGeminiBtn.textContent = origTxt;
+    }
+    return;
+  }
+
   const btn = e.target.closest("#btn-cp-regen-tests");
   if (!btn || !ACTIVE_CUSTOM_PROBLEM_ID) return;
   if (!window.confirm("問題文はそのままで、Gemini Pro を使ってサンプル(3〜4件)と隠しテスト(計15〜20件)を検算付きで作り直しますか？")) return;
@@ -11271,6 +11561,148 @@ async function unmarkTodayClosing() {
   setTimeout(syncMainClosingBadges, 300);
   setTimeout(syncMainClosingBadges, 1400);
 })();
+
+// ===== Stock Virtual Contest (v2.37.0) =====
+const CP_VCON_LS_KEY = "ac_coach_active_cp_vcon_v1";
+let CP_VCON_STATE = null;
+let CP_VCON_TICK = null;
+
+function _loadCpVconState() {
+  try {
+    const raw = localStorage.getItem(CP_VCON_LS_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch (_) { return null; }
+}
+function _saveCpVconState(st) {
+  CP_VCON_STATE = st;
+  try {
+    if (st) localStorage.setItem(CP_VCON_LS_KEY, JSON.stringify(st));
+    else localStorage.removeItem(CP_VCON_LS_KEY);
+  } catch (_) {}
+}
+function renderActiveCpVconBar() {
+  const bar = document.getElementById("cp-vcon-active-bar");
+  const titleEl = document.getElementById("cp-vcon-title");
+  const timerEl = document.getElementById("cp-vcon-timer");
+  const scoreEl = document.getElementById("cp-vcon-score");
+  const tabsEl = document.getElementById("cp-vcon-tabs");
+  if (!bar) return;
+  if (!CP_VCON_STATE || !Array.isArray(CP_VCON_STATE.slots) || !CP_VCON_STATE.slots.length) {
+    bar.style.display = "none";
+    if (CP_VCON_TICK) { clearInterval(CP_VCON_TICK); CP_VCON_TICK = null; }
+    return;
+  }
+  bar.style.display = "block";
+  if (titleEl) titleEl.textContent = `🏁 ${CP_VCON_STATE.preset_label || "ストック仮想コン"}`;
+  const acCnt = CP_VCON_STATE.slots.filter(s => s.status === "AC").length;
+  const waSum = CP_VCON_STATE.slots.reduce((a, s) => a + (Number(s.wa_count) || 0), 0);
+  if (scoreEl) scoreEl.textContent = `AC ${acCnt}/${CP_VCON_STATE.slots.length}` + (waSum > 0 ? ` (WA ${waSum})` : "");
+  const totalSec = (Number(CP_VCON_STATE.duration_min) || 90) * 60;
+  const elapsed = Math.max(0, Math.floor((Date.now() - (CP_VCON_STATE.started_ms || Date.now())) / 1000));
+  const rem = Math.max(0, totalSec - elapsed);
+  const mm = String(Math.floor(rem / 60)).padStart(2, "0");
+  const ss = String(rem % 60).padStart(2, "0");
+  if (timerEl) {
+    timerEl.textContent = rem > 0 ? `${mm}:${ss}` : "TIME UP";
+    timerEl.style.color = rem <= 300 ? "#fca5a5" : "#fff";
+  }
+  if (tabsEl) {
+    tabsEl.innerHTML = CP_VCON_STATE.slots.map((s) => {
+      const isCur = s.problem_id === ACTIVE_CUSTOM_PROBLEM_ID;
+      const isAc = s.status === "AC";
+      const bg = isAc
+        ? "rgba(22,163,74,0.35)"
+        : (isCur ? "rgba(56,189,248,0.28)" : "rgba(15,23,42,0.7)");
+      const bdr = isCur ? "rgba(125,211,252,0.85)" : (isAc ? "rgba(74,222,128,0.65)" : "rgba(148,163,184,0.35)");
+      const badge = isAc ? " ✓AC" : (s.wa_count > 0 ? ` ✗${s.wa_count}` : "");
+      return `<button type="button" class="btn btn-sm cp-vcon-tab-btn" data-pid="${escapeHtml(s.problem_id)}" style="background:${bg};border-color:${bdr};font-weight:${isCur ? 800 : 600};">${escapeHtml(s.label)} (Diff ${s.difficulty || "?"})${badge}</button>`;
+    }).join("");
+    tabsEl.querySelectorAll(".cp-vcon-tab-btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        ACTIVE_CUSTOM_PROBLEM_ID = b.dataset.pid || "";
+        if (typeof renderCustomProblemsList === "function") renderCustomProblemsList();
+        renderActiveCpVconBar();
+      });
+    });
+  }
+  if (!CP_VCON_TICK) {
+    CP_VCON_TICK = setInterval(() => {
+      if (!CP_VCON_STATE) { clearInterval(CP_VCON_TICK); CP_VCON_TICK = null; return; }
+      const totalS = (Number(CP_VCON_STATE.duration_min) || 90) * 60;
+      const elp = Math.max(0, Math.floor((Date.now() - (CP_VCON_STATE.started_ms || Date.now())) / 1000));
+      const r = Math.max(0, totalS - elp);
+      const tEl = document.getElementById("cp-vcon-timer");
+      if (tEl) {
+        tEl.textContent = r > 0 ? `${String(Math.floor(r / 60)).padStart(2, "0")}:${String(r % 60).padStart(2, "0")}` : "TIME UP";
+        tEl.style.color = r <= 300 ? "#fca5a5" : "#fff";
+      }
+    }, 1000);
+  }
+}
+function updateActiveCpVconVerdict(pid, verdict) {
+  if (!CP_VCON_STATE || !Array.isArray(CP_VCON_STATE.slots)) return;
+  const slot = CP_VCON_STATE.slots.find(s => s.problem_id === pid);
+  if (!slot) return;
+  if (verdict === "AC") {
+    slot.status = "AC";
+    if (!slot.solve_sec) {
+      slot.solve_sec = Math.max(1, Math.floor((Date.now() - (CP_VCON_STATE.started_ms || Date.now())) / 1000));
+    }
+  } else if (verdict && verdict !== "CE") {
+    if (slot.status !== "AC") slot.wa_count = (Number(slot.wa_count) || 0) + 1;
+  }
+  _saveCpVconState(CP_VCON_STATE);
+  renderActiveCpVconBar();
+}
+document.getElementById("btn-cp-vcon-start")?.addEventListener("click", async () => {
+  const btn = document.getElementById("btn-cp-vcon-start");
+  const preset = document.getElementById("cp-vcon-preset")?.value || "abc_late";
+  const orig = btn.textContent;
+  btn.disabled = true; btn.textContent = "⏳ 出題中...";
+  try {
+    const json = await apiPostJson("/api/custom_problem/start_vcon", { preset });
+    if (Array.isArray(json.custom_problems)) APP.data.custom_problems = json.custom_problems;
+    if (json.stock_summary && typeof updateCpStockBar === "function") updateCpStockBar(json.stock_summary);
+    const vcon = json.vcon || {};
+    vcon.started_ms = Date.now();
+    _saveCpVconState(vcon);
+    if (vcon.slots && vcon.slots.length) {
+      ACTIVE_CUSTOM_PROBLEM_ID = vcon.slots[0].problem_id;
+    }
+    if (typeof renderCustomProblemsList === "function") renderCustomProblemsList();
+    renderActiveCpVconBar();
+    showToast(`🏁 ${vcon.preset_label || "仮想コン"}（${(vcon.slots || []).length}問）を開始しました！`);
+  } catch (err) {
+    showToast(`⚠ バチャ開始エラー: ${err.message}`);
+  } finally {
+    btn.disabled = false; btn.textContent = orig;
+  }
+});
+document.getElementById("btn-cp-vcon-finish")?.addEventListener("click", async () => {
+  if (!CP_VCON_STATE) return;
+  const elapsed_sec = Math.max(0, Math.floor((Date.now() - (CP_VCON_STATE.started_ms || Date.now())) / 1000));
+  try {
+    const json = await apiPostJson("/api/custom_problem/finish_vcon", {
+      vcon_id: CP_VCON_STATE.id,
+      preset: CP_VCON_STATE.preset,
+      preset_label: CP_VCON_STATE.preset_label,
+      duration_min: CP_VCON_STATE.duration_min,
+      started_at: CP_VCON_STATE.started_at,
+      slots: CP_VCON_STATE.slots,
+      elapsed_sec,
+    });
+    const ac = (json.vcon && json.vcon.ac_count) || 0;
+    const tot = (json.vcon && json.vcon.total_count) || CP_VCON_STATE.slots.length;
+    _saveCpVconState(null);
+    renderActiveCpVconBar();
+    showToast(`🏁 仮想コン記録完了（${ac}/${tot} AC）${json.profile_synced ? " · 学習プロファイルをDriveへ同期しました" : ""}`);
+  } catch (err) {
+    showToast(`⚠ 記録エラー: ${err.message}`);
+  }
+});
+CP_VCON_STATE = _loadCpVconState();
+if (CP_VCON_STATE) setTimeout(renderActiveCpVconBar, 300);
+
 </script>
 </body>
 </html>
