@@ -2905,8 +2905,8 @@ function renderHeader() {
     `${prof.user} · ${prof.current_rating} (Max ${prof.highest_rating})`;
   const modeEl = document.getElementById("hdr-mode");
   const uiVer = (typeof chrome !== "undefined" && chrome.runtime && typeof chrome.runtime.getManifest === "function")
-    ? String(chrome.runtime.getManifest().version || "2.38.31")
-    : "2.38.31";
+    ? String(chrome.runtime.getManifest().version || "2.38.32")
+    : "2.38.32";
   const srvVer = String(APP.serverVersion || "");
   if (APP.serverMode) {
     if (srvVer && srvVer !== uiVer) {
