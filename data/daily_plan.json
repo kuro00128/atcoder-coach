@@ -644,6 +644,141 @@
           }
         }
       ]
+    },
+    "2026-12-15": {
+      "date": "2026-12-15",
+      "weekday": 1,
+      "weekday_ja": "火",
+      "theme_title": "青Diff主戦場デー（1600〜1900）",
+      "theme_desc": "年度内入青（Rate 1600）に向けた青下位〜中位（ABC-E/F・ARC-B/C）の集中突破",
+      "mode": "standard",
+      "mode_label": "標準 (2h)",
+      "focus": "balanced",
+      "focus_label": "バランス（通常）",
+      "total_target_min": 125,
+      "generated_at_jst": "2026-12-15 09:05 JST",
+      "practice_profile": {
+        "weak_tags": [
+          "DP",
+          "コーナーケース",
+          "二分探索",
+          "考察漏れ",
+          "グラフ"
+        ],
+        "diff_bias": -15,
+        "feedback_count": 5,
+        "summary_note": "弱点補強: DP・コーナーケース・二分探索 / 体感Diff微調整: -15"
+      },
+      "items": [
+        {
+          "slot_id": "dm-0",
+          "kind": "reac",
+          "role": "有益な既AC復習（SR対象）",
+          "problem_id": "abc165_e",
+          "title": "E. Rotation Matching",
+          "difficulty": 1620,
+          "color": "青",
+          "band": "ABC-E/F",
+          "url": "https://atcoder.jp/contests/abc165/tasks/abc165_e",
+          "reason": "初回ACまで3WA / 初回AC所要43分 / 最終ACから28日経過",
+          "tags": [],
+          "target_min": 25,
+          "done": true,
+          "sr_rating": "slightly_stuck",
+          "next_due_date": "2027-01-05",
+          "slot_spec": {
+            "kind": "reac",
+            "focus": "balanced"
+          }
+        },
+        {
+          "slot_id": "dm-1",
+          "kind": "unsolved",
+          "role": "青Diff 主戦場（ABC-E/F）",
+          "problem_id": "abc353_g",
+          "title": "G. Merchant Takahashi",
+          "difficulty": 1765,
+          "color": "青",
+          "band": "ABC-G+",
+          "url": "https://atcoder.jp/contests/abc353/tasks/abc353_g",
+          "reason": "Attempted未回収の優先消化（青Diff 主戦場（ABC-E/F））",
+          "tags": [
+            "DP",
+            "セグ木",
+            "データ構造"
+          ],
+          "target_min": 35,
+          "done": true,
+          "sr_rating": "easy",
+          "next_due_date": "2027-03-15",
+          "slot_spec": {
+            "kind": "unsolved",
+            "focus": "balanced",
+            "role": "青Diff 主戦場（ABC-E/F）",
+            "min_diff": 1600,
+            "max_diff": 1850,
+            "series": "abc",
+            "target_min": 35
+          }
+        },
+        {
+          "slot_id": "dm-2",
+          "kind": "unsolved",
+          "role": "青上位 ストレッチ（全コンテスト）",
+          "problem_id": "abc380_f",
+          "title": "F. Exchange Game",
+          "difficulty": 1769,
+          "color": "青",
+          "band": "ABC-E/F",
+          "url": "https://atcoder.jp/contests/abc380/tasks/abc380_f",
+          "reason": "Attempted未回収の優先消化（青上位 ストレッチ（全コンテスト））",
+          "tags": [
+            "ゲーム",
+            "bitDP",
+            "メモ化再帰"
+          ],
+          "target_min": 40,
+          "done": true,
+          "sr_rating": "slightly_stuck",
+          "next_due_date": "2027-01-05",
+          "slot_spec": {
+            "kind": "unsolved",
+            "focus": "balanced",
+            "role": "青上位 ストレッチ（全コンテスト）",
+            "min_diff": 1750,
+            "max_diff": 1999,
+            "series": "all",
+            "target_min": 40
+          }
+        },
+        {
+          "slot_id": "dm-3",
+          "kind": "anti_overfit",
+          "site": "自作初見",
+          "role": "過学習防止・自作初見枠",
+          "problem_id": "ext_cf_777e",
+          "title": "初見オリジナル演習（Diff 1564相当）",
+          "difficulty": 1564,
+          "diff_label": "AI査定 1564",
+          "ai_reason": "現代AtCoder換算の推定Diff 1564前後。外部良問エッセンスをベースに完全初見アレンジで出題します（着想元はAC後に公開）。",
+          "color": "自作初見",
+          "band": "自作初見",
+          "url": "",
+          "reason": "元ネタ・サイト名完全非公開のブラインド自作初見枠（AC後に着想元を公開・ローカルC++ジャッジでAC判定）",
+          "tags": [
+            "自作初見",
+            "過学習防止"
+          ],
+          "target_min": 25,
+          "done": true,
+          "sr_rating": "easy",
+          "next_due_date": "2027-03-15",
+          "slot_spec": {
+            "kind": "anti_overfit",
+            "focus": "balanced"
+          }
+        }
+      ]
     }
   },
   "sr_schedule": {
@@ -690,6 +825,38 @@
       "kind": "anti_overfit_sr",
       "interval_days": 90,
       "next_due_date": "2027-03-13",
+      "review_count": 1
+    },
+    "abc165_e": {
+      "last_rated_date": "2026-12-15",
+      "rating": "slightly_stuck",
+      "kind": "unsolved_stuck",
+      "interval_days": 21,
+      "next_due_date": "2027-01-05",
+      "review_count": 1
+    },
+    "abc353_g": {
+      "last_rated_date": "2026-12-15",
+      "rating": "easy",
+      "kind": "reac_sr",
+      "interval_days": 90,
+      "next_due_date": "2027-03-15",
+      "review_count": 1
+    },
+    "abc380_f": {
+      "last_rated_date": "2026-12-15",
+      "rating": "slightly_stuck",
+      "kind": "unsolved_stuck",
+      "interval_days": 21,
+      "next_due_date": "2027-01-05",
+      "review_count": 1
+    },
+    "ext_cf_777e": {
+      "last_rated_date": "2026-12-15",
+      "rating": "easy",
+      "kind": "anti_overfit_sr",
+      "interval_days": 90,
+      "next_due_date": "2027-03-15",
       "review_count": 1
     }
   },
