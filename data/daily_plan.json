@@ -1051,6 +1051,136 @@
           }
         }
       ]
+    },
+    "2026-12-18": {
+      "date": "2026-12-18",
+      "weekday": 4,
+      "weekday_ja": "金",
+      "theme_title": "本番前 ノーペナ調整デー",
+      "theme_desc": "土曜ABC前日の負荷調整。重すぎない問題で「1発AC・境界確認」の精度を仕上げる",
+      "mode": "standard",
+      "mode_label": "標準 (2h)",
+      "focus": "balanced",
+      "focus_label": "バランス（通常）",
+      "total_target_min": 90,
+      "generated_at_jst": "2026-12-18 06:52 JST",
+      "practice_profile": {
+        "weak_tags": [
+          "TLE/REあり",
+          "実装で詰まった",
+          "一発AC",
+          "WAあり"
+        ],
+        "diff_bias": 0,
+        "feedback_count": 0,
+        "summary_note": "弱点補強: TLE/REあり・実装で詰まった・一発AC"
+      },
+      "items": [
+        {
+          "slot_id": "dm-0",
+          "kind": "reac",
+          "role": "有益な既AC復習（SR対象）",
+          "problem_id": "abc333_f",
+          "title": "F. Bomb Game 2",
+          "difficulty": 1770,
+          "color": "青",
+          "band": "ABC-E/F",
+          "url": "https://atcoder.jp/contests/abc333/tasks/abc333_f",
+          "reason": "復習期日到来(2026-12-17) / 最終ACから127日経過",
+          "tags": [
+            "DP",
+            "期待値DP",
+            "数学"
+          ],
+          "target_min": 25,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "reac",
+            "focus": "balanced"
+          }
+        },
+        {
+          "slot_id": "dm-1",
+          "kind": "unsolved",
+          "role": "1発AC確認（緑〜水下位）",
+          "problem_id": "arc092_a",
+          "title": "C. 2D Plane 2N Points",
+          "difficulty": 1268,
+          "color": "水",
+          "band": "ABC-C/D",
+          "url": "https://atcoder.jp/contests/abc091/tasks/arc092_a",
+          "reason": "Attempted未回収の優先消化（1発AC確認（緑〜水下位））",
+          "tags": [],
+          "target_min": 15,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "unsolved",
+            "focus": "balanced",
+            "role": "1発AC確認（緑〜水下位）",
+            "min_diff": 900,
+            "max_diff": 1350,
+            "series": "abc",
+            "target_min": 15
+          }
+        },
+        {
+          "slot_id": "dm-2",
+          "kind": "unsolved",
+          "role": "本番想定 E 枠（水上位〜青入門）",
+          "problem_id": "abc173_e",
+          "title": "E. Multiplication 4",
+          "difficulty": 1607,
+          "color": "青",
+          "band": "ABC-E/F",
+          "url": "https://atcoder.jp/contests/abc173/tasks/abc173_e",
+          "reason": "Attempted未回収の優先消化（本番想定 E 枠（水上位〜青入門））",
+          "tags": [],
+          "target_min": 25,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "unsolved",
+            "focus": "balanced",
+            "role": "本番想定 E 枠（水上位〜青入門）",
+            "min_diff": 1400,
+            "max_diff": 1680,
+            "series": "abc",
+            "target_min": 25
+          }
+        },
+        {
+          "slot_id": "dm-3",
+          "kind": "anti_overfit",
+          "site": "自作初見",
+          "role": "過学習防止・自作初見枠",
+          "problem_id": "ext_cses_2417",
+          "title": "初見オリジナル演習（Diff 1700相当）",
+          "difficulty": 1700,
+          "diff_label": "AI査定 1700",
+          "ai_reason": "現代ABC-F入門相当（知識:中 / 考察:高 / 実装:中）。約数ベースの重複除去をO(A log A)で組む発想で1700前後。",
+          "color": "自作初見",
+          "band": "自作初見",
+          "url": "",
+          "reason": "元ネタ・サイト名完全非公開のブラインド自作初見枠（AC後に着想元を公開・ローカルC++ジャッジでAC判定）",
+          "tags": [
+            "自作初見",
+            "過学習防止"
+          ],
+          "target_min": 25,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "anti_overfit",
+            "focus": "balanced"
+          }
+        }
+      ]
     }
   },
   "sr_schedule": {
