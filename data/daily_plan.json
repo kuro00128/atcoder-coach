@@ -1311,6 +1311,145 @@
           }
         }
       ]
+    },
+    "2026-12-20": {
+      "date": "2026-12-20",
+      "weekday": 6,
+      "weekday_ja": "日",
+      "theme_title": "ARC・青上位〜黄入門 考察デー",
+      "theme_desc": "まとまった時間を活かして ARC / 青上位(1750–2100) で考察力と発想の幅を広げる",
+      "mode": "standard",
+      "mode_label": "標準 (2h)",
+      "focus": "balanced",
+      "focus_label": "バランス（通常）",
+      "total_target_min": 135,
+      "generated_at_jst": "2026-12-20 05:57 JST",
+      "practice_profile": {
+        "weak_tags": [
+          "TLE/REあり",
+          "実装で詰まった",
+          "一発AC",
+          "WAあり"
+        ],
+        "diff_bias": 0,
+        "feedback_count": 0,
+        "summary_note": "弱点補強: TLE/REあり・実装で詰まった・一発AC"
+      },
+      "items": [
+        {
+          "slot_id": "dm-0",
+          "kind": "reac",
+          "role": "有益な既AC復習（SR対象）",
+          "problem_id": "abc333_f",
+          "title": "F. Bomb Game 2",
+          "difficulty": 1770,
+          "color": "青",
+          "band": "ABC-E/F",
+          "url": "https://atcoder.jp/contests/abc333/tasks/abc333_f",
+          "reason": "復習期日到来(2026-12-17) / 最終ACから129日経過",
+          "tags": [
+            "DP",
+            "期待値DP",
+            "数学"
+          ],
+          "target_min": 25,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "reac",
+            "focus": "balanced"
+          }
+        },
+        {
+          "slot_id": "dm-1",
+          "kind": "unsolved",
+          "is_retry": true,
+          "retry_from_date": "2026-12-13",
+          "role": "未AC再挑戦（リベンジ枠）",
+          "problem_id": "arc165_b",
+          "title": "B. Sliding Window Sort 2",
+          "difficulty": 1364,
+          "color": "水",
+          "band": "ARC-A/B",
+          "url": "https://atcoder.jp/contests/arc165/tasks/arc165_b",
+          "reason": "未ACリベンジ（前回 2026-12-13 にギブアップ / 期日 2026-12-20 到来・再挑戦のチャンス）",
+          "tags": [
+            "文字列",
+            "貪欲",
+            "考察"
+          ],
+          "target_min": 40,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "unsolved",
+            "focus": "balanced",
+            "role": "ARC 考察トレーニング",
+            "min_diff": 1500,
+            "max_diff": 1950,
+            "series": "arc",
+            "target_min": 40
+          }
+        },
+        {
+          "slot_id": "dm-2",
+          "kind": "unsolved",
+          "role": "青上位〜黄入門チャレンジ（全コンテスト）",
+          "problem_id": "abc441_g",
+          "title": "G. Takoyaki and Flip",
+          "difficulty": 1985,
+          "color": "青",
+          "band": "ABC-G+",
+          "url": "https://atcoder.jp/contests/abc441/tasks/abc441_g",
+          "reason": "Attempted未回収の優先消化（青上位〜黄入門チャレンジ（全コンテスト））",
+          "tags": [
+            "データ構造",
+            "遅延セグ木"
+          ],
+          "target_min": 45,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "unsolved",
+            "focus": "balanced",
+            "role": "青上位〜黄入門チャレンジ（全コンテスト）",
+            "min_diff": 1800,
+            "max_diff": 2120,
+            "series": "all",
+            "target_min": 45
+          }
+        },
+        {
+          "slot_id": "dm-3",
+          "kind": "anti_overfit",
+          "site": "自作初見",
+          "role": "過学習防止・自作初見枠",
+          "problem_id": "ext_cses_1076",
+          "title": "初見オリジナル演習（Diff 1600相当）",
+          "difficulty": 1600,
+          "diff_label": "AI査定 1600",
+          "ai_reason": "現代ABC-E上位相当（知識:標準 / 考察:中 / 実装:やや重）。データ構造の平衡維持と重複要素・境界バグ回避で1600前後。",
+          "color": "自作初見",
+          "band": "自作初見",
+          "url": "",
+          "reason": "元ネタ・サイト名完全非公開のブラインド自作初見枠（AC後に着想元を公開・ローカルC++ジャッジでAC判定）",
+          "tags": [
+            "自作初見",
+            "過学習防止"
+          ],
+          "target_min": 25,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "anti_overfit",
+            "focus": "balanced"
+          }
+        }
+      ]
     }
   },
   "sr_schedule": {
