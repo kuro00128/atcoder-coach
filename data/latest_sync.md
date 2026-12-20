@@ -1,5 +1,5 @@
 # AtCoder Sync Report (`kurooo`)
-- **同期日時**: 2026-12-20 05:57:59 JST
+- **同期日時**: 2026-12-21 06:12:31 JST
 - **Unique AC**: `3650` 問 / **総AC提出**: `6988` 件 / **総提出**: `8854` 件（今回差分 `+8854` 件）
 - **Attempted（未AC挑戦中）**: `31` 問
 - **Streak**: 現在 `0` 日 / 最長 `50` 日 / 累計活動 `699` 日（最終AC: `2026-12-10`）
@@ -16,18 +16,21 @@
 | 黄 (2000-2399) | 53 | 435 | 4 | 488 | 10.9% |
 | 橙 (2400-2799) | 1 | 380 | 0 | 381 | 0.3% |
 | 赤 (2800+) | 0 | 728 | 0 | 728 | 0.0% |
-| 未設定/その他 | 810 | 4395 | 10 | 5205 | 15.6% |
+| 未設定/その他 | 810 | 4402 | 10 | 5212 | 15.5% |
 
 ## 直近の精進ペース
 | 期間 | 活動日数 | AC提出数 | AC問題数(期間内重複除去) | 新規Unique AC |
 |---|---:|---:|---:|---:|
 | 直近7日 | 0日 | 0 | 0 | +0 |
-| 直近30日 | 18日 | 90 | 88 | +40 |
+| 直近30日 | 17日 | 86 | 84 | +38 |
 | 直近90日 | 70日 | 678 | 581 | +198 |
 
-## 直近ABC（ABC464–ABC488）の未AC問題（D〜F）
+## 直近ABC（ABC465–ABC489）の未AC問題（D〜F）
 | 問題ID | タイトル | Diff | 状態 | URL |
 |---|---|---:|---|---|
+| `abc489_d` | D. Christmas Wish Exchange | 未設定 | Unsolved | https://atcoder.jp/contests/abc489/tasks/abc489_d |
+| `abc489_e` | E. Two Santas | 未設定 | Unsolved | https://atcoder.jp/contests/abc489/tasks/abc489_e |
+| `abc489_f` | F. Koch Curve | 未設定 | Unsolved | https://atcoder.jp/contests/abc489/tasks/abc489_f |
 | `abc488_d` | D. Moving Rooms | 未設定 | Unsolved | https://atcoder.jp/contests/abc488/tasks/abc488_d |
 | `abc488_e` | E. High Average Segments | 未設定 | Unsolved | https://atcoder.jp/contests/abc488/tasks/abc488_e |
 | `abc488_f` | F. Visible Numbers | 未設定 | Unsolved | https://atcoder.jp/contests/abc488/tasks/abc488_f |
@@ -48,4 +51,3 @@
 | `abc467_e` | E. Adjacent Sums (hard) | 1694 (青) | Unsolved | https://atcoder.jp/contests/abc467/tasks/abc467_e |
 | `abc467_f` | F. Email Scheduling Optimization | 2052 (黄) | Unsolved | https://atcoder.jp/contests/abc467/tasks/abc467_f |
 | `abc466_f` | F. Many Mod Calculation | 1887 (青) | Unsolved | https://atcoder.jp/contests/abc466/tasks/abc466_f |
-| `abc464_f` | F. Random Vault Heist | 2225 (黄) | Unsolved | https://atcoder.jp/contests/abc464/tasks/abc464_f |

@@ -1450,6 +1450,143 @@
           }
         }
       ]
+    },
+    "2026-12-21": {
+      "date": "2026-12-21",
+      "weekday": 0,
+      "weekday_ja": "月",
+      "theme_title": "週末復習・苦戦回収デー",
+      "theme_desc": "土曜ABCの取りこぼし回収と、過去苦戦した既AC問題の再定着を最優先",
+      "mode": "standard",
+      "mode_label": "標準 (2h)",
+      "focus": "balanced",
+      "focus_label": "バランス（通常）",
+      "total_target_min": 105,
+      "generated_at_jst": "2026-12-21 06:12 JST",
+      "practice_profile": {
+        "weak_tags": [
+          "TLE/REあり",
+          "実装で詰まった",
+          "一発AC",
+          "WAあり"
+        ],
+        "diff_bias": 0,
+        "feedback_count": 0,
+        "summary_note": "弱点補強: TLE/REあり・実装で詰まった・一発AC"
+      },
+      "items": [
+        {
+          "slot_id": "dm-0",
+          "kind": "reac",
+          "role": "有益な既AC復習（SR対象）",
+          "problem_id": "abc333_f",
+          "title": "F. Bomb Game 2",
+          "difficulty": 1770,
+          "color": "青",
+          "band": "ABC-E/F",
+          "url": "https://atcoder.jp/contests/abc333/tasks/abc333_f",
+          "reason": "復習期日到来(2026-12-17) / 最終ACから130日経過",
+          "tags": [
+            "DP",
+            "期待値DP",
+            "数学"
+          ],
+          "target_min": 25,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "reac",
+            "focus": "balanced"
+          }
+        },
+        {
+          "slot_id": "dm-1",
+          "kind": "unsolved",
+          "is_retry": true,
+          "retry_from_date": "2026-12-13",
+          "role": "未AC再挑戦（リベンジ枠）",
+          "problem_id": "arc165_b",
+          "title": "B. Sliding Window Sort 2",
+          "difficulty": 1364,
+          "color": "水",
+          "band": "ARC-A/B",
+          "url": "https://atcoder.jp/contests/arc165/tasks/arc165_b",
+          "reason": "未ACリベンジ（前回 2026-12-13 にギブアップ / 期日 2026-12-20 到来・再挑戦のチャンス）",
+          "tags": [
+            "文字列",
+            "貪欲",
+            "考察"
+          ],
+          "target_min": 30,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "unsolved",
+            "focus": "balanced",
+            "role": "直近取りこぼし/Attempted回収",
+            "min_diff": 1100,
+            "max_diff": 1850,
+            "prefer_recent": true,
+            "target_min": 30
+          }
+        },
+        {
+          "slot_id": "dm-2",
+          "kind": "unsolved",
+          "role": "水〜青下位 補強（全コンテスト）",
+          "problem_id": "KeioPC2025_e",
+          "title": "E. Reversed Number Sum",
+          "difficulty": null,
+          "color": "未設定",
+          "band": "KEIOPC-E",
+          "url": "https://atcoder.jp/contests/KeioPC2025/tasks/KeioPC2025_e",
+          "reason": "今日のテーマ『水〜青下位 補強（全コンテスト）』（Diff 1552 水）",
+          "tags": [],
+          "target_min": 25,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "unsolved",
+            "focus": "balanced",
+            "role": "水〜青下位 補強（全コンテスト）",
+            "min_diff": 1350,
+            "max_diff": 1750,
+            "series": "all",
+            "prefer_recent": false,
+            "target_min": 25
+          }
+        },
+        {
+          "slot_id": "dm-3",
+          "kind": "anti_overfit",
+          "site": "自作初見",
+          "role": "過学習防止・自作初見枠",
+          "problem_id": "ext_cses_1695",
+          "title": "初見オリジナル演習（Diff 1700相当）",
+          "difficulty": 1700,
+          "diff_label": "AI査定 1700",
+          "ai_reason": "現代ABC-F入門相当（知識:中 / 考察:中 / 実装:中）。最小カットのモデル化と容量設計で1700前後。",
+          "color": "自作初見",
+          "band": "自作初見",
+          "url": "",
+          "reason": "元ネタ・サイト名完全非公開のブラインド自作初見枠（AC後に着想元を公開・ローカルC++ジャッジでAC判定）",
+          "tags": [
+            "自作初見",
+            "過学習防止"
+          ],
+          "target_min": 25,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "anti_overfit",
+            "focus": "balanced"
+          }
+        }
+      ]
     }
   },
   "sr_schedule": {
