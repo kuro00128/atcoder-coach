@@ -1,7 +1,7 @@
 {
   "profile": {
     "user": "kurooo",
-    "current_rating": 1523,
+    "current_rating": 1515,
     "highest_rating": 1582,
     "weekly_hours_target_min": 15,
     "weekly_hours_target_max": 20,
@@ -11,8 +11,8 @@
     "goal_blue_rating": 1600,
     "goal_yellow_date": "2027-12-31",
     "goal_yellow_rating": 2000,
-    "latest_contest_name": "AtCoder Beginner Contest 488",
-    "latest_rating_delta": 38
+    "latest_contest_name": "ユニークビジョンプログラミングコンテスト2026 クリスマス（AtCoder Beginner Contest 489）",
+    "latest_rating_delta": -8
   },
   "roadmap": [
     {
@@ -348,7 +348,7 @@
       "prevention": ""
     }
   ],
-  "updated_at_jst": "2026-12-15 16:01:18 JST",
+  "updated_at_jst": "2026-12-22 09:09:51 JST",
   "library_tasks": [
     {
       "id": "lib-s1",
