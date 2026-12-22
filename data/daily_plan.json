@@ -1728,6 +1728,136 @@
           }
         }
       ]
+    },
+    "2026-12-23": {
+      "date": "2026-12-23",
+      "weekday": 2,
+      "weekday_ja": "水",
+      "theme_title": "D〜F 実戦スピード強化デー",
+      "theme_desc": "大崩れ防止のため D 15分・E 20分・F 35分 の本番ペース感覚を養う",
+      "mode": "standard",
+      "mode_label": "標準 (2h)",
+      "focus": "balanced",
+      "focus_label": "バランス（通常）",
+      "total_target_min": 85,
+      "generated_at_jst": "2026-12-23 07:49 JST",
+      "practice_profile": {
+        "weak_tags": [
+          "TLE/REあり",
+          "実装で詰まった",
+          "一発AC",
+          "WAあり"
+        ],
+        "diff_bias": 0,
+        "feedback_count": 0,
+        "summary_note": "弱点補強: TLE/REあり・実装で詰まった・一発AC"
+      },
+      "items": [
+        {
+          "slot_id": "dm-0",
+          "kind": "reac",
+          "role": "有益な既AC復習（SR対象）",
+          "problem_id": "abc457_e",
+          "title": "E. Crossing Table Cloth",
+          "difficulty": 1428,
+          "color": "水",
+          "band": "ABC-E/F",
+          "url": "https://atcoder.jp/contests/abc457/tasks/abc457_e",
+          "reason": "初回ACまで5WA / 初回AC所要34分 / 最終ACから52日経過",
+          "tags": [],
+          "target_min": 20,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "reac",
+            "focus": "balanced"
+          }
+        },
+        {
+          "slot_id": "dm-1",
+          "kind": "unsolved",
+          "role": "D問題スピード演習（目安15m）",
+          "problem_id": "abc478_e",
+          "title": "E. lt and le",
+          "difficulty": 1376,
+          "color": "水",
+          "band": "ABC-E/F",
+          "url": "https://atcoder.jp/contests/abc478/tasks/abc478_e",
+          "reason": "Attempted未回収の優先消化（D問題スピード演習（目安15m））",
+          "tags": [
+            "グラフ",
+            "トポロジカルソート",
+            "二分探索"
+          ],
+          "target_min": 15,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "unsolved",
+            "focus": "balanced",
+            "role": "D問題スピード演習（目安15m）",
+            "min_diff": 1150,
+            "max_diff": 1450,
+            "series": "abc",
+            "target_min": 15
+          }
+        },
+        {
+          "slot_id": "dm-2",
+          "kind": "unsolved",
+          "role": "E問題実戦演習（目安20m）",
+          "problem_id": "arc086_b",
+          "title": "D. Non-decreasing",
+          "difficulty": 1567,
+          "color": "水",
+          "band": "ABC-C/D",
+          "url": "https://atcoder.jp/contests/abc081/tasks/arc086_b",
+          "reason": "今日のテーマ『E問題実戦演習（目安20m）』（Diff 1707 青）",
+          "tags": [],
+          "target_min": 25,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "unsolved",
+            "focus": "balanced",
+            "role": "E問題実戦演習（目安20m）",
+            "min_diff": 1450,
+            "max_diff": 1750,
+            "series": "abc",
+            "target_min": 25
+          }
+        },
+        {
+          "slot_id": "dm-3",
+          "kind": "anti_overfit",
+          "site": "自作初見",
+          "role": "過学習防止・自作初見枠",
+          "problem_id": "ext_cses_1140",
+          "title": "初見オリジナル演習（Diff 1500相当）",
+          "difficulty": 1500,
+          "diff_label": "AI査定 1500",
+          "ai_reason": "現代ABC-E下位相当（知識:標準 / 考察:中 / 実装:中）。値の大きさへの前処理と遷移順序の整理が鍵で1500前後。",
+          "color": "自作初見",
+          "band": "自作初見",
+          "url": "",
+          "reason": "元ネタ・サイト名完全非公開のブラインド自作初見枠（AC後に着想元を公開・ローカルC++ジャッジでAC判定）",
+          "tags": [
+            "自作初見",
+            "過学習防止"
+          ],
+          "target_min": 25,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "anti_overfit",
+            "focus": "balanced"
+          }
+        }
+      ]
     }
   },
   "sr_schedule": {

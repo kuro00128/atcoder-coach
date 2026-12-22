@@ -85,7 +85,7 @@
       "text": "abc487_f F. Uninchet (Diff 1723 青)",
       "note": "提出あり未AC。WA/TLE箇所または方針ミスを検証",
       "url": "https://atcoder.jp/contests/abc487/tasks/abc487_f",
-      "done": false
+      "done": true
     },
     {
       "id": "task-abc-3",
@@ -112,7 +112,7 @@
       "text": "abc474_e E. One Time Coupon (Diff 1153 緑)",
       "note": "提出あり未AC。緑Diff帯の取りこぼし原因を最優先で解消",
       "url": "https://atcoder.jp/contests/abc474/tasks/abc474_e",
-      "done": false
+      "done": true
     },
     {
       "id": "task-abc-6",
@@ -348,7 +348,7 @@
       "prevention": ""
     }
   ],
-  "updated_at_jst": "2026-12-22 09:09:51 JST",
+  "updated_at_jst": "2026-12-23 07:49:43 JST",
   "library_tasks": [
     {
       "id": "lib-s1",
