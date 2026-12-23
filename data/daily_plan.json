@@ -1858,6 +1858,134 @@
           }
         }
       ]
+    },
+    "2026-12-24": {
+      "date": "2026-12-24",
+      "weekday": 3,
+      "weekday_ja": "木",
+      "theme_title": "緑〜水 穴埋め・下限底上げデー",
+      "theme_desc": "3回に1回の事故を根絶するため、未ACで残っている緑〜水Diff（Attempted優先）を潰す",
+      "mode": "standard",
+      "mode_label": "標準 (2h)",
+      "focus": "balanced",
+      "focus_label": "バランス（通常）",
+      "total_target_min": 90,
+      "generated_at_jst": "2026-12-24 07:39 JST",
+      "practice_profile": {
+        "weak_tags": [
+          "TLE/REあり",
+          "実装で詰まった",
+          "一発AC",
+          "WAあり"
+        ],
+        "diff_bias": 0,
+        "feedback_count": 0,
+        "summary_note": "弱点補強: TLE/REあり・実装で詰まった・一発AC"
+      },
+      "items": [
+        {
+          "slot_id": "dm-0",
+          "kind": "reac",
+          "role": "有益な既AC復習（SR対象）",
+          "problem_id": "abc383_f",
+          "title": "F. Diversity",
+          "difficulty": 1706,
+          "color": "青",
+          "band": "ABC-E/F",
+          "url": "https://atcoder.jp/contests/abc383/tasks/abc383_f",
+          "reason": "初回ACまで2WA / 初回AC所要40分 / 最終ACから224日経過",
+          "tags": [],
+          "target_min": 25,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "reac",
+            "focus": "balanced"
+          }
+        },
+        {
+          "slot_id": "dm-1",
+          "kind": "unsolved",
+          "role": "緑Diff 穴埋め（ノーペナ目標）",
+          "problem_id": "arc092_a",
+          "title": "C. 2D Plane 2N Points",
+          "difficulty": 1268,
+          "color": "水",
+          "band": "ABC-C/D",
+          "url": "https://atcoder.jp/contests/abc091/tasks/arc092_a",
+          "reason": "Attempted未回収の優先消化（緑Diff 穴埋め（ノーペナ目標））",
+          "tags": [],
+          "target_min": 15,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "unsolved",
+            "focus": "balanced",
+            "role": "緑Diff 穴埋め（ノーペナ目標）",
+            "min_diff": 800,
+            "max_diff": 1199,
+            "series": "abc_arc",
+            "target_min": 15
+          }
+        },
+        {
+          "slot_id": "dm-2",
+          "kind": "unsolved",
+          "role": "水Diff 穴埋め（全コンテスト・Attempted優先）",
+          "problem_id": "tdpc_knapsack",
+          "title": "H. ナップザック",
+          "difficulty": null,
+          "color": "未設定",
+          "band": "TDPC-H",
+          "url": "https://atcoder.jp/contests/tdpc/tasks/tdpc_knapsack",
+          "reason": "Attempted未回収の優先消化（水Diff 穴埋め（全コンテスト・Attempted優先））",
+          "tags": [
+            "DP"
+          ],
+          "target_min": 25,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "unsolved",
+            "focus": "balanced",
+            "role": "水Diff 穴埋め（全コンテスト・Attempted優先）",
+            "min_diff": 1200,
+            "max_diff": 1599,
+            "series": "all",
+            "target_min": 25
+          }
+        },
+        {
+          "slot_id": "dm-3",
+          "kind": "anti_overfit",
+          "site": "自作初見",
+          "role": "過学習防止・自作初見枠",
+          "problem_id": "ext_cf_1349a",
+          "title": "初見オリジナル演習（Diff 1500相当）",
+          "difficulty": 1500,
+          "diff_label": "AI査定 1500",
+          "ai_reason": "現代ABC-E下位相当（知識:標準 / 考察:中 / 実装:中）。素因数ごとの指数分解による考察力で1500前後。",
+          "color": "自作初見",
+          "band": "自作初見",
+          "url": "",
+          "reason": "元ネタ・サイト名完全非公開のブラインド自作初見枠（AC後に着想元を公開・ローカルC++ジャッジでAC判定）",
+          "tags": [
+            "自作初見",
+            "過学習防止"
+          ],
+          "target_min": 25,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "anti_overfit",
+            "focus": "balanced"
+          }
+        }
+      ]
     }
   },
   "sr_schedule": {
