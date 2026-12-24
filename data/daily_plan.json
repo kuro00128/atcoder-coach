@@ -1986,6 +1986,140 @@
           }
         }
       ]
+    },
+    "2026-12-25": {
+      "date": "2026-12-25",
+      "weekday": 4,
+      "weekday_ja": "金",
+      "theme_title": "本番前 ノーペナ調整デー",
+      "theme_desc": "土曜ABC前日の負荷調整。重すぎない問題で「1発AC・境界確認」の精度を仕上げる",
+      "mode": "standard",
+      "mode_label": "標準 (2h)",
+      "focus": "balanced",
+      "focus_label": "バランス（通常）",
+      "total_target_min": 85,
+      "generated_at_jst": "2026-12-25 07:34 JST",
+      "practice_profile": {
+        "weak_tags": [
+          "TLE/REあり",
+          "実装で詰まった",
+          "一発AC",
+          "WAあり"
+        ],
+        "diff_bias": 0,
+        "feedback_count": 0,
+        "summary_note": "弱点補強: TLE/REあり・実装で詰まった・一発AC"
+      },
+      "items": [
+        {
+          "slot_id": "dm-0",
+          "kind": "reac",
+          "role": "有益な既AC復習（SR対象）",
+          "problem_id": "abc487_e",
+          "title": "E. D//v//sible",
+          "difficulty": 1527,
+          "color": "水",
+          "band": "ABC-E/F",
+          "url": "https://atcoder.jp/contests/abc487/tasks/abc487_e",
+          "reason": "レビュー対象(苦戦AC) / 初回ACまで2WA / 最終ACから20日経過",
+          "tags": [
+            "数学",
+            "整数論",
+            "二分探索"
+          ],
+          "target_min": 20,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "reac",
+            "focus": "balanced"
+          }
+        },
+        {
+          "slot_id": "dm-1",
+          "kind": "unsolved",
+          "role": "1発AC確認（緑〜水下位）",
+          "problem_id": "arc092_a",
+          "title": "C. 2D Plane 2N Points",
+          "difficulty": 1268,
+          "color": "水",
+          "band": "ABC-C/D",
+          "url": "https://atcoder.jp/contests/abc091/tasks/arc092_a",
+          "reason": "Attempted未回収の優先消化（1発AC確認（緑〜水下位））",
+          "tags": [],
+          "target_min": 15,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "unsolved",
+            "focus": "balanced",
+            "role": "1発AC確認（緑〜水下位）",
+            "min_diff": 900,
+            "max_diff": 1350,
+            "series": "abc",
+            "target_min": 15
+          }
+        },
+        {
+          "slot_id": "dm-2",
+          "kind": "unsolved",
+          "role": "本番想定 E 枠（水上位〜青入門）",
+          "problem_id": "abc449_e",
+          "title": "E. A += v",
+          "difficulty": 1556,
+          "color": "水",
+          "band": "ABC-E/F",
+          "url": "https://atcoder.jp/contests/abc449/tasks/abc449_e",
+          "reason": "Attempted未回収の優先消化（本番想定 E 枠（水上位〜青入門））",
+          "tags": [
+            "データ構造",
+            "二分探索",
+            "クエリ"
+          ],
+          "target_min": 25,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "unsolved",
+            "focus": "balanced",
+            "role": "本番想定 E 枠（水上位〜青入門）",
+            "min_diff": 1400,
+            "max_diff": 1680,
+            "series": "abc",
+            "target_min": 25
+          }
+        },
+        {
+          "slot_id": "dm-3",
+          "kind": "anti_overfit",
+          "site": "自作初見",
+          "role": "過学習防止・自作初見枠",
+          "problem_id": "ext_cses_2187",
+          "title": "初見オリジナル演習（Diff 1700相当）",
+          "difficulty": 1700,
+          "diff_label": "AI査定 1700",
+          "ai_reason": "現代ABC-F入門相当（知識:中 / 考察:高 / 実装:軽）。条件を満たす経路の言い換えと不正ケース引き算で1700前後。",
+          "color": "自作初見",
+          "band": "自作初見",
+          "url": "",
+          "reason": "元ネタ・サイト名完全非公開のブラインド自作初見枠（AC後に着想元を公開・ローカルC++ジャッジでAC判定）",
+          "tags": [
+            "自作初見",
+            "過学習防止"
+          ],
+          "target_min": 25,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "anti_overfit",
+            "focus": "balanced"
+          }
+        }
+      ]
     }
   },
   "sr_schedule": {
