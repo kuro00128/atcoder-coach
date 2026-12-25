@@ -2120,6 +2120,136 @@
           }
         }
       ]
+    },
+    "2026-12-26": {
+      "date": "2026-12-26",
+      "weekday": 5,
+      "weekday_ja": "土",
+      "theme_title": "ABC本番 ＆ 即日1問復習デー",
+      "theme_desc": "本番前の5分脳慣らし＋本番終了後の熱が冷めないうちにD〜F未ACを1問回収",
+      "mode": "standard",
+      "mode_label": "標準 (2h)",
+      "focus": "balanced",
+      "focus_label": "バランス（通常）",
+      "total_target_min": 85,
+      "generated_at_jst": "2026-12-26 07:33 JST",
+      "practice_profile": {
+        "weak_tags": [
+          "TLE/REあり",
+          "実装で詰まった",
+          "一発AC",
+          "WAあり"
+        ],
+        "diff_bias": 0,
+        "feedback_count": 0,
+        "summary_note": "弱点補強: TLE/REあり・実装で詰まった・一発AC"
+      },
+      "items": [
+        {
+          "slot_id": "dm-0",
+          "kind": "reac",
+          "role": "有益な既AC復習（SR対象）",
+          "problem_id": "abc487_e",
+          "title": "E. D//v//sible",
+          "difficulty": 1527,
+          "color": "水",
+          "band": "ABC-E/F",
+          "url": "https://atcoder.jp/contests/abc487/tasks/abc487_e",
+          "reason": "レビュー対象(苦戦AC) / 初回ACまで2WA / 最終ACから21日経過",
+          "tags": [
+            "数学",
+            "整数論",
+            "二分探索"
+          ],
+          "target_min": 20,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "reac",
+            "focus": "balanced"
+          }
+        },
+        {
+          "slot_id": "dm-1",
+          "kind": "unsolved",
+          "role": "本番前ウォームアップ（茶〜緑）",
+          "problem_id": "abc015_3",
+          "title": "C. 高橋くんのバグ探し",
+          "difficulty": 912,
+          "color": "緑",
+          "band": "ABC-C/D",
+          "url": "https://atcoder.jp/contests/abc015/tasks/abc015_3",
+          "reason": "今日のテーマ『本番前ウォームアップ（茶〜緑）』（Diff 974 緑）",
+          "tags": [],
+          "target_min": 10,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "unsolved",
+            "focus": "balanced",
+            "role": "本番前ウォームアップ（茶〜緑）",
+            "min_diff": 600,
+            "max_diff": 1050,
+            "series": "abc",
+            "target_min": 10
+          }
+        },
+        {
+          "slot_id": "dm-2",
+          "kind": "unsolved",
+          "role": "直近ABC D〜F 回収",
+          "problem_id": "abc488_f",
+          "title": "F. Visible Numbers",
+          "difficulty": 2034,
+          "color": "黄",
+          "band": "ABC-E/F",
+          "url": "https://atcoder.jp/contests/abc488/tasks/abc488_f",
+          "reason": "直近の本番取りこぼし（未AC優先回収）",
+          "tags": [],
+          "target_min": 30,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "unsolved",
+            "focus": "balanced",
+            "role": "直近ABC D〜F 回収",
+            "min_diff": 1200,
+            "max_diff": 1850,
+            "prefer_recent": true,
+            "target_min": 30
+          }
+        },
+        {
+          "slot_id": "dm-3",
+          "kind": "anti_overfit",
+          "site": "自作初見",
+          "role": "過学習防止・自作初見枠",
+          "problem_id": "ext_cses_1686",
+          "title": "初見オリジナル演習（Diff 1650相当）",
+          "difficulty": 1650,
+          "diff_label": "AI査定 1650",
+          "ai_reason": "現代ABC-E上位〜F入門相当（知識:中 / 考察:中 / 実装:中）。有向グラフのサイクル縮約とDAG上DPで1650前後。",
+          "color": "自作初見",
+          "band": "自作初見",
+          "url": "",
+          "reason": "元ネタ・サイト名完全非公開のブラインド自作初見枠（AC後に着想元を公開・ローカルC++ジャッジでAC判定）",
+          "tags": [
+            "自作初見",
+            "過学習防止"
+          ],
+          "target_min": 25,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "anti_overfit",
+            "focus": "balanced"
+          }
+        }
+      ]
     }
   },
   "sr_schedule": {
