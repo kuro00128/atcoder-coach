@@ -923,13 +923,13 @@
     .diff-pill-blue  { background: rgba(0, 0, 255, 0.11); color: #1d4ed8; border: 1px solid rgba(29, 78, 216, 0.35); }
     .diff-pill-yellow{ background: rgba(202, 138, 4, 0.16); color: #a16207; border: 1px solid rgba(202, 138, 4, 0.45); }
   
-    /* Bulletproof iOS WKWebView / Safari Horizontal Overflow Lock */
+    /* Bulletproof Mobile + Desktop Horizontal Overflow Lock (v2.1) */
     *, *::before, *::after {
       box-sizing: border-box;
     }
     html, body {
       width: 100% !important;
-      max-width: 100vw !important;
+      max-width: 100% !important;
       overflow-x: clip !important;
       position: relative;
       margin: 0;
@@ -939,39 +939,95 @@
       max-width: 32rem;
       overflow-x: clip;
     }
-    .card {
+    .card, .card-surface {
       max-width: 100%;
       overflow-x: clip;
     }
-    .course-md, .rich-prose, #course-mini-list, #think-card, #article-reader {
+    .course-md, .rich-prose, #course-mini-list, #think-card, #think-problem-card, #article-reader, #article-reader-panel, #puzzle-card {
       max-width: 100%;
       min-width: 0;
     }
     .course-md .md-table-wrap,
     .course-md .md-code-box,
     .course-md .md-math-block,
+    .svg-diagram-box,
     .course-md .svg-diagram-box,
     .course-md pre.md-code-pre,
-    .code-panel {
-      max-width: 100%;
+    .code-panel,
+    #art-code,
+    .diagram-box {
+      max-width: 100% !important;
       width: 100%;
       box-sizing: border-box;
     }
+    .svg-diagram-box,
     .course-md .svg-diagram-box {
-      overflow-x: hidden;
+      overflow-x: hidden !important;
     }
-    .course-md .svg-diagram-box svg {
+    .svg-diagram-box svg,
+    .course-md .svg-diagram-box svg,
+    #art-svg-wrap svg {
       width: 100% !important;
       max-width: 100% !important;
       height: auto !important;
+      display: block;
     }
-    .course-md .katex-display, .rich-prose .katex-display {
+    /* Wrap code cleanly on mobile so horizontal scrolling is unnecessary */
+    .course-md pre.md-code-pre,
+    #art-code,
+    .code-panel,
+    .code-line {
+      white-space: pre-wrap !important;
+      overflow-wrap: anywhere !important;
+      word-break: break-word !important;
+      overflow-x: hidden !important;
+    }
+    .diagram-box:not(#art-code) {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      overflow-x: auto;
+    }
+    @media (max-width: 560px) {
+      .course-md .md-table-wrap {
+        overflow-x: hidden !important;
+        max-width: 100% !important;
+      }
+      .course-md .md-table-wrap:not(.is-wide-table) table {
+        table-layout: fixed !important;
+        width: 100% !important;
+      }
+      .course-md .katex-display .katex,
+      .rich-prose .katex-display .katex,
+      .math-display-box .katex {
+        font-size: clamp(12px, 3.3vw, 15.5px) !important;
+      }
+    }
+    .course-md .katex-display, .rich-prose .katex-display, .math-display-box .katex-display {
       max-width: 100%;
       overflow-x: auto;
       overflow-y: hidden;
     }
+    .yellow-later-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: rgba(234, 179, 8, 0.18);
+      color: #a16207;
+      border: 1px solid rgba(202, 138, 4, 0.45);
+      line-height: 1.3;
+      white-space: nowrap;
+    }
+    html.dark .yellow-later-pill {
+      background: rgba(234, 179, 8, 0.22);
+      color: #fde047;
+      border-color: rgba(250, 204, 21, 0.45);
+    }
     #toast {
-      max-width: calc(100vw - 24px);
+      max-width: calc(100% - 24px);
       overflow: hidden;
       text-overflow: ellipsis;
     }
@@ -988,7 +1044,7 @@
         <span class="inline-flex items-center justify-center w-8 h-8 rounded-lg font-bold text-sm shrink-0" style="background: var(--accent-soft); color: var(--accent-text);">⚡</span>
         <div class="min-w-0">
           <h1 class="text-sm font-bold leading-tight truncate">AtCoder Pocket Tactics</h1>
-          <p class="text-[11px] leading-tight" style="color: var(--text-muted);" id="hud-sub">青→黄 1分考察・バグ行・Anki</p>
+          <p class="text-[11px] leading-tight" style="color: var(--text-muted);" id="hud-sub">青→黄 1分考察・バグ行・Anki・v2.1</p>
         </div>
       </div>
 
@@ -1009,8 +1065,9 @@
     </div>
 
     <!-- Category Filter Row -->
-    <nav class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-2.5 mb-2" id="filter-bar" aria-label="カテゴリ切替">
+    <nav class="flex flex-wrap items-center gap-1.5 pb-2.5 mb-2" id="filter-bar" aria-label="カテゴリ切替">
       <button type="button" class="chip active" data-filter="all" id="chip-deck-all">すべて</button>
+      <button type="button" class="chip" data-filter="core_blue" id="chip-deck-core">🎯 青まで優先</button>
       <button type="button" class="chip" data-filter="due">復習キュー (<span id="due-count">0</span>)</button>
       <button type="button" class="chip" data-filter="bugline">🐛 バグ探し (<span id="bugline-count">40</span>)</button>
       <button type="button" class="chip" data-filter="interval">区間・走査</button>
@@ -1045,6 +1102,7 @@
           <span id="badge-type" class="text-[11px] font-bold px-2 py-0.5 rounded-md"></span>
           <span id="badge-cat" class="text-[11px] font-semibold px-2 py-0.5 rounded-md" style="background: var(--bg-subtle); color: var(--text-muted); border: 1px solid var(--border-main);"></span>
           <span id="badge-diff" class="text-[11px] font-semibold px-2 py-0.5 rounded-md" style="background: var(--bg-subtle); color: var(--text-muted);"></span>
+          <span id="badge-yellow-later" class="yellow-later-pill hidden">🟡 黄帯・後回しOK</span>
         </div>
         <span id="badge-srs" class="text-[11px] font-medium" style="color: var(--text-muted);">新規</span>
       </div>
@@ -1142,8 +1200,9 @@
 
         <input id="article-search" type="search" placeholder="🔍 アルゴリズム名・キーワードで検索（例: 離散対数, HLD, DP）" class="w-full rounded-xl px-3.5 py-2.5 text-[13.5px] mb-2.5 border outline-none" style="background: var(--bg-card); border-color: var(--border-strong); color: var(--text-main);" />
 
-        <div id="article-cat-bar" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-2.5 mb-2">
+        <div id="article-cat-bar" class="flex flex-wrap items-center gap-1.5 pb-2.5 mb-2">
           <button type="button" class="chip active" data-acat="all" id="chip-art-all">すべて</button>
+          <button type="button" class="chip" data-acat="core_blue" id="chip-art-core">🎯 青まで優先</button>
           <button type="button" class="chip" data-acat="bookmark">★ ブックマーク</button>
           <button type="button" class="chip" data-acat="unread">未読のみ</button>
           <button type="button" class="chip" data-acat="fuzzy">あやふや</button>
@@ -1170,6 +1229,7 @@
           <div class="flex items-center gap-1.5 flex-wrap mb-2.5">
             <span id="art-cat" class="text-[11px] font-bold px-2 py-0.5 rounded-md" style="background: var(--accent-soft); color: var(--accent-text);"></span>
             <span id="art-diff" class="text-[11px] font-semibold px-2 py-0.5 rounded-md" style="background: var(--bg-subtle); color: var(--text-muted);"></span>
+            <span id="art-yellow-later" class="yellow-later-pill hidden">🟡 黄帯・後回しOK</span>
             <button id="btn-art-bookmark" type="button" class="text-[11px] font-bold px-2.5 py-0.5 rounded-md ml-auto border cursor-pointer transition" style="background: var(--bg-subtle); border-color: var(--border-strong); color: var(--text-muted);" title="ブックマーク登録">☆ ブックマーク</button>
             <span id="art-status-badge" class="text-[11px] font-semibold px-2 py-0.5 rounded-md" style="background: var(--bg-subtle); color: var(--text-muted);">未読</span>
           </div>
@@ -1303,7 +1363,7 @@
 
         <input id="course-search" type="search" placeholder="🔍 講座・章・キーワードで検索（例: 幾何, 外積, 遅延セグ木, ピック）" class="w-full rounded-xl px-3.5 py-2.5 text-[13.5px] mb-2.5 border outline-none" style="background: var(--bg-card); border-color: var(--border-strong); color: var(--text-main);" />
 
-        <div id="course-cat-bar" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-2.5 mb-2">
+        <div id="course-cat-bar" class="flex flex-wrap items-center gap-1.5 pb-2.5 mb-2">
           <button type="button" class="chip active" data-ccat="all" id="chip-course-all">すべて</button>
           <button type="button" class="chip" data-ccat="core_blue" id="chip-course-core">🎯 青まで優先</button>
           <button type="button" class="chip" data-ccat="unread">未読のみ</button>
@@ -1384,8 +1444,9 @@
           <button id="btn-think-list-toggle" type="button" class="text-[11.5px] font-bold px-2.5 py-1.5 rounded-xl border cursor-pointer ml-auto" style="background: var(--bg-subtle); border-color: var(--border-strong); color: var(--text-main); touch-action: manipulation;">📋 一覧</button>
         </div>
 
-        <div id="think-diff-bar" class="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+        <div id="think-diff-bar" class="flex flex-wrap items-center gap-1.5 pb-0.5">
           <button type="button" class="chip active" data-tband="all" id="chip-think-all">すべて</button>
+          <button type="button" class="chip" data-tband="core_blue" id="chip-think-core">🎯 青まで優先</button>
           <button type="button" class="chip" data-tband="arc">🔥 ARC純粋 (82)</button>
           <button type="button" class="chip" data-tband="unseen">未着手</button>
           <button type="button" class="chip" data-tband="rev">🔁 要復習</button>
@@ -1940,9 +2001,19 @@
       return arr;
     }
 
+    function isYellowBandDiff(diffStr, explicitFlag) {
+      if (explicitFlag) return true;
+      const s = String(diffStr || '');
+      if (s.includes('黄')) return true;
+      const nums = s.match(/\d{3,4}/g);
+      if (nums && nums.some(n => Number(n) >= 2000)) return true;
+      return false;
+    }
+
     function buildQueue(forceShuffle = false) {
       let filtered = deck.filter(c => {
         if (currentFilter === 'all') return true;
+        if (currentFilter === 'core_blue') return !isYellowBandDiff(c.diff, c.yellow_later);
         if (currentFilter === 'due') return isDue(c.id);
         if (currentFilter === 'bugline') return c.type === 'bugline';
         return c.category === currentFilter;
@@ -2057,6 +2128,8 @@
 
       document.getElementById('badge-cat').textContent = card.categoryLabel;
       document.getElementById('badge-diff').textContent = card.diff;
+      const ylDrill = document.getElementById('badge-yellow-later');
+      if (ylDrill) ylDrill.classList.toggle('hidden', !isYellowBandDiff(card.diff, card.yellow_later));
 
       const p = progress[card.id];
       const srsEl = document.getElementById('badge-srs');
@@ -2555,6 +2628,7 @@
       const q = articleQuery.trim().toLowerCase();
       return ARTICLES.filter(a => {
         const st = readLessons[a.id]; // 'ok' | 'fuzzy' | true | undefined
+        if (articleFilter === 'core_blue' && isYellowBandDiff(a.diff, a.yellow_later)) return false;
         if (articleFilter === 'bookmark' && !bookmarkedArticles[a.id]) return false;
         if (articleFilter === 'unread' && st) return false;
         if (articleFilter === 'fuzzy' && st !== 'fuzzy') return false;
@@ -2609,9 +2683,13 @@
         const starBadge = bookmarkedArticles[a.id]
           ? `<span class="text-[11px] font-bold px-1.5 py-0.5 rounded-full shrink-0" style="background: rgba(245,158,11,0.16); color: #d97706;">★</span>`
           : '';
+        const ylArt = isYellowBandDiff(a.diff, a.yellow_later) ? `<span class="yellow-later-pill">🟡 黄帯・後回しOK</span>` : '';
         btn.innerHTML = `
-          <div class="flex items-center justify-between gap-2 mb-1">
-            <span class="text-[11px] font-semibold" style="color: var(--accent-text);">${escapeHtml(a.catLabel)} · ${escapeHtml(a.diff)}</span>
+          <div class="flex items-center justify-between gap-2 mb-1 flex-wrap">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="text-[11px] font-semibold" style="color: var(--accent-text);">${escapeHtml(a.catLabel)} · ${escapeHtml(a.diff)}</span>
+              ${ylArt}
+            </div>
             <div class="flex items-center gap-1 shrink-0">${starBadge}${badge}</div>
           </div>
           <div class="text-[14px] font-bold leading-snug mb-1">${formatInlineRich(a.title)}</div>
@@ -2713,6 +2791,8 @@
       document.getElementById('art-pos-label').textContent = `${idx + 1} / ${ARTICLES.length}`;
       document.getElementById('art-cat').textContent = a.catLabel;
       document.getElementById('art-diff').textContent = a.diff;
+      const ylArtReader = document.getElementById('art-yellow-later');
+      if (ylArtReader) ylArtReader.classList.toggle('hidden', !isYellowBandDiff(a.diff, a.yellow_later));
       document.getElementById('art-title').innerHTML = formatInlineRich(a.title);
       document.getElementById('art-summary').innerHTML = formatInlineRich(a.summary);
       document.getElementById('art-problem').innerHTML = renderRichText(a.problem);
@@ -2939,7 +3019,7 @@
       const q = courseQuery.trim().toLowerCase();
       return COURSE_LECTURES.filter(c => {
         const st = courseReadState[c.id] || 'unread';
-        if (courseCatFilter === 'core_blue' && c.yellow_later) return false;
+        if (courseCatFilter === 'core_blue' && isYellowBandDiff(c.diff_range, c.yellow_later)) return false;
         if (courseCatFilter === 'unread' && st === 'ok') return false;
         if (courseCatFilter === 'fuzzy' && st !== 'fuzzy') return false;
         if (!['all', 'core_blue', 'unread', 'fuzzy'].includes(courseCatFilter) && c.cat_key !== courseCatFilter) return false;
@@ -3002,7 +3082,7 @@
                 ${badge}
               </div>
               <div class="flex items-center gap-2 text-[11.5px] flex-wrap" style="color: var(--text-muted);">
-                ${c.yellow_later ? `<span class="text-[10.5px] font-bold px-1.5 py-0.5 rounded" style="background: rgba(234,179,8,0.16); color: #b45309; border: 1px solid rgba(234,179,8,0.4);">🟡 黄帯・後回しOK</span>` : ''}
+                ${isYellowBandDiff(c.diff_range, c.yellow_later) ? `<span class="yellow-later-pill">🟡 黄帯・後回しOK</span>` : ''}
                 <span>${escapeHtml(c.diff_range)}</span>
                 <span>・</span>
                 <span>収録 ${c.problems.length}問</span>
@@ -3307,7 +3387,7 @@
       updateCourseSpoilerBtn();
       document.getElementById('course-pos-label').textContent = `${idx + 1} / ${COURSE_LECTURES.length}`;
       document.getElementById('cr-course-badge').textContent = c.course_title;
-      document.getElementById('cr-diff-badge').textContent = c.yellow_later ? `${c.diff_range} ｜ 🟡 黄帯・後回しOK` : c.diff_range;
+      document.getElementById('cr-diff-badge').textContent = isYellowBandDiff(c.diff_range, c.yellow_later) ? `${c.diff_range} ｜ 🟡 黄帯・後回しOK` : c.diff_range;
       document.getElementById('cr-title').innerHTML = formatInlineRich(c.ch_title);
       const _readMin = c.read_min || Math.max(3, Math.round(((c.lecture_md || c.lecture || '').length) / 450));
       document.getElementById('cr-meta').textContent = `収録 ${c.problems.length}問 ・ 読了目安 約${_readMin}分`;
@@ -3560,7 +3640,8 @@
     function getFilteredThinkProblems() {
       return THINK_PROBLEMS.filter(p => {
         const st = thinkState.ratings[p.id];
-        if (thinkBandFilter === 'arc' && !String(p.topic || '').startsWith('ARC・')) return false;
+        if (thinkBandFilter === 'core_blue' && p.band === 'yellow') return false;
+        else if (thinkBandFilter === 'arc' && !String(p.topic || '').startsWith('ARC・')) return false;
         else if (thinkBandFilter === 'unseen' && st) return false;
         else if (thinkBandFilter === 'rev' && st !== 'rev') return false;
         else if (['brown', 'green', 'cyan', 'blue', 'yellow'].includes(thinkBandFilter) && p.band !== thinkBandFilter) return false;
@@ -3640,12 +3721,18 @@
     function syncDynamicChipCounts() {
       const deckAll = document.getElementById('chip-deck-all');
       if (deckAll) deckAll.textContent = `すべて (${deck.length})`;
+      const deckCore = document.getElementById('chip-deck-core');
+      if (deckCore) deckCore.textContent = `🎯 青まで優先 (${deck.filter(x => !isYellowBandDiff(x.diff, x.yellow_later)).length})`;
       const artAll = document.getElementById('chip-art-all');
       if (artAll) artAll.textContent = `すべて (${ARTICLES.length})`;
+      const artCore = document.getElementById('chip-art-core');
+      if (artCore) artCore.textContent = `🎯 青まで優先 (${ARTICLES.filter(x => !isYellowBandDiff(x.diff, x.yellow_later)).length})`;
       const cAll = document.getElementById('chip-course-all');
       if (cAll) cAll.textContent = `すべて (${COURSE_LECTURES.length})`;
       const cCore = document.getElementById('chip-course-core');
-      if (cCore) cCore.textContent = `🎯 青まで優先 (${COURSE_LECTURES.filter(x => !x.yellow_later).length})`;
+      if (cCore) cCore.textContent = `🎯 青まで優先 (${COURSE_LECTURES.filter(x => !isYellowBandDiff(x.diff_range, x.yellow_later)).length})`;
+      const tCore = document.getElementById('chip-think-core');
+      if (tCore) tCore.textContent = `🎯 青まで優先 (${THINK_PROBLEMS.filter(x => x.band !== 'yellow').length})`;
       const cLabels = {
         geo: '📐 幾何', ds: '🌲 データ構造・区間', dp: '🔢 数え上げ A〜C',
         arc: '💡 ARC純粋考察', nt: '🧮 整数論 A〜C', str: '🔤 文字列',
@@ -3704,7 +3791,7 @@
         diffPill.className = `text-[11px] font-bold px-2 py-0.5 rounded-md ${bm.cls}`;
         diffPill.style.background = '';
         diffPill.style.color = '';
-        diffPill.textContent = `${bm.label} Diff ~${p.diff}`;
+        diffPill.textContent = p.band === 'yellow' ? `🟡 黄帯 Diff ~${p.diff}（後回しOK）` : `${bm.label} Diff ~${p.diff}`;
         genrePill.textContent = p.genre;
       }
 
