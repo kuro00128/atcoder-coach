@@ -2250,6 +2250,132 @@
           }
         }
       ]
+    },
+    "2026-12-27": {
+      "date": "2026-12-27",
+      "weekday": 6,
+      "weekday_ja": "日",
+      "theme_title": "ARC・青上位〜黄入門 考察デー",
+      "theme_desc": "まとまった時間を活かして ARC / 青上位(1750–2100) で考察力と発想の幅を広げる",
+      "mode": "standard",
+      "mode_label": "標準 (2h)",
+      "focus": "balanced",
+      "focus_label": "バランス（通常）",
+      "total_target_min": 135,
+      "generated_at_jst": "2026-12-27 06:29 JST",
+      "practice_profile": {
+        "weak_tags": [
+          "TLE/REあり",
+          "実装で詰まった",
+          "一発AC",
+          "WAあり"
+        ],
+        "diff_bias": 0,
+        "feedback_count": 0,
+        "summary_note": "弱点補強: TLE/REあり・実装で詰まった・一発AC"
+      },
+      "items": [
+        {
+          "slot_id": "dm-0",
+          "kind": "reac",
+          "role": "有益な既AC復習（SR対象）",
+          "problem_id": "abc403_f",
+          "title": "F. Shortest One Formula",
+          "difficulty": 1733,
+          "color": "青",
+          "band": "ABC-E/F",
+          "url": "https://atcoder.jp/contests/abc403/tasks/abc403_f",
+          "reason": "初回ACまで2WA / 初回AC所要26分 / 最終ACから58日経過",
+          "tags": [],
+          "target_min": 25,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "reac",
+            "focus": "balanced"
+          }
+        },
+        {
+          "slot_id": "dm-1",
+          "kind": "unsolved",
+          "role": "ARC 考察トレーニング",
+          "problem_id": "arc145_c",
+          "title": "C. Split and Maximize",
+          "difficulty": 1697,
+          "color": "青",
+          "band": "ARC-C/D",
+          "url": "https://atcoder.jp/contests/arc145/tasks/arc145_c",
+          "reason": "今日のテーマ『ARC 考察トレーニング』（Diff 1697 青）",
+          "tags": [],
+          "target_min": 40,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "unsolved",
+            "focus": "balanced",
+            "role": "ARC 考察トレーニング",
+            "min_diff": 1500,
+            "max_diff": 1950,
+            "series": "arc",
+            "target_min": 40
+          }
+        },
+        {
+          "slot_id": "dm-2",
+          "kind": "unsolved",
+          "role": "青上位〜黄入門チャレンジ（全コンテスト）",
+          "problem_id": "abc299_g",
+          "title": "G. Minimum Permutation",
+          "difficulty": 2066,
+          "color": "黄",
+          "band": "ABC-G+",
+          "url": "https://atcoder.jp/contests/abc299/tasks/abc299_g",
+          "reason": "Attempted未回収の優先消化（青上位〜黄入門チャレンジ（全コンテスト））",
+          "tags": [],
+          "target_min": 45,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "unsolved",
+            "focus": "balanced",
+            "role": "青上位〜黄入門チャレンジ（全コンテスト）",
+            "min_diff": 1800,
+            "max_diff": 2120,
+            "series": "all",
+            "target_min": 45
+          }
+        },
+        {
+          "slot_id": "dm-3",
+          "kind": "anti_overfit",
+          "site": "自作初見",
+          "role": "過学習防止・自作初見枠",
+          "problem_id": "ext_cses_1133",
+          "title": "初見オリジナル演習（Diff 1500相当）",
+          "difficulty": 1500,
+          "diff_label": "AI査定 1500",
+          "ai_reason": "現代ABC-E下位相当（知識:標準 / 考察:中 / 実装:中）。木上の集約を全頂点分まとめて求める設計力で1500前後。",
+          "color": "自作初見",
+          "band": "自作初見",
+          "url": "",
+          "reason": "元ネタ・サイト名完全非公開のブラインド自作初見枠（AC後に着想元を公開・ローカルC++ジャッジでAC判定）",
+          "tags": [
+            "自作初見",
+            "過学習防止"
+          ],
+          "target_min": 25,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "anti_overfit",
+            "focus": "balanced"
+          }
+        }
+      ]
     }
   },
   "sr_schedule": {

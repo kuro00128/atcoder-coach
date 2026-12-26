@@ -1,5 +1,31 @@
 [
   {
+    "id": "rq-abc490_e-81708522",
+    "detected_at": "2026-12-27 06:29 JST",
+    "submitted_at": "2026-12-26 22:27 JST",
+    "submitted_epoch": 1798291668,
+    "problem_id": "abc490_e",
+    "title": "E. Buying in Bulk, Little by Little",
+    "difficulty": 1453,
+    "color": "水",
+    "problem_url": "https://atcoder.jp/contests/abc490/tasks/abc490_e",
+    "category": "苦戦AC",
+    "reasons": [
+      "苦戦AC (所要 34分)"
+    ],
+    "wa_count": 1,
+    "elapsed_sec": 2079,
+    "anchor_submission_id": 81708522,
+    "latest_non_ac_submission_id": 81699718,
+    "latest_non_ac_url": "https://atcoder.jp/contests/abc490/submissions/81699718",
+    "ac_submission_id": 81708522,
+    "ac_url": "https://atcoder.jp/contests/abc490/submissions/81708522",
+    "status": "pending",
+    "reviewed_at": null,
+    "user_comments": [],
+    "feedback": null
+  },
+  {
     "id": "rq-abc262_f-81658916",
     "detected_at": "2026-12-26 07:33 JST",
     "submitted_at": "2026-12-25 23:01 JST",
