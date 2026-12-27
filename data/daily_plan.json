@@ -2376,6 +2376,135 @@
           }
         }
       ]
+    },
+    "2026-12-28": {
+      "date": "2026-12-28",
+      "weekday": 0,
+      "weekday_ja": "月",
+      "theme_title": "週末復習・苦戦回収デー",
+      "theme_desc": "土曜ABCの取りこぼし回収と、過去苦戦した既AC問題の再定着を最優先",
+      "mode": "standard",
+      "mode_label": "標準 (2h)",
+      "focus": "balanced",
+      "focus_label": "バランス（通常）",
+      "total_target_min": 105,
+      "generated_at_jst": "2026-12-28 06:57 JST",
+      "practice_profile": {
+        "weak_tags": [
+          "TLE/REあり",
+          "実装で詰まった",
+          "一発AC",
+          "WAあり"
+        ],
+        "diff_bias": 0,
+        "feedback_count": 0,
+        "summary_note": "弱点補強: TLE/REあり・実装で詰まった・一発AC"
+      },
+      "items": [
+        {
+          "slot_id": "dm-0",
+          "kind": "reac",
+          "role": "有益な既AC復習（SR対象）",
+          "problem_id": "abc403_f",
+          "title": "F. Shortest One Formula",
+          "difficulty": 1733,
+          "color": "青",
+          "band": "ABC-E/F",
+          "url": "https://atcoder.jp/contests/abc403/tasks/abc403_f",
+          "reason": "初回ACまで2WA / 初回AC所要26分 / 最終ACから59日経過",
+          "tags": [],
+          "target_min": 25,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "reac",
+            "focus": "balanced"
+          }
+        },
+        {
+          "slot_id": "dm-1",
+          "kind": "unsolved",
+          "role": "直近取りこぼし/Attempted回収",
+          "problem_id": "abc488_f",
+          "title": "F. Visible Numbers",
+          "difficulty": 2034,
+          "color": "黄",
+          "band": "ABC-E/F",
+          "url": "https://atcoder.jp/contests/abc488/tasks/abc488_f",
+          "reason": "直近の本番取りこぼし（未AC優先回収）",
+          "tags": [],
+          "target_min": 30,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "unsolved",
+            "focus": "balanced",
+            "role": "直近取りこぼし/Attempted回収",
+            "min_diff": 1100,
+            "max_diff": 1850,
+            "prefer_recent": true,
+            "target_min": 30
+          }
+        },
+        {
+          "slot_id": "dm-2",
+          "kind": "unsolved",
+          "role": "水〜青下位 補強（全コンテスト）",
+          "problem_id": "tdpc_knapsack",
+          "title": "H. ナップザック",
+          "difficulty": null,
+          "color": "未設定",
+          "band": "TDPC-H",
+          "url": "https://atcoder.jp/contests/tdpc/tasks/tdpc_knapsack",
+          "reason": "Attempted未回収の優先消化（水〜青下位 補強（全コンテスト））",
+          "tags": [
+            "DP"
+          ],
+          "target_min": 25,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "unsolved",
+            "focus": "balanced",
+            "role": "水〜青下位 補強（全コンテスト）",
+            "min_diff": 1350,
+            "max_diff": 1750,
+            "series": "all",
+            "prefer_recent": false,
+            "target_min": 25
+          }
+        },
+        {
+          "slot_id": "dm-3",
+          "kind": "anti_overfit",
+          "site": "自作初見",
+          "role": "過学習防止・自作初見枠",
+          "problem_id": "ext_cf_1349a",
+          "title": "初見オリジナル演習（Diff 1500相当）",
+          "difficulty": 1500,
+          "diff_label": "AI査定 1500",
+          "ai_reason": "現代ABC-E下位相当（知識:標準 / 考察:中 / 実装:中）。素因数ごとの指数分解による考察力で1500前後。",
+          "color": "自作初見",
+          "band": "自作初見",
+          "url": "",
+          "reason": "元ネタ・サイト名完全非公開のブラインド自作初見枠（AC後に着想元を公開・ローカルC++ジャッジでAC判定）",
+          "tags": [
+            "自作初見",
+            "過学習防止"
+          ],
+          "target_min": 25,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "anti_overfit",
+            "focus": "balanced"
+          }
+        }
+      ]
     }
   },
   "sr_schedule": {

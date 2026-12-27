@@ -1,5 +1,57 @@
 [
   {
+    "id": "rq-abc265_f-81725201",
+    "detected_at": "2026-12-28 06:57 JST",
+    "submitted_at": "2026-12-27 20:49 JST",
+    "submitted_epoch": 1798372196,
+    "problem_id": "abc265_f",
+    "title": "F. Manhattan Cafe",
+    "difficulty": 2290,
+    "color": "黄",
+    "problem_url": "https://atcoder.jp/contests/abc265/tasks/abc265_f",
+    "category": "高難度AC",
+    "reasons": [
+      "高難度AC (Diff 2290 黄)"
+    ],
+    "wa_count": 0,
+    "elapsed_sec": 0,
+    "anchor_submission_id": 81725201,
+    "latest_non_ac_submission_id": null,
+    "latest_non_ac_url": null,
+    "ac_submission_id": 81725201,
+    "ac_url": "https://atcoder.jp/contests/abc265/submissions/81725201",
+    "status": "pending",
+    "reviewed_at": null,
+    "user_comments": [],
+    "feedback": null
+  },
+  {
+    "id": "rq-abc263_f-81718242",
+    "detected_at": "2026-12-28 06:57 JST",
+    "submitted_at": "2026-12-27 11:11 JST",
+    "submitted_epoch": 1798337502,
+    "problem_id": "abc263_f",
+    "title": "F. Tournament",
+    "difficulty": 2066,
+    "color": "黄",
+    "problem_url": "https://atcoder.jp/contests/abc263/tasks/abc263_f",
+    "category": "高難度AC",
+    "reasons": [
+      "高難度AC (Diff 2066 黄)"
+    ],
+    "wa_count": 0,
+    "elapsed_sec": 0,
+    "anchor_submission_id": 81718242,
+    "latest_non_ac_submission_id": null,
+    "latest_non_ac_url": null,
+    "ac_submission_id": 81718242,
+    "ac_url": "https://atcoder.jp/contests/abc263/submissions/81718242",
+    "status": "pending",
+    "reviewed_at": null,
+    "user_comments": [],
+    "feedback": null
+  },
+  {
     "id": "rq-abc490_e-81708522",
     "detected_at": "2026-12-27 06:29 JST",
     "submitted_at": "2026-12-26 22:27 JST",
