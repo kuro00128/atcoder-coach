@@ -1,5 +1,57 @@
 [
   {
+    "id": "rq-abc272_f-81735394",
+    "detected_at": "2026-12-29 10:33 JST",
+    "submitted_at": "2026-12-28 18:18 JST",
+    "submitted_epoch": 1798449511,
+    "problem_id": "abc272_f",
+    "title": "F. Two Strings",
+    "difficulty": 2238,
+    "color": "黄",
+    "problem_url": "https://atcoder.jp/contests/abc272/tasks/abc272_f",
+    "category": "高難度AC",
+    "reasons": [
+      "高難度AC (Diff 2238 黄)"
+    ],
+    "wa_count": 0,
+    "elapsed_sec": 0,
+    "anchor_submission_id": 81735394,
+    "latest_non_ac_submission_id": null,
+    "latest_non_ac_url": null,
+    "ac_submission_id": 81735394,
+    "ac_url": "https://atcoder.jp/contests/abc272/submissions/81735394",
+    "status": "pending",
+    "reviewed_at": null,
+    "user_comments": [],
+    "feedback": null
+  },
+  {
+    "id": "rq-abc269_f-81731477",
+    "detected_at": "2026-12-29 10:33 JST",
+    "submitted_at": "2026-12-28 13:46 JST",
+    "submitted_epoch": 1798433200,
+    "problem_id": "abc269_f",
+    "title": "F. Numbered Checker",
+    "difficulty": 1601,
+    "color": "青",
+    "problem_url": "https://atcoder.jp/contests/abc269/tasks/abc269_f",
+    "category": "高難度AC",
+    "reasons": [
+      "高難度AC (Diff 1601 青)"
+    ],
+    "wa_count": 0,
+    "elapsed_sec": 0,
+    "anchor_submission_id": 81731477,
+    "latest_non_ac_submission_id": null,
+    "latest_non_ac_url": null,
+    "ac_submission_id": 81731477,
+    "ac_url": "https://atcoder.jp/contests/abc269/submissions/81731477",
+    "status": "pending",
+    "reviewed_at": null,
+    "user_comments": [],
+    "feedback": null
+  },
+  {
     "id": "rq-abc265_f-81725201",
     "detected_at": "2026-12-28 06:57 JST",
     "submitted_at": "2026-12-27 20:49 JST",

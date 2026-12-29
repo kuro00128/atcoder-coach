@@ -2505,6 +2505,137 @@
           }
         }
       ]
+    },
+    "2026-12-29": {
+      "date": "2026-12-29",
+      "weekday": 1,
+      "weekday_ja": "火",
+      "theme_title": "青Diff主戦場デー（1600〜1900）",
+      "theme_desc": "年度内入青（Rate 1600）に向けた青下位〜中位（ABC-E/F・ARC-B/C）の集中突破",
+      "mode": "standard",
+      "mode_label": "標準 (2h)",
+      "focus": "balanced",
+      "focus_label": "バランス（通常）",
+      "total_target_min": 125,
+      "generated_at_jst": "2026-12-29 10:33 JST",
+      "practice_profile": {
+        "weak_tags": [
+          "TLE/REあり",
+          "実装で詰まった",
+          "一発AC",
+          "WAあり"
+        ],
+        "diff_bias": 0,
+        "feedback_count": 0,
+        "summary_note": "弱点補強: TLE/REあり・実装で詰まった・一発AC"
+      },
+      "items": [
+        {
+          "slot_id": "dm-0",
+          "kind": "reac",
+          "role": "有益な既AC復習（SR対象）",
+          "problem_id": "abc403_f",
+          "title": "F. Shortest One Formula",
+          "difficulty": 1733,
+          "color": "青",
+          "band": "ABC-E/F",
+          "url": "https://atcoder.jp/contests/abc403/tasks/abc403_f",
+          "reason": "初回ACまで2WA / 初回AC所要26分 / 最終ACから60日経過",
+          "tags": [],
+          "target_min": 25,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "reac",
+            "focus": "balanced"
+          }
+        },
+        {
+          "slot_id": "dm-1",
+          "kind": "unsolved",
+          "role": "青Diff 主戦場（ABC-E/F）",
+          "problem_id": "abc207_e",
+          "title": "E. Mod i",
+          "difficulty": 1820,
+          "color": "青",
+          "band": "ABC-E/F",
+          "url": "https://atcoder.jp/contests/abc207/tasks/abc207_e",
+          "reason": "今日のテーマ『青Diff 主戦場（ABC-E/F）』（Diff 1759 青）",
+          "tags": [],
+          "target_min": 35,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "unsolved",
+            "focus": "balanced",
+            "role": "青Diff 主戦場（ABC-E/F）",
+            "min_diff": 1600,
+            "max_diff": 1850,
+            "series": "abc",
+            "target_min": 35
+          }
+        },
+        {
+          "slot_id": "dm-2",
+          "kind": "unsolved",
+          "role": "青上位 ストレッチ（全コンテスト）",
+          "problem_id": "abc438_f",
+          "title": "F. Sum of Mex",
+          "difficulty": 1852,
+          "color": "青",
+          "band": "ABC-E/F",
+          "url": "https://atcoder.jp/contests/abc438/tasks/abc438_f",
+          "reason": "Attempted未回収の優先消化（青上位 ストレッチ（全コンテスト））",
+          "tags": [
+            "木",
+            "LCA",
+            "主客転倒",
+            "MEX"
+          ],
+          "target_min": 40,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "unsolved",
+            "focus": "balanced",
+            "role": "青上位 ストレッチ（全コンテスト）",
+            "min_diff": 1750,
+            "max_diff": 1999,
+            "series": "all",
+            "target_min": 40
+          }
+        },
+        {
+          "slot_id": "dm-3",
+          "kind": "anti_overfit",
+          "site": "自作初見",
+          "role": "過学習防止・自作初見枠",
+          "problem_id": "ext_cses_1190",
+          "title": "初見オリジナル演習（Diff 1550相当）",
+          "difficulty": 1550,
+          "diff_label": "AI査定 1550",
+          "ai_reason": "現代ABC-E中位相当（知識:標準 / 考察:中 / 実装:中）。モノイドの4値設計（全体/左端/右端/最大）で1550前後。",
+          "color": "自作初見",
+          "band": "自作初見",
+          "url": "",
+          "reason": "元ネタ・サイト名完全非公開のブラインド自作初見枠（AC後に着想元を公開・ローカルC++ジャッジでAC判定）",
+          "tags": [
+            "自作初見",
+            "過学習防止"
+          ],
+          "target_min": 25,
+          "done": false,
+          "sr_rating": null,
+          "next_due_date": null,
+          "slot_spec": {
+            "kind": "anti_overfit",
+            "focus": "balanced"
+          }
+        }
+      ]
     }
   },
   "sr_schedule": {
