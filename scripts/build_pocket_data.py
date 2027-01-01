@@ -66,6 +66,11 @@ KNOWN_PROBLEM_SPECS: dict[str, dict[str, Any]] = {
             "各カードの状態は「先手の手札・後手の手札・場」の $3$ 通りしかなく、"
             "1手の操作で手札枚数または手札の最大値が必ず減るため盤面はループしません。"
         ),
+        "whyWrong": (
+            "盤面を `vector<ll>` 3本で値渡しコピーしたり、`std::map<pair<vector<ll>, bool>, bool>` でメモ化すると、"
+            "$3^{12} = 531,441$ 状態に対する赤黒木探索の $\\log$ とヒープ確保の定数倍が重なり TLE します。"
+            "また勝ち手を見つけた後も残りの遷移を最後まで回し続けると実行時間が数倍に膨らみます。"
+        ),
         "core": (
             "全 $K \\le 12$ 枚のカードの所在を $3^K \\le 531,441$ 通りの整数マスク（または `(先手mask, 後手mask)` のビットマスク組）で表すと DAG 上の勝敗判定（AND/OR 木探索）になります。\n"
             "`vector` 値渡しや `std::map` でメモ化すると赤黒木とコピーの定数倍で TLE 危険域に入るため、"
@@ -100,6 +105,10 @@ KNOWN_PROBLEM_SPECS: dict[str, dict[str, Any]] = {
             "`dp[j]` を「現在街 $j$ にいるときの最大収支」とすると、市場 $(T, P)$ での更新箇所は $j = T$ の **1点だけ** です。"
             "$|T - j|$ の絶対値を $j \\le T$ と $j > T$ に分けて変数分離しましょう。"
         ),
+        "whyWrong": (
+            "市場ごとに前回参加した街 $j \\in [1, N]$（または直前の市場 $k' < k$）をすべて走査する素朴 DP は $O(NM)$ または $O(M^2) = 4 \\times 10^{10}$ で TLE します。"
+            "またセグ木初期化で未到達街に `-INF - C * j` を計算して格納すると、`INF` を大きく取った際に負方向へオーバーフローする罠があります。"
+        ),
         "core": (
             "遷移式 $\\max_j (\\text{dp}[j] - C|T - j|) + P$ は、\n"
             "- $j \\le T$ 側：$\\max_{1 \\le j \\le T} (\\text{dp}[j] + Cj) - CT + P$\n"
@@ -133,6 +142,10 @@ KNOWN_PROBLEM_SPECS: dict[str, dict[str, Any]] = {
             "円環上でペア $(a_i, b_i)$ を $1$ 周回すと、「円周上の最短距離 $\\min(d, N - d)$（$d = |b_i - a_i|$）」が同じペア同士が重なります。"
             "特に $N$ が偶数のとき $d = N / 2$ や $d_1 + d_2 = N$ の衝突が起きない配置を考えましょう。"
         ),
+        "whyWrong": (
+            "両端から単純に $(1, N), (2, N-1), \\dots, (M, N+1-M)$（または $(1, N-1), (2, N-2), \\dots$）と組むと WA になります！\n"
+            "**反例（$N = 6, M = 2$）**：$(1, 5)$（差 $4$, 裏差 $2$）と $(2, 4)$（差 $2$, 裏差 $4$）は、$N$ が偶数のとき差がすべて偶数（またはすべて奇数）に偏るため **$d_1 + d_2 = 4 + 2 = 6 = N$ で裏回りの距離が衝突**し、$2$ 周後に同じペアが再戦してしまいます！"
+        ),
         "core": (
             "ペア $(a_i, b_i)$ が生む時計回り・反時計回りの差 $(b_i - a_i) \\bmod N$ と $(a_i - b_i) \\bmod N$ の計 $2M$ 個がすべて相異なれば十分です。\n"
             "制約 $2M + 1 \\le N$ より $M < N / 2$ が常に成り立つため、使う差を **$1, 2, \\dots, M$（すべて $< N/2$）** に揃えれば $d_i + d_j = N$ の裏回り衝突は絶対に起きません！\n"
@@ -165,6 +178,10 @@ KNOWN_PROBLEM_SPECS: dict[str, dict[str, Any]] = {
         "hint1": (
             "まず両端 `dist(1, N)` を $1$ 回聞くだけで $d = y - x$ が確定します。"
             "残りの $\\lceil \\log_2 N \\rceil$ 回で $x$ を二分探索するとき、クエリの片方の端点を **$1$ ではなく $N$ に固定** して `dist(m, N)` を見ると何が起きるでしょうか？"
+        ),
+        "whyWrong": (
+            "左端 $1$ を固定して `dist(1, m)` が $m - 1$ より縮む最小の $m$ を二分探索すると、見つかる境界は $x$ ではなく「ショートカットの折り返し分岐点 $\\lfloor (x + y)/2 \\rfloor + 1$」になるため、"
+            "$d = y - x$ の偶奇による丸めズレや連立方程式の境界ミスが発生しやすくなります。"
         ),
         "core": (
             "1. 最初に `dist(1, N)` を聞くと、$\\text{dist}(1, N) = (N - 1) - (d - 1) = N - d$ より $d = y - x = N - \\text{dist}(1, N)$ が $1$ 回で確定します。\n"
@@ -513,6 +530,15 @@ def _build_cards_from_record(
     else:
         card_type = "giveup"
 
+    why_wrong = _normalize_halfwidth_kana(
+        str(
+            rec.get("whyWrong")
+            or rec.get("why_wrong")
+            or (known.get("whyWrong") if known else "")
+            or ""
+        ).strip()
+    )
+
     base_id = pid if pid.startswith(("wi-", "pf-", "gu-", "bg-", "my-")) else f"my-{pid or abs(hash(title)) % 1000000}"
     main_card: dict[str, Any] = {
         "id": base_id,
@@ -529,6 +555,7 @@ def _build_cards_from_record(
         "constraints": cons,
         "sample": samp,
         "hint1": hint1,
+        "whyWrong": why_wrong,
         "core": core,
         "oneLineRule": one_line,
         "updatedAt": ts_key,
@@ -550,6 +577,7 @@ def _build_cards_from_record(
             wi_stmt = _normalize_halfwidth_kana(wi.strip())
             wi_title = f"{title} [What-if #{idx}]"
             wi_hint = "元の解法がどの制約変化で壊れるかを特定し、計算量を1段落とすデータ構造・言い換えを考えましょう。"
+            wi_why = ""
             wi_core = f"元問題（{title}）からの発展考察：{wi_stmt}"
             wi_rule = one_line
             wi_cons = cons
@@ -562,6 +590,7 @@ def _build_cards_from_record(
                 continue
             wi_title = _normalize_halfwidth_kana(str(wi.get("title") or f"{title} [What-if #{idx}]").strip())
             wi_hint = _normalize_halfwidth_kana(str(wi.get("hint1") or wi.get("hint") or hint1).strip())
+            wi_why = _normalize_halfwidth_kana(str(wi.get("whyWrong") or wi.get("why_wrong") or "").strip())
             wi_core = _clean_markdown_headings(str(wi.get("core") or wi.get("answer") or wi.get("explanation") or core))
             wi_rule = _normalize_halfwidth_kana(
                 str(wi.get("one_line_rule") or wi.get("oneLineRule") or wi.get("rule") or one_line).strip()
@@ -589,6 +618,7 @@ def _build_cards_from_record(
                 "constraints": wi_cons,
                 "sample": wi_samp,
                 "hint1": wi_hint,
+                "whyWrong": wi_why,
                 "core": wi_core,
                 "oneLineRule": wi_rule,
                 "updatedAt": ts_key,
