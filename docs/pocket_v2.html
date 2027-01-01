@@ -257,9 +257,9 @@
     }
 
     .chip {
-      font-size: 12px;
+      font-size: 11.5px;
       font-weight: 700;
-      padding: 6px 11px;
+      padding: 5.5px 8.5px;
       border-radius: 999px;
       border: 1px solid var(--border-strong);
       background-color: var(--bg-card);
@@ -307,18 +307,24 @@
       user-select: none;
     }
     .sample-details > summary::-webkit-details-marker { display: none; }
-    .sample-details > summary::after {
-      content: '▾';
-      font-size: 11px;
+    .sample-chevron {
+      width: 15px;
+      height: 15px;
       color: var(--text-muted);
+      transition: transform 0.15s ease;
+      flex-shrink: 0;
     }
     .sample-details[open] > summary {
       border-bottom: 1px solid var(--border-main);
     }
-    .sample-details[open] > summary::after { content: '▴'; }
+    .sample-details[open] .sample-chevron {
+      transform: rotate(180deg);
+    }
 
     .sample-pre {
       font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-variant-ligatures: none;
+      font-feature-settings: "liga" 0, "calt" 0;
       font-size: 11.8px;
       line-height: 1.48;
       background-color: var(--code-bg);
@@ -489,14 +495,17 @@
         </div>
 
         <!-- AtCoder Format: 制約 -->
-        <div>
+        <div id="constraints-wrap">
           <div class="atcoder-sec-h">制約</div>
           <ul id="card-constraints" class="rich-prose text-[13.5px]"></ul>
         </div>
 
         <!-- AtCoder Format: 折りたたみ 入力例 1 / 出力例 1 -->
         <details id="card-sample-details" class="sample-details">
-          <summary><span>入出力例 1 を確認</span></summary>
+          <summary>
+            <span>入出力例 1 を確認</span>
+            <svg class="sample-chevron" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 7.5L10 12l4.5-4.5"/></svg>
+          </summary>
           <div class="p-2.5 space-y-2">
             <div class="grid grid-cols-2 gap-2">
               <div class="min-w-0">
@@ -701,8 +710,16 @@
       whatif: { label: '🔀 What-if', bg: 'var(--accent-soft)', fg: 'var(--accent-text)' },
       proof:  { label: '⚡ 反例・証明', bg: 'var(--warn-bg)', fg: 'var(--warn-text)' },
       giveup: { label: '🔥 実戦 初見×', bg: 'var(--ng-bg)', fg: 'var(--ng-text)' },
+      review: { label: '📝 実戦 復習', bg: 'var(--bg-subtle)', fg: 'var(--text-main)' },
       bugline:{ label: '🐛 バグ行タップ', bg: 'var(--ok-bg)', fg: 'var(--ok-text)' }
     };
+
+    function getCardBadgeMeta(card) {
+      if (card && card.type === 'giveup' && card.isGiveup === false) {
+        return TYPE_META.review;
+      }
+      return TYPE_META[card?.type] || TYPE_META.whatif;
+    }
 
     let state = {
       sr: {},            // { [id]: { step: 0..3, due: epochMs, interval: days, reps: n, lastGrade: str } }
@@ -730,6 +747,15 @@
       return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     }
 
+    function pruneStaleState() {
+      const validIds = new Set(allCards.map(c => c.id));
+      const nextPinned = state.pinnedIds.filter(id => validIds.has(id));
+      if (nextPinned.length !== state.pinnedIds.length) {
+        state.pinnedIds = nextPinned;
+        saveState();
+      }
+    }
+
     function loadState() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
@@ -743,7 +769,9 @@
             state.solvedToday = (parsed.solvedToday && typeof parsed.solvedToday === 'object')
               ? parsed.solvedToday
               : { date: todayKey(), count: 0, ids: [] };
-            state.customCards = Array.isArray(parsed.customCards) ? parsed.customCards : [];
+            state.customCards = Array.isArray(parsed.customCards)
+              ? parsed.customCards.filter(c => c && !String(c.statement || '').startsWith('自分の実戦復習ログからの出題です'))
+              : [];
           }
         } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
           state.theme = 'dark';
@@ -933,9 +961,13 @@
       return s;
     }
 
+    function normalizeHalfwidthKana(str) {
+      return String(str ?? '').replace(/[\uff61-\uff9f]+/g, (m) => m.normalize('NFKC'));
+    }
+
     function renderProse(rawText) {
       if (!rawText) return '';
-      const lines = String(rawText).replace(/\r\n/g, '\n').split('\n');
+      const lines = normalizeHalfwidthKana(rawText).replace(/\r\n/g, '\n').split('\n');
       const out = [];
       let inList = false;
       let para = [];
@@ -955,6 +987,13 @@
           closeList();
           continue;
         }
+        const mHead = line.match(/^#{1,4}\s+(.*)$/);
+        if (mHead) {
+          flushPara();
+          closeList();
+          out.push(`<p><strong>【${formatInline(mHead[1])}】</strong></p>`);
+          continue;
+        }
         const mBullet = line.match(/^[-*・]\s+(.*)$/);
         if (mBullet) {
           flushPara();
@@ -971,6 +1010,29 @@
     }
 
     // ==================== Deck Merge & Long-Horizon Anki ====================
+    function isPlaceholderStatement(stmt) {
+      const s = String(stmt || '').trim();
+      return !s
+        || s.startsWith('自分の実戦復習ログからの出題です')
+        || s.startsWith('問題本文がログに未同梱');
+    }
+
+    function detectIsGiveupRaw(item) {
+      for (const k of ['kind', 'ai_review_kind', 'symptom']) {
+        const v = String(item[k] || '').trim().toLowerCase();
+        if (['giveup', 'editorial', 'unsolved', 'wa_giveup', 'tle_giveup'].includes(v)) return true;
+      }
+      if (Boolean(item.is_giveup) || Boolean(item.used_editorial)) return true;
+      const hay = [
+        item.status || '',
+        item.cause || '',
+        item.memo || '',
+        ...(Array.isArray(item.tags) ? item.tags : []),
+        ...(Array.isArray(item.context_tags) ? item.context_tags : [])
+      ].join(' ');
+      return ['解説AC', '初見×', 'ギブアップ', '未AC', '自力不可', 'giveup'].some(kw => hay.includes(kw));
+    }
+
     function normalizeImportedPayload(data) {
       if (!data) return [];
       const list = Array.isArray(data) ? data
@@ -982,25 +1044,41 @@
       list.forEach((item, idx) => {
         if (!item || typeof item !== 'object') return;
         if (item.statement && Array.isArray(item.constraints) && item.oneLineRule) {
+          const stmtClean = normalizeHalfwidthKana(item.statement);
+          const hasStmt = typeof item.hasStatement === 'boolean'
+            ? item.hasStatement
+            : !isPlaceholderStatement(stmtClean);
+          const urlStr = String(item.url || '');
+          const isGu = typeof item.isGiveup === 'boolean' ? item.isGiveup : (item.type === 'giveup');
+          const diffNum = Number(item.diff || item.difficulty || 1500);
+          // Skip unplayable cards lacking both problem statement and external URL, or low-diff self-AC logs
+          if (!hasStmt && !urlStr) return;
+          if (!isGu && item.type === 'giveup' && diffNum < 1200) return;
+          const cleanCons = item.constraints
+            .map(x => normalizeHalfwidthKana(x).trim())
+            .filter(x => x && !x.startsWith('元問題の制約に準拠'));
+          const sampIn = String(item.sample?.input || '').trim();
+          const sampOut = String(item.sample?.output || '').trim();
           out.push({
             id: String(item.id || `imp-${Date.now()}-${idx}`),
             type: ['whatif', 'proof', 'giveup', 'bugline'].includes(item.type) ? item.type : 'giveup',
-            isGiveup: Boolean(item.isGiveup ?? (item.type === 'giveup')),
+            isGiveup: isGu,
+            hasStatement: hasStmt,
             sourceId: String(item.sourceId || item.problem_id || item.id || ''),
-            sourceTitle: String(item.sourceTitle || item.title || ''),
-            title: String(item.title || item.sourceTitle || '追加カード'),
-            diff: Number(item.diff || item.difficulty || 1500),
-            url: String(item.url || ''),
+            sourceTitle: normalizeHalfwidthKana(item.sourceTitle || item.title || ''),
+            title: normalizeHalfwidthKana(item.title || item.sourceTitle || '追加カード'),
+            diff: diffNum,
+            url: urlStr,
             dictId: String(item.dictId || ''),
-            tags: Array.isArray(item.tags) && item.tags.length ? item.tags.map(String) : ['実戦復習'],
-            statement: String(item.statement),
-            constraints: item.constraints.map(String),
-            sample: (item.sample && typeof item.sample === 'object')
-              ? { input: String(item.sample.input || '-'), output: String(item.sample.output || '-'), note: String(item.sample.note || '') }
-              : { input: '-', output: '-', note: '' },
-            hint1: String(item.hint1 || item.hint || '制約と求める値から不変量・単調性を探ってみましょう。'),
-            core: String(item.core || item.oneLineRule),
-            oneLineRule: String(item.oneLineRule),
+            tags: Array.isArray(item.tags) && item.tags.length ? item.tags.map(t => normalizeHalfwidthKana(t)) : ['実戦復習'],
+            statement: stmtClean,
+            constraints: cleanCons,
+            sample: (sampIn && sampIn !== '-')
+              ? { input: sampIn, output: sampOut || '-', note: normalizeHalfwidthKana(item.sample?.note || '') }
+              : { input: '', output: '', note: '' },
+            hint1: normalizeHalfwidthKana(item.hint1 || item.hint || '制約の上限値から許容計算量を逆算し、単調性・不変量・寄与分解を探りましょう。'),
+            core: normalizeHalfwidthKana(item.core || item.oneLineRule),
+            oneLineRule: normalizeHalfwidthKana(item.oneLineRule),
             codeLines: Array.isArray(item.codeLines) ? item.codeLines : undefined,
             bugLine: typeof item.bugLine === 'number' ? item.bugLine : undefined,
             fixLine: item.fixLine ? String(item.fixLine) : undefined
@@ -1009,51 +1087,67 @@
         }
         // Raw .cpreview object support
         const pid = String(item.problem_id || item.id || `cprev-${idx}`).trim();
-        const title = String(item.title || pid).trim();
-        const rule = String(item.one_line_rule || item.next_rule || item.rule || '').trim();
-        const stmt = String(item.statement || item.prompt || '自分の実戦復習ログからの出題です。最初の60秒で立てるべき方針と計算量を組み立ててください。').trim();
-        if (!rule && !item.statement && !item.ai_review && !item.feedback) return;
+        const title = normalizeHalfwidthKana(String(item.title || pid).trim());
+        const rule = normalizeHalfwidthKana(String(item.one_line_rule || item.next_rule || item.rule || '').trim()).split('\n')[0];
+        const rawStmt = normalizeHalfwidthKana(String(item.statement || item.prompt || '').trim());
+        if (!rule && !rawStmt && !item.ai_review && !item.feedback) return;
         const m = pid.match(/^([a-z0-9-]+?)_([a-z0-9]+)$/i);
-        const autoUrl = m ? `https://atcoder.jp/contests/${m[1].toLowerCase()}/tasks/${pid.toLowerCase()}` : '';
-        out.push({
-          id: pid.startsWith('my-') ? pid : `my-${pid}`,
-          type: 'giveup',
-          isGiveup: true,
-          sourceId: pid,
-          sourceTitle: title,
-          title: title,
-          diff: Number(item.difficulty || item.diff || 1550),
-          url: String(item.url || item.problem_url || autoUrl),
-          dictId: '',
-          tags: Array.isArray(item.genre_tags) ? item.genre_tags : (Array.isArray(item.tags) && item.tags.length ? item.tags : ['実戦復習']),
-          statement: stmt,
-          constraints: Array.isArray(item.constraints) ? item.constraints : ['元問題の制約に準拠（↗ 問題リンク参照）'],
-          sample: item.sample || { input: '-', output: '-', note: '問題ページの入出力例を参照' },
-          hint1: String(item.hint1 || item.hint || '制約のサイズから計算量を逆算し、状態を落とす言い換えを探しましょう。'),
-          core: String(item.core || item.feedback || item.ai_review || rule),
-          oneLineRule: rule || title
-        });
+        const autoUrl = (m && !/^(?:custom_|cp_)/i.test(pid))
+          ? `https://atcoder.jp/contests/${m[1].toLowerCase()}/tasks/${pid.toLowerCase()}`
+          : '';
+        const urlStr = String(item.url || item.problem_url || autoUrl);
+        const isGu = detectIsGiveupRaw(item);
+        const diffNum = Number(item.felt_diff || item.difficulty || item.diff || 1550);
+        const hasStmt = !isPlaceholderStatement(rawStmt);
         const wis = Array.isArray(item.what_ifs) ? item.what_ifs : (item.what_if ? [item.what_if] : []);
+        if ((hasStmt || urlStr) && (isGu || diffNum >= 1200 || hasStmt)) {
+          out.push({
+            id: pid.startsWith('my-') ? pid : `my-${pid}`,
+            type: 'giveup',
+            isGiveup: isGu,
+            hasStatement: hasStmt,
+            sourceId: pid,
+            sourceTitle: title,
+            title: title,
+            diff: Number(item.difficulty || item.diff || diffNum),
+            url: urlStr,
+            dictId: '',
+            tags: Array.isArray(item.genre_tags) && item.genre_tags.length
+              ? item.genre_tags.map(normalizeHalfwidthKana)
+              : (Array.isArray(item.tags) && item.tags.length ? item.tags.map(normalizeHalfwidthKana) : ['実戦復習']),
+            statement: hasStmt ? rawStmt : '問題本文がログに未同梱の外部問題です。下のリンクから問題文を確認し、最初の60秒で立てるべき方針を組み立ててください。',
+            constraints: Array.isArray(item.constraints) ? item.constraints.map(normalizeHalfwidthKana) : [],
+            sample: (item.sample && item.sample.input && item.sample.input !== '-')
+              ? item.sample
+              : { input: '', output: '', note: '' },
+            hint1: normalizeHalfwidthKana(item.hint1 || item.hint || '制約のサイズから計算量を逆算し、状態を落とす言い換えを探しましょう。'),
+            core: normalizeHalfwidthKana(item.core || item.feedback || item.ai_review || rule),
+            oneLineRule: rule || title
+          });
+        }
         wis.forEach((w, wiIdx) => {
           const wObj = typeof w === 'string' ? { statement: w } : w;
           if (!wObj || !wObj.statement) return;
           out.push({
             id: `my-whatif-${pid}-${wiIdx + 1}`,
             type: 'whatif',
-            isGiveup: true,
+            isGiveup: isGu,
+            hasStatement: true,
             sourceId: pid,
             sourceTitle: title,
-            title: String(wObj.title || `${title} [What-if #${wiIdx + 1}]`),
+            title: normalizeHalfwidthKana(wObj.title || `${title} [What-if #${wiIdx + 1}]`),
             diff: Number(wObj.diff || item.difficulty || 1650),
-            url: String(item.url || autoUrl),
+            url: urlStr,
             dictId: '',
-            tags: Array.isArray(wObj.tags) ? wObj.tags : ['What-if', '実戦復習'],
-            statement: String(wObj.statement),
-            constraints: Array.isArray(wObj.constraints) ? wObj.constraints : ['元問題の制約改変版'],
-            sample: wObj.sample || { input: '-', output: '-', note: '' },
-            hint1: String(wObj.hint1 || wObj.hint || '元の解法が壊れるボトルネックを特定し、データ構造や軸変換で1段落としましょう。'),
-            core: String(wObj.core || wObj.answer || rule || wObj.statement),
-            oneLineRule: String(wObj.one_line_rule || wObj.oneLineRule || rule || title)
+            tags: Array.isArray(wObj.tags) ? wObj.tags.map(normalizeHalfwidthKana) : ['What-if', '実戦復習'],
+            statement: normalizeHalfwidthKana(wObj.statement),
+            constraints: Array.isArray(wObj.constraints) ? wObj.constraints.map(normalizeHalfwidthKana) : [],
+            sample: (wObj.sample && wObj.sample.input && wObj.sample.input !== '-')
+              ? wObj.sample
+              : { input: '', output: '', note: '' },
+            hint1: normalizeHalfwidthKana(wObj.hint1 || wObj.hint || '元の解法が壊れるボトルネックを特定し、データ構造や軸変換で1段落としましょう。'),
+            core: normalizeHalfwidthKana(wObj.core || wObj.answer || rule || wObj.statement),
+            oneLineRule: normalizeHalfwidthKana(wObj.one_line_rule || wObj.oneLineRule || rule || title)
           });
         });
       });
@@ -1079,6 +1173,16 @@
       return Date.now() >= rec.due;
     }
 
+    function dailySeedHash(id) {
+      const s = `${todayKey()}::${id}`;
+      let h = 2166136261;
+      for (let i = 0; i < s.length; ++i) {
+        h ^= s.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return h >>> 0;
+    }
+
     function sortByDuePriority(cards) {
       return [...cards].sort((a, b) => {
         const ra = state.sr[a.id];
@@ -1086,12 +1190,21 @@
         const da = isCardDue(a.id) ? 0 : 1;
         const db = isCardDue(b.id) ? 0 : 1;
         if (da !== db) return da - db;
-        // Among due cards: overdue reviewed cards & giveups first, then unseen
-        const dueA = ra?.due || 0;
-        const dueB = rb?.due || 0;
-        if (da === 0 && Boolean(ra) !== Boolean(rb)) return ra ? -1 : 1;
-        if (dueA !== dueB) return dueA - dueB;
-        return (a.diff || 1500) - (b.diff || 1500);
+        // 1. Overdue previously-reviewed cards come first (earliest due timestamp first)
+        const revA = Boolean(ra && ra.due > 0);
+        const revB = Boolean(rb && rb.due > 0);
+        if (da === 0 && revA !== revB) return revA ? -1 : 1;
+        if (revA && revB && ra.due !== rb.due) return ra.due - rb.due;
+        // 2. True giveup ('初見×') cards come ahead of post-AC reflection review cards
+        const guA = a.isGiveup !== false ? 0 : 1;
+        const guB = b.isGiveup !== false ? 0 : 1;
+        if (guA !== guB) return guA - guB;
+        // 3. Standalone AtCoder-statement cards come ahead of external-link-only cards
+        const stA = a.hasStatement !== false ? 0 : 1;
+        const stB = b.hasStatement !== false ? 0 : 1;
+        if (stA !== stB) return stA - stB;
+        // 4. Deterministic daily rotation across Blue-Yellow deck (prevents lowest-diff bias)
+        return dailySeedHash(a.id) - dailySeedHash(b.id);
       });
     }
 
@@ -1240,6 +1353,7 @@
 
     function syncCardIdentityVisibility(card) {
       const masked = state.blindTitle && stage < 2;
+      const needsOpenTitle = card.hasStatement === false;
       const diffEl = document.getElementById('card-diff-badge');
       const srcEl = document.getElementById('card-source-id');
       const titleEl = document.getElementById('card-title');
@@ -1247,9 +1361,14 @@
 
       if (masked) {
         diffEl.textContent = 'Diff ???';
-        srcEl.textContent = '🙈 ID伏せ中';
-        titleEl.textContent = `初見演習 #${queuePos + 1}`;
         tagsRow.innerHTML = '<span class="text-[10.5px] px-2 py-0.5 rounded-full" style="background: var(--bg-subtle); color: var(--text-muted);">タグ伏せ中（解答表示で解除）</span>';
+        if (needsOpenTitle) {
+          srcEl.textContent = card.sourceId || card.id;
+          titleEl.innerHTML = formatInline(card.sourceTitle || card.title);
+        } else {
+          srcEl.textContent = '🙈 ID伏せ中';
+          titleEl.textContent = `初見演習 #${queuePos + 1}`;
+        }
       } else {
         diffEl.textContent = `Diff ${card.diff || 1500}`;
         srcEl.textContent = card.sourceId || card.id;
@@ -1300,7 +1419,7 @@
       stage = 0;
       bugAnswered = false;
 
-      const tm = TYPE_META[card.type] || TYPE_META.whatif;
+      const tm = getCardBadgeMeta(card);
       const tb = document.getElementById('card-type-badge');
       tb.textContent = tm.label;
       tb.style.background = tm.bg;
@@ -1314,17 +1433,38 @@
 
       syncCardIdentityVisibility(card);
 
-      document.getElementById('card-statement').innerHTML = renderProse(card.statement);
-      document.getElementById('card-constraints').innerHTML = (card.constraints || [])
-        .map(c => `<li>${formatInline(c)}</li>`).join('');
+      let stmtHtml = renderProse(card.statement);
+      if (card.hasStatement === false && card.url) {
+        stmtHtml += `<div class="mt-2"><a href="${escapeHtml(card.url)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 py-1.5 px-3 rounded-xl border text-xs font-extrabold" style="background: var(--accent-soft); border-color: var(--accent); color: var(--accent-text);">↗ 問題ページを開いて60秒考察する</a></div>`;
+      }
+      document.getElementById('card-statement').innerHTML = stmtHtml;
 
-      const samp = card.sample || { input: '-', output: '-', note: '' };
-      document.getElementById('sample-in').textContent = samp.input || '-';
-      document.getElementById('sample-out').textContent = samp.output || '-';
-      const noteEl = document.getElementById('sample-note');
-      noteEl.innerHTML = samp.note ? formatInline(samp.note) : '';
-      noteEl.classList.toggle('hidden', !samp.note);
-      document.getElementById('card-sample-details').open = false;
+      const validCons = (card.constraints || []).filter(c => c && !String(c).startsWith('元問題の制約に準拠'));
+      const consWrap = document.getElementById('constraints-wrap');
+      if (validCons.length) {
+        consWrap.classList.remove('hidden');
+        document.getElementById('card-constraints').innerHTML = validCons
+          .map(c => `<li>${formatInline(c)}</li>`).join('');
+      } else {
+        consWrap.classList.add('hidden');
+        document.getElementById('card-constraints').innerHTML = '';
+      }
+
+      const samp = card.sample || { input: '', output: '', note: '' };
+      const sampDetails = document.getElementById('card-sample-details');
+      const hasValidSample = Boolean(samp.input && samp.input.trim() && samp.input.trim() !== '-');
+      if (hasValidSample) {
+        sampDetails.classList.remove('hidden');
+        document.getElementById('sample-in').textContent = samp.input;
+        document.getElementById('sample-out').textContent = samp.output || '-';
+        const noteEl = document.getElementById('sample-note');
+        noteEl.innerHTML = samp.note ? formatInline(samp.note) : '';
+        noteEl.classList.toggle('hidden', !samp.note);
+        sampDetails.open = false;
+      } else {
+        sampDetails.classList.add('hidden');
+        sampDetails.open = false;
+      }
 
       // Bugline panel
       const bugWrap = document.getElementById('bugline-wrap');
@@ -1408,7 +1548,8 @@
 
     // ==================== Tab 2: 📌 PC再走 ====================
     function updateNavBadges() {
-      const cnt = state.pinnedIds.length;
+      const byId = new Set(allCards.map(c => c.id));
+      const cnt = state.pinnedIds.filter(id => byId.has(id)).length;
       const bnavLabel = document.getElementById('bnav-pc-label');
       if (bnavLabel) bnavLabel.textContent = cnt > 0 ? `PC再走 (${cnt})` : 'PC再走';
       const badge = document.getElementById('pc-count-badge');
@@ -1427,7 +1568,7 @@
       }
 
       listEl.innerHTML = items.map(c => {
-        const tm = TYPE_META[c.type] || TYPE_META.whatif;
+        const tm = getCardBadgeMeta(c);
         const ruleHtml = pcShowRule
           ? `<div class="zenn-callout ok text-xs mt-2"><span class="font-bold">${formatInline(c.oneLineRule)}</span></div>`
           : `<div class="subtle-box px-2.5 py-1.5 text-[11.5px] mt-2" style="color: var(--text-muted);">🙈 1行教訓スポイラー非表示中</div>`;
@@ -1576,16 +1717,19 @@
       if (loaded) {
         const cards = normalizeImportedPayload(loaded);
         const added = mergeCardsIntoDeck(cards);
+        pruneStaleState();
         if (statusEl) {
           statusEl.textContent = `同期完了: 実戦ログ ${cards.length}枚をマージ済み（新規 +${added}枚 / 生成: ${loaded.generated_at || '最新'}）`;
         }
         if (showFeedback) showToast(`🔄 pocket_my_reviews.json を同期しました（${cards.length}枚）`);
       } else {
+        pruneStaleState();
         if (statusEl) {
           statusEl.textContent = '内蔵カード 44 問で動作中（同階層の pocket_my_reviews.json 未検出またはオフライン）';
         }
         if (showFeedback) showToast('内蔵カードで動作中（pocket_my_reviews.json 未検出）');
       }
+      updateNavBadges();
       updateDeckBreakdownText();
       if (activeTab === 'today') buildSprintQueue(activeSprint);
       else if (activeTab === 'pc') renderPcQueue();
@@ -1595,7 +1739,9 @@
       const el = document.getElementById('deck-breakdown-text');
       if (!el) return;
       const cnt = (tp) => allCards.filter(c => c.type === tp).length;
-      el.textContent = `総カード ${allCards.length}問（What-if ${cnt('whatif')} / 反例・証明 ${cnt('proof')} / 初見× ${cnt('giveup')} / バグ行 ${cnt('bugline')}）`;
+      const guCnt = allCards.filter(c => c.type === 'giveup' && c.isGiveup !== false).length;
+      const rvCnt = allCards.filter(c => c.type === 'giveup' && c.isGiveup === false).length;
+      el.textContent = `総カード ${allCards.length}問（What-if ${cnt('whatif')} / 反例・証明 ${cnt('proof')} / 初見× ${guCnt}${rvCnt ? `・実戦復習 ${rvCnt}` : ''} / バグ行 ${cnt('bugline')}）`;
     }
 
     // ==================== Tab Switching & Event Wiring ====================
