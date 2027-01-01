@@ -7912,6 +7912,25 @@ def build_coach_profile_snapshot(data_dir: Path) -> dict[str, Any]:
     }
 
 
+def _try_rebuild_pocket_data() -> None:
+    """Safely invoke scripts/build_pocket_data.py without affecting existing flows."""
+    try:
+        import build_pocket_data  # type: ignore
+        build_pocket_data.build_pocket_reviews(REPO_ROOT)
+    except Exception:
+        try:
+            import importlib.util as _ilu
+            bp_path = REPO_ROOT / "scripts" / "build_pocket_data.py"
+            if bp_path.is_file():
+                spec = _ilu.spec_from_file_location("build_pocket_data", bp_path)
+                if spec and spec.loader:
+                    mod = _ilu.module_from_spec(spec)
+                    spec.loader.exec_module(mod)  # type: ignore[union-attr]
+                    mod.build_pocket_reviews(REPO_ROOT)
+        except Exception:
+            pass
+
+
 def export_coach_profile(data_dir: Path, inbox_dir: str = "") -> dict[str, Any]:
     """Save coach_profile.json locally and mirror to Google Drive inbox as coach_profile.cpprofile."""
     snap = build_coach_profile_snapshot(data_dir)
@@ -7926,6 +7945,7 @@ def export_coach_profile(data_dir: Path, inbox_dir: str = "") -> dict[str, Any]:
                 synced_path = str(out_p)
             except Exception:
                 synced_path = ""
+    _try_rebuild_pocket_data()
     return {"snapshot": snap, "synced_path": synced_path}
 
 
@@ -11962,6 +11982,7 @@ def run_sync_pipeline(
     bundle = build_dashboard_bundle(
         user, data_dir, cache_dir, summary, catalog, stats, submissions=submissions, contests=contests
     )
+    _try_rebuild_pocket_data()
     return summary, bundle
 
 
