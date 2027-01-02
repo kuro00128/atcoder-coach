@@ -421,6 +421,22 @@
       color: #0b1120;
     }
 
+    .think-rand-btn {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .think-rand-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+
+    html.dark .think-rand-btn.active {
+      color: #0b1120;
+    }
+
     .diagram-box {
       font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
       font-variant-ligatures: none;
@@ -1525,7 +1541,8 @@
 
         <div class="flex flex-wrap items-center gap-1.5">
           <button id="btn-think-blind" type="button" class="text-[11.5px] font-bold px-2.5 py-1.5 rounded-xl border cursor-pointer" style="background: var(--bg-subtle); border-color: var(--border-strong); color: var(--text-main); touch-action: manipulation;">👁️ 本番モード: OFF</button>
-          <button id="btn-think-random" type="button" class="text-[11.5px] font-bold px-2.5 py-1.5 rounded-xl border cursor-pointer" style="background: var(--accent); border-color: var(--accent); color: #ffffff; touch-action: manipulation;">🎲 ランダム1問</button>
+          <button id="btn-think-random" type="button" class="think-rand-btn text-[11.5px] font-bold px-2.5 py-1.5 rounded-xl border cursor-pointer" style="touch-action: manipulation;">🎲 ランダム1問</button>
+          <button id="btn-think-random-off" type="button" class="hidden text-[11px] font-bold px-2 py-1.5 rounded-xl border cursor-pointer" style="background: var(--bg-subtle); border-color: var(--border-strong); color: var(--text-muted); touch-action: manipulation;" title="ランダム出題を解除して連番に戻す">✕ 解除</button>
           <button id="btn-think-list-toggle" type="button" class="text-[11.5px] font-bold px-2.5 py-1.5 rounded-xl border cursor-pointer ml-auto" style="background: var(--bg-subtle); border-color: var(--border-strong); color: var(--text-main); touch-action: manipulation;">📋 一覧</button>
         </div>
 
@@ -3724,6 +3741,8 @@
     let thinkGenreFilter = 'all';
     let thinkCurrentId = thinkState.lastId || (THINK_PROBLEMS[0] ? THINK_PROBLEMS[0].id : null);
     let thinkInitialized = false;
+    let gymRandomMode = false;
+    let gymRandomHistory = new Set();
 
     function saveThinkState() {
       try {
@@ -3763,6 +3782,21 @@
         blindBtn.style.background = thinkState.blind ? 'var(--accent-soft)' : 'var(--bg-subtle)';
         blindBtn.style.borderColor = thinkState.blind ? 'var(--accent)' : 'var(--border-strong)';
         blindBtn.style.color = thinkState.blind ? 'var(--accent)' : 'var(--text-main)';
+      }
+      const randBtn = document.getElementById('btn-think-random');
+      if (randBtn) {
+        randBtn.textContent = gymRandomMode ? '🎲 ランダム中' : '🎲 ランダム1問';
+        randBtn.classList.toggle('active', gymRandomMode);
+      }
+      const randOffBtn = document.getElementById('btn-think-random-off');
+      if (randOffBtn) {
+        randOffBtn.classList.toggle('hidden', !gymRandomMode);
+      }
+      const nextBtn = document.getElementById('btn-think-next');
+      if (nextBtn) {
+        nextBtn.style.background = gymRandomMode ? 'var(--accent-soft)' : 'var(--bg-subtle)';
+        nextBtn.style.borderColor = gymRandomMode ? 'var(--accent)' : 'var(--border-strong)';
+        nextBtn.style.color = gymRandomMode ? 'var(--accent)' : 'var(--text-main)';
       }
     }
 
@@ -3807,6 +3841,7 @@
       }).join('');
       drawer.querySelectorAll('[data-think-id]').forEach(btn => {
         btn.addEventListener('click', () => {
+          gymRandomMode = false;
           thinkCurrentId = btn.getAttribute('data-think-id');
           saveThinkState();
           renderThinkProblem();
@@ -3977,15 +4012,21 @@
       renderThinkListDrawer();
     }
 
-    function pickRandomThinkProblem() {
+    function pickRandomThinkProblem(enableRandomMode = false) {
       const list = getFilteredThinkProblems();
       if (!list.length) {
         showToast('条件に一致する問題がありません');
         return;
       }
-      const unseen = list.filter(p => !thinkState.ratings[p.id] && p.id !== thinkCurrentId);
-      const pool = unseen.length ? unseen : list.filter(p => p.id !== thinkCurrentId);
-      const chosen = (pool.length ? pool : list)[Math.floor(Math.random() * (pool.length ? pool.length : list.length))];
+      if (enableRandomMode === true) gymRandomMode = true;
+      let candidates = list.filter(p => !gymRandomHistory.has(p.id) && p.id !== thinkCurrentId);
+      if (!candidates.length) {
+        gymRandomHistory.clear();
+        candidates = list.filter(p => p.id !== thinkCurrentId);
+        if (!candidates.length) candidates = list;
+      }
+      const chosen = candidates[Math.floor(Math.random() * candidates.length)];
+      gymRandomHistory.add(chosen.id);
       thinkCurrentId = chosen.id;
       saveThinkState();
       renderThinkProblem();
@@ -3993,6 +4034,10 @@
     }
 
     function stepThinkProblem(delta) {
+      if (delta > 0 && gymRandomMode) {
+        pickRandomThinkProblem(true);
+        return;
+      }
       const list = getFilteredThinkProblems();
       if (!list.length) return;
       let idx = list.findIndex(p => p.id === thinkCurrentId);
@@ -4021,14 +4066,16 @@
 
       sel.addEventListener('change', () => {
         thinkGenreFilter = sel.value;
-        if (getFilteredThinkProblems().length) pickRandomThinkProblem(); else renderThinkProblem();
+        gymRandomHistory.clear();
+        if (getFilteredThinkProblems().length) pickRandomThinkProblem(false); else renderThinkProblem();
       });
 
       document.querySelectorAll('#think-diff-bar .chip').forEach(ch => {
         ch.addEventListener('click', () => {
           thinkBandFilter = ch.getAttribute('data-tband');
+          gymRandomHistory.clear();
           document.querySelectorAll('#think-diff-bar .chip').forEach(x => x.classList.toggle('active', x === ch));
-          if (getFilteredThinkProblems().length) pickRandomThinkProblem(); else renderThinkProblem();
+          if (getFilteredThinkProblems().length) pickRandomThinkProblem(false); else renderThinkProblem();
         });
       });
 
@@ -4039,8 +4086,16 @@
         showToast(thinkState.blind ? '本番モードON（Diff・ジャンル非表示）' : '本番モードOFF');
       });
 
-      document.getElementById('btn-think-random').addEventListener('click', pickRandomThinkProblem);
-      document.getElementById('btn-think-rand2').addEventListener('click', pickRandomThinkProblem);
+      document.getElementById('btn-think-random').addEventListener('click', () => pickRandomThinkProblem(true));
+      document.getElementById('btn-think-rand2').addEventListener('click', () => pickRandomThinkProblem(true));
+      const randOffBtn = document.getElementById('btn-think-random-off');
+      if (randOffBtn) {
+        randOffBtn.addEventListener('click', () => {
+          gymRandomMode = false;
+          updateThinkHeaderStats();
+          showToast('ランダムモードを解除しました（連番出題）');
+        });
+      }
       document.getElementById('btn-think-prev').addEventListener('click', () => stepThinkProblem(-1));
       document.getElementById('btn-think-next').addEventListener('click', () => stepThinkProblem(1));
 
